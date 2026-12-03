@@ -1,5 +1,6 @@
 // Piezas de pantalla con el manual de marca: un solo botón naranja por pantalla, radio 5 px, foco azul.
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 
 type Variante = 'principal' | 'secundario' | 'texto' | 'peligro';
 
@@ -51,9 +52,9 @@ export function Mensaje({ tipo, children }: { tipo: 'error' | 'bien' | 'aviso' |
 
 /** Barra azul de arriba con título, y botón de volver si se da. */
 export function Barra({ titulo, alVolver, derecha }: { titulo: ReactNode; alVolver?: () => void; derecha?: ReactNode }) {
+  usarAtras(PRIORIDAD.pantalla, () => alVolver?.(), !!alVolver); // el botón o gesto de volver hace lo mismo que la flecha
   return (
-    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-azul px-2 text-white"
-      style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-azul px-2 text-white">
       {alVolver && (
         <button aria-label="Volver" onClick={alVolver} className="grid h-12 w-12 place-items-center rounded-m">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M15 5l-7 7 7 7" /></svg>
@@ -90,10 +91,12 @@ export function Cubo({ tam = 40, blanco }: { tam?: number; blanco?: boolean }) {
 
 /** Ventana que sube desde abajo (para cobrar, granel, confirmar). */
 export function Hoja({ titulo, children, alCerrar }: { titulo: string; children: ReactNode; alCerrar: () => void }) {
+  usarAtras(PRIORIDAD.ventana, alCerrar); // volver cierra la ventana
   return (
-    <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/40" onClick={alCerrar}>
+    <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/40" onClick={alCerrar}
+      style={{ paddingTop: 'calc(var(--sat) + 24px)', paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)' }}>
       <div role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()}
-        className="max-h-[92%] overflow-y-auto rounded-t-[10px] bg-fondo p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        className="max-h-full overflow-y-auto rounded-t-[10px] bg-fondo p-4 pb-seguro">
         <div className="mb-3 flex items-center">
           <h2 className="flex-1 font-titulo text-[18px] font-semibold">{titulo}</h2>
           <button aria-label="Cerrar" onClick={alCerrar} className="grid h-12 w-12 place-items-center text-suave">

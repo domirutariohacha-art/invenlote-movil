@@ -34,7 +34,7 @@ export default function EntrarCuenta({ db, alVolver, alTerminar }: { db: Db; alV
   return (
     <div className="min-h-full bg-fondo">
       <Barra titulo="Entrar con mi correo" alVolver={alVolver} />
-      <form onSubmit={entrar} className="flex flex-col gap-4 p-4">
+      <form onSubmit={entrar} className="flex flex-col gap-4 p-4 pb-seguro">
         <Tarjeta className="flex flex-col gap-3">
           <Campo etiqueta="Correo" type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" />
           <Campo etiqueta="Contraseña" type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" />

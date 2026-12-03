@@ -84,7 +84,8 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     <Contexto.Provider value={ctx}>
       <Principal />
       {aviso && (
-        <div role="status" className={`fixed inset-x-3 bottom-20 z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg
+        <div role="status" style={{ bottom: 'calc(80px + var(--sab))', left: 'calc(12px + var(--sal))', right: 'calc(12px + var(--sar))' }}
+          className={`fixed z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg
           ${aviso.tipo === 'error' ? 'bg-error' : 'bg-azul-profundo'}`}>{aviso.texto}</div>
       )}
     </Contexto.Provider>

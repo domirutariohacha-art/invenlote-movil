@@ -3,6 +3,7 @@ import { Boton, Campo, Logo, Mensaje, Tarjeta, Teclado } from '../componentes/ui
 import { crearUsuario, entrar, listarUsuarios, type Usuario } from '../nucleo/usuarios';
 import type { Db } from '../nucleo/db';
 import { textoError } from './contexto';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 
 /** Cada persona escoge su nombre y escribe su PIN (sirve sin internet). */
 export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActualizar }:
@@ -12,6 +13,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  usarAtras(PRIORIDAD.pantalla, () => { setQuien(null); setPin(''); setError(''); }, !!quien);
 
   const leer = () => listarUsuarios(db).then((l) => setUsuarios(l.filter((u) => u.activo)));
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,7 +48,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
   }
 
   return (
-    <main className="flex min-h-full flex-col gap-4 bg-fondo p-4" style={{ paddingTop: 'max(24px, env(safe-area-inset-top))' }}>
+    <main className="flex min-h-full flex-col gap-4 bg-fondo p-4 pt-6 pb-seguro">
       <div className="flex flex-col items-center gap-1">
         <Logo tam={36} />
         <p className="text-[14px] text-suave">{tienda}</p>

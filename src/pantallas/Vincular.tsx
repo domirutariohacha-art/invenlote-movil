@@ -48,7 +48,7 @@ export default function Vincular({ db, alVolver, alTerminar }: { db: Db; alVolve
   return (
     <div className="min-h-full bg-fondo">
       <Barra titulo="Vincular este celular" alVolver={alVolver} />
-      <form onSubmit={vincular} className="flex flex-col gap-4 p-4">
+      <form onSubmit={vincular} className="flex flex-col gap-4 p-4 pb-seguro">
         <p className="text-[14px] text-suave">
           Pídale a la administradora un código en <b>Más › Celulares</b>. Sirve una sola vez y dura 15 minutos.
         </p>

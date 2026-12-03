@@ -56,7 +56,7 @@ export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVo
   return (
     <div className="min-h-full bg-fondo">
       <Barra titulo="Crear mi tienda" alVolver={alVolver} />
-      <form onSubmit={crear} className="flex flex-col gap-4 p-4">
+      <form onSubmit={crear} className="flex flex-col gap-4 p-4 pb-seguro">
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>La tienda</TituloSeccion>
           <Campo etiqueta="Nombre de la tienda" value={d.tienda} onChange={poner('tienda')} autoComplete="organization" />

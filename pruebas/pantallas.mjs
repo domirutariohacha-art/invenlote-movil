@@ -126,5 +126,65 @@ await p.getByText('A crédito, vence').waitFor();
 await foto(p, '17_compras');
 await p.close();
 
+// 5. Celular con notch y barra de gestos: Capacitor pone estas variables; aquí se imitan
+p = await nueva();
+await p.addInitScript(() => {
+  const css = ':root{--safe-area-inset-top:32px;--safe-area-inset-bottom:24px;--safe-area-inset-left:20px;--safe-area-inset-right:20px}';
+  document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); });
+});
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Ana/ }).click();
+// volver (Escape en el navegador) desde el PIN regresa a la lista de personas
+await p.keyboard.press('Escape');
+await p.getByText('¿Quién va a usar la caja?').waitFor();
+await p.getByRole('button', { name: /Ana/ }).click();
+await pin(p, '3333');
+await p.getByRole('button', { name: 'Ir a abrir el turno' }).click();
+const caja = async (sel) => p.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
+const barra = await caja('header');
+assert.ok(barra.top >= 32, `la barra de arriba debe quedar debajo de la barra de estado (top ${barra.top})`);
+assert.ok(barra.left >= 20, 'la barra respeta el notch de la izquierda');
+const estado = await caja('.barra-estado');
+assert.equal(estado.bottom, 32, 'la franja de la barra de estado mide lo de la zona segura');
+const nav = await p.locator('nav[aria-label="Menú"]').evaluate((e) => ({ abajo: e.getBoundingClientRect().bottom, pad: getComputedStyle(e).paddingBottom }));
+assert.equal(nav.pad, '24px', 'el menú deja espacio para la barra de gestos');
+assert.equal(nav.abajo, 844, 'el menú llega hasta el borde (pinta detrás de la barra de gestos)');
+await foto(p, '18_bordes_turno');
+await p.getByLabel('Base').fill('10000');
+await p.getByRole('button', { name: 'Abrir turno' }).click();
+await p.getByRole('button', { name: 'Vender' }).click();
+await p.getByLabel('Buscar producto').fill('huevo');
+await p.getByRole('button', { name: /Huevo/ }).click();
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+const hoja = await caja('[role=dialog]');
+assert.ok(hoja.left >= 20 && hoja.right <= 370, 'la ventana respeta los lados');
+const padHoja = await p.locator('[role=dialog]').evaluate((e) => getComputedStyle(e).paddingBottom);
+assert.equal(padHoja, '40px', 'la ventana deja 16 px + la barra de gestos abajo');
+await foto(p, '19_bordes_cobrar');
+// volver cierra la ventana de cobrar, y la venta sigue ahí
+await p.keyboard.press('Escape');
+assert.equal(await p.getByRole('dialog').count(), 0, 'volver cierra la ventana');
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 600');
+// ventana encima de ventana: volver cierra solo la de arriba
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+await p.getByRole('radio', { name: 'Fiado' }).click();
+await p.getByRole('dialog', { name: '¿A quién se le fía?' }).waitFor();
+await p.keyboard.press('Escape');
+assert.equal(await p.getByRole('dialog', { name: '¿A quién se le fía?' }).count(), 0);
+assert.equal(await p.getByRole('dialog', { name: 'Cobrar' }).count(), 1, 'la ventana de cobrar sigue abierta');
+await p.keyboard.press('Escape');
+// pantallas una dentro de otra: Más › Clientes › Doña Rosa, y volver de a una
+await p.getByRole('button', { name: 'Más', exact: true }).click();
+await p.getByRole('button', { name: /Clientes/ }).click();
+await p.getByRole('button', { name: /Doña Rosa/ }).click();
+await p.keyboard.press('Escape');
+await p.getByRole('button', { name: 'Nuevo' }).waitFor(); // lista de clientes
+await p.keyboard.press('Escape');
+await p.getByRole('button', { name: /Reportes/ }).waitFor(); // menú Más
+await p.keyboard.press('Escape');
+await p.getByLabel('Buscar producto').waitFor(); // de vuelta en Vender
+await foto(p, '20_bordes_vender');
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

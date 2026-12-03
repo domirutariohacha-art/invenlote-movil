@@ -4,6 +4,7 @@ import Vender from './Vender';
 import Productos from './Productos';
 import Turno from './Turno';
 import Mas from './Mas';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 
 const PESTANAS = [
   { id: 'vender', texto: 'Vender', Ico: IcoCarrito },
@@ -17,6 +18,8 @@ export type Pestana = (typeof PESTANAS)[number]['id'];
 /** Pantalla principal con el menú de abajo (máximo 4 destinos, el activo en azul). */
 export default function Principal() {
   const [pestana, setPestana] = useState<Pestana>('vender');
+  // desde otra pestaña, volver lleva a Vender; desde Vender, la app se va al fondo
+  usarAtras(PRIORIDAD.pestana, () => setPestana('vender'), pestana !== 'vender');
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -25,7 +28,7 @@ export default function Principal() {
         {pestana === 'turno' && <Turno />}
         {pestana === 'mas' && <Mas />}
       </div>
-      <nav className="flex border-t border-linea bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Menú">
+      <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú">
         {PESTANAS.map(({ id, texto, Ico }) => (
           <button key={id} onClick={() => setPestana(id)} aria-current={pestana === id ? 'page' : undefined}
             className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold

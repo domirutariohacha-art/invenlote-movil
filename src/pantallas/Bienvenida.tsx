@@ -4,7 +4,7 @@ export type Camino = 'crear' | 'codigo' | 'cuenta';
 
 export default function Bienvenida({ alEscoger }: { alEscoger: (c: Camino) => void }) {
   return (
-    <main className="flex min-h-full flex-col bg-fondo px-4 pb-6" style={{ paddingTop: 'max(48px, env(safe-area-inset-top))' }}>
+    <main className="flex min-h-full flex-col bg-fondo px-4 pt-12 pb-seguro">
       <div className="flex flex-1 flex-col items-center justify-center text-center">
         <Cubo tam={88} />
         <h1 className="mt-4 font-titulo text-[32px] font-bold tracking-[-0.02em]">
