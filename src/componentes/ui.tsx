@@ -1,5 +1,6 @@
 // Piezas de pantalla con el manual de marca: un solo botón naranja por pantalla, radio 5 px, foco azul.
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { IcoOjo, IcoOjoTachado } from './iconos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 
 type Variante = 'principal' | 'secundario' | 'texto' | 'peligro';
@@ -21,13 +22,24 @@ export function Boton({ variante = 'secundario', ancho, className = '', ...p }:
 }
 
 export const Campo = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { etiqueta: string; nota?: string; error?: string }>(
-  function Campo({ etiqueta, nota, error, className = '', ...p }, ref) {
+  function Campo({ etiqueta, nota, error, className = '', type, ...p }, ref) {
+    const esClave = type === 'password';
+    const [ver, setVer] = useState(false); // el "ojito" para ver lo que se escribe
     return (
       <label className="block">
         <span className="mb-1 block text-[13px] font-semibold text-suave">{etiqueta}</span>
-        <input ref={ref} {...p}
-          className={`h-12 w-full rounded-m border bg-white px-3 text-[16px] outline-none focus:border-azul focus:outline-2 focus:outline-azul
-            ${error ? 'border-error' : 'border-borde'} ${className}`} />
+        <span className="relative block">
+          <input ref={ref} {...p} type={esClave && ver ? 'text' : type}
+            className={`h-12 w-full rounded-m border bg-white px-3 text-[16px] outline-none focus:border-azul focus:outline-2 focus:outline-azul
+              ${esClave ? 'pr-12' : ''} ${error ? 'border-error' : 'border-borde'} ${className}`} />
+          {esClave && (
+            <button type="button" onClick={(e) => { e.preventDefault(); setVer(!ver); }}
+              aria-label={ver ? `Ocultar ${etiqueta.toLowerCase()}` : `Mostrar ${etiqueta.toLowerCase()}`} aria-pressed={ver}
+              className="absolute top-0 right-0 grid h-12 w-12 place-items-center text-suave">
+              {ver ? <IcoOjoTachado /> : <IcoOjo />}
+            </button>
+          )}
+        </span>
         {error ? <span className="mt-1 block text-[13px] text-error">{error}</span>
           : nota && <span className="mt-1 block text-[12.5px] text-suave">{nota}</span>}
       </label>

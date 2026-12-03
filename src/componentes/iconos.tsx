@@ -30,3 +30,5 @@ export const IcoCelular = (p: P) => <Icono {...p}><rect x="7" y="3" width="10" h
 export const IcoRecibo = (p: P) => <Icono {...p}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></Icono>;
 export const IcoSalir = (p: P) => <Icono {...p}><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l-4-4 4-4M6 12h10" /></Icono>;
 export const IcoEspera = (p: P) => <Icono {...p}><path d="M7 4h10M7 20h10M8 4v3l4 5-4 5v3M16 4v3l-4 5 4 5v3" /></Icono>;
+export const IcoOjo = (p: P) => <Icono {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icono>;
+export const IcoOjoTachado = (p: P) => <Icono {...p}><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></Icono>;

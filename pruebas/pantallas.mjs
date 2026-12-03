@@ -19,6 +19,18 @@ let p = await nueva();
 await p.goto(URL + '?demo=nuevo');
 await p.getByRole('button', { name: 'Soy la administradora: crear mi tienda' }).waitFor();
 await foto(p, '01_bienvenida');
+// el "ojito" deja ver la contraseña y el PIN
+await p.getByRole('button', { name: 'Soy la administradora: crear mi tienda' }).click();
+const clave = p.locator('input[autocomplete="new-password"]');
+await clave.fill('secreta123');
+assert.equal(await clave.getAttribute('type'), 'password');
+await p.getByRole('button', { name: 'Mostrar contraseña' }).click();
+assert.equal(await clave.getAttribute('type'), 'text', 'con el ojito se ve la contraseña');
+await p.getByRole('button', { name: 'Ocultar contraseña' }).click();
+assert.equal(await clave.getAttribute('type'), 'password');
+assert.equal(await p.getByRole('button', { name: 'Mostrar pin' }).count(), 1, 'el PIN también tiene ojito');
+await foto(p, '01b_crear_tienda');
+await p.keyboard.press('Escape'); // volver a la bienvenida
 await p.getByRole('button', { name: 'Me dieron un código' }).click();
 await foto(p, '02_vincular');
 await p.close();
