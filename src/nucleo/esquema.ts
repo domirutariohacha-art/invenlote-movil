@@ -8,7 +8,8 @@ const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
 
 /** Tablas que viajan a la nube, en el orden en que se envían. */
 export const TABLAS_SYNC = [
-  'usuarios', 'categorias', 'productos', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos', 'anulaciones', 'movimientos',
+  'usuarios', 'categorias', 'productos', 'clientes', 'proveedores', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos',
+  'anulaciones', 'abonos', 'compras', 'compra_lineas', 'movimientos',
 ] as const;
 
 /** Todas las tablas locales. */
@@ -45,12 +46,31 @@ const MIGRACIONES: string[] = [
   CREATE TABLE sync_estado (tabla TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE en_espera (id TEXT PRIMARY KEY, nombre TEXT NOT NULL, carrito TEXT NOT NULL, creado TEXT NOT NULL);
   `,
+  // Fase 2: clientes y fiado, proveedores y compras
+  `
+  CREATE TABLE clientes (${COMUNES}, nombre TEXT NOT NULL, documento TEXT, celular TEXT, cupo INTEGER NOT NULL DEFAULT 0,
+    activo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE abonos (${COMUNES}, cliente_id TEXT NOT NULL, valor INTEGER NOT NULL, medio TEXT NOT NULL, turno_id TEXT,
+    usuario_id TEXT NOT NULL, nota TEXT, fecha TEXT NOT NULL);
+  CREATE TABLE proveedores (${COMUNES}, nombre TEXT NOT NULL, nit TEXT, celular TEXT, plazo_dias INTEGER NOT NULL DEFAULT 0,
+    activo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE compras (${COMUNES}, proveedor_id TEXT NOT NULL, factura TEXT, fecha TEXT NOT NULL, total INTEGER NOT NULL,
+    forma TEXT NOT NULL, vence TEXT, usuario_id TEXT NOT NULL);
+  CREATE TABLE compra_lineas (${COMUNES}, compra_id TEXT NOT NULL, producto_id TEXT NOT NULL, nombre TEXT NOT NULL,
+    cantidad REAL NOT NULL, costo_unit INTEGER NOT NULL, total INTEGER NOT NULL);
+  ALTER TABLE ventas ADD COLUMN cliente_id TEXT;
+  ALTER TABLE productos ADD COLUMN costo_cambiado TEXT;
+  ALTER TABLE clientes ADD COLUMN cupo_cambiado TEXT;
+  ALTER TABLE movimientos ADD COLUMN compra_id TEXT;
+  CREATE INDEX abonos_cliente ON abonos(cliente_id);
+  CREATE INDEX ventas_cliente ON ventas(cliente_id);
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */
-export async function migrar(db: Db): Promise<number> {
+export async function migrar(db: Db, hasta = MIGRACIONES.length): Promise<number> {
   const [{ user_version: actual }] = await db.consultar<{ user_version: number }>('PRAGMA user_version');
-  for (let i = actual; i < MIGRACIONES.length; i++) {
+  for (let i = actual; i < hasta; i++) {
     await db.transaccion(async (db) => {
       for (const sentencia of MIGRACIONES[i].split(';').map((s) => s.trim()).filter(Boolean)) {
         await db.ejecutar(sentencia);
@@ -58,5 +78,5 @@ export async function migrar(db: Db): Promise<number> {
       await db.ejecutar(`PRAGMA user_version = ${i + 1}`);
     });
   }
-  return MIGRACIONES.length;
+  return Math.max(actual, hasta);
 }

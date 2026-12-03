@@ -37,6 +37,8 @@ export interface ResumenTurno {
   anuladas: number;
   porMedio: Partial<Record<Medio, number>>;
   base: number;
+  /** Abonos de clientes recibidos en el turno (todos los medios). */
+  abonos: number;
   efectivoEsperado: number;
 }
 
@@ -54,8 +56,11 @@ export async function resumenTurno(db: Db, turnoId: string): Promise<ResumenTurn
      where v.turno_id = ? and v.borrado = 0 and p.borrado = 0 and ${NO_ANULADA} group by p.medio`, [turnoId]);
   const porMedio: Partial<Record<Medio, number>> = {};
   for (const m of medios) porMedio[m.medio] = m.valor;
-  return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base,
-    efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) };
+  const [ab] = await db.consultar<{ total: number; efectivo: number }>(
+    `select coalesce(sum(valor), 0) total, coalesce(sum(case when medio = 'EFECTIVO' then valor else 0 end), 0) efectivo
+     from abonos where turno_id = ? and borrado = 0`, [turnoId]);
+  return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base, abonos: ab.total,
+    efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) + ab.efectivo };
 }
 
 export async function cerrarTurno(db: Db, quien: Usuario, turnoId: string, contado: number, nota?: string): Promise<{ diferencia: number }> {

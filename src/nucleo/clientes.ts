@@ -1,0 +1,120 @@
+// Clientes y fiado: el saldo sale de las ventas fiadas (sin las anuladas) menos los abonos.
+import type { Db } from './db';
+import { nuevoId } from './ids';
+import { pesos } from './pesos';
+import { ahora } from './tiempo';
+import { esCelularDeTendera, tiendaId } from './ajustes';
+import type { Usuario } from './usuarios';
+import type { Medio } from './ventas';
+
+export interface Cliente {
+  id: string;
+  nombre: string;
+  documento: string | null;
+  celular: string | null;
+  cupo: number;
+  activo: boolean;
+}
+
+export type ClienteConSaldo = Cliente & { saldo: number };
+
+const NO_ANULADA = 'not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)';
+const SALDO = `coalesce((select sum(p.valor) from venta_pagos p join ventas v on v.id = p.venta_id
+    where v.cliente_id = c.id and p.medio = 'FIADO' and p.borrado = 0 and v.borrado = 0 and ${NO_ANULADA}), 0)
+  - coalesce((select sum(b.valor) from abonos b where b.cliente_id = c.id and b.borrado = 0), 0)`;
+
+interface Fila { id: string; nombre: string; documento: string | null; celular: string | null; cupo: number; activo: number; saldo: number }
+const deFila = (f: Fila): ClienteConSaldo => ({
+  id: f.id, nombre: f.nombre, documento: f.documento, celular: f.celular, cupo: f.cupo, activo: f.activo === 1, saldo: f.saldo,
+});
+
+export async function saldoCliente(db: Db, id: string): Promise<number> {
+  const [f] = await db.consultar<{ s: number }>(`select ${SALDO} s from clientes c where c.id = ?`, [id]);
+  return f?.s ?? 0;
+}
+
+export async function buscarCliente(db: Db, id: string): Promise<ClienteConSaldo> {
+  const [f] = await db.consultar<Fila>(`select c.*, ${SALDO} saldo from clientes c where c.id = ? and c.borrado = 0`, [id]);
+  if (!f) throw new Error('Ese cliente no existe');
+  return deFila(f);
+}
+
+/** Los que deben primero (más deuda arriba), luego por nombre. */
+export async function listarClientes(db: Db): Promise<ClienteConSaldo[]> {
+  return (await db.consultar<Fila>(
+    `select c.*, ${SALDO} saldo from clientes c where c.borrado = 0 order by saldo desc, c.nombre collate nocase`)).map(deFila);
+}
+
+/** Crea o edita un cliente. El cupo solo lo pone la administradora, y en su celular. */
+export async function guardarCliente(db: Db, quien: Usuario, d: Partial<Cliente> & { nombre: string }): Promise<ClienteConSaldo> {
+  const nombre = d.nombre.trim();
+  if (!nombre) throw new Error('Escriba el nombre del cliente');
+  const ponerCupo = quien.rol === 'ADMIN' && !(await esCelularDeTendera(db));
+  if (ponerCupo && (d.cupo ?? 0) < 0) throw new Error('El cupo no puede ser negativo');
+  const t = ahora();
+  if (d.id) {
+    const viejo = await buscarCliente(db, d.id);
+    const cupo = ponerCupo ? Math.round(d.cupo ?? viejo.cupo) : viejo.cupo;
+    // el cupo lleva su propia fecha de cambio: así no lo pisa una edición de la tendera hecha después
+    await db.ejecutar(
+      `update clientes set nombre = ?, documento = ?, celular = ?, cupo = ?, activo = ?, cambiado = ?, pendiente = 1,
+       cupo_cambiado = case when cupo <> ? then ? else cupo_cambiado end where id = ?`,
+      [nombre, d.documento?.trim() || null, d.celular?.trim() || null, cupo, (d.activo ?? viejo.activo) ? 1 : 0, t, cupo, t, d.id]);
+    return buscarCliente(db, d.id);
+  }
+  const id = nuevoId();
+  await db.ejecutar(
+    `insert into clientes (id, tienda_id, creado, cambiado, nombre, documento, celular, cupo, cupo_cambiado) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, await tiendaId(db), t, t, nombre, d.documento?.trim() || null, d.celular?.trim() || null, ponerCupo ? Math.round(d.cupo ?? 0) : 0,
+      ponerCupo ? t : null]);
+  return buscarCliente(db, id);
+}
+
+/** Revisa que un fiado nuevo quepa en el cupo del cliente. */
+export async function revisarCupo(db: Db, clienteId: string, valor: number): Promise<void> {
+  const c = await buscarCliente(db, clienteId);
+  if (!c.activo) throw new Error(`${c.nombre} está inactivo`);
+  if (c.saldo + valor > c.cupo) {
+    throw new Error(`Pasa el cupo: debe ${pesos(c.saldo)} y el cupo es ${pesos(c.cupo)}`);
+  }
+}
+
+/** Abono del cliente. Valor negativo = corrección de un abono mal hecho (solo la administradora). */
+export async function abonar(db: Db, quien: Usuario, turnoId: string | null, clienteId: string, valor: number,
+  medio: Exclude<Medio, 'FIADO'>, nota?: string): Promise<void> {
+  valor = Math.round(valor);
+  if (valor === 0) throw new Error('Escriba el valor del abono');
+  if (valor < 0) {
+    if (quien.rol !== 'ADMIN' || (await esCelularDeTendera(db))) throw new Error('Solo la administradora corrige abonos');
+    if (!nota?.trim()) throw new Error('Escriba por qué se corrige');
+    const [{ abonado }] = await db.consultar<{ abonado: number }>(
+      'select coalesce(sum(valor), 0) abonado from abonos where cliente_id = ? and borrado = 0', [clienteId]);
+    if (-valor > abonado) throw new Error(`Solo se han abonado ${pesos(abonado)}; no corrija más de eso`);
+    turnoId = null; // la corrección no es plata que entra ni sale de la caja de hoy
+  } else {
+    const saldo = await saldoCliente(db, clienteId);
+    if (valor > saldo) throw new Error(`Debe ${pesos(saldo)}; no abone más de eso`);
+    if (medio === 'EFECTIVO' && !turnoId) throw new Error('Abra su turno para recibir plata en efectivo');
+  }
+  const t = ahora();
+  await db.ejecutar(
+    `insert into abonos (id, tienda_id, creado, cambiado, cliente_id, valor, medio, turno_id, usuario_id, nota, fecha)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [nuevoId(), await tiendaId(db), t, t, clienteId, valor, medio, turnoId, quien.id, nota?.trim() || null, t]);
+}
+
+export interface MovimientoCliente {
+  tipo: 'FIADO' | 'ABONO';
+  fecha: string;
+  valor: number;
+  detalle: string;
+}
+
+export async function movimientosCliente(db: Db, clienteId: string): Promise<MovimientoCliente[]> {
+  return db.consultar<MovimientoCliente>(
+    `select 'FIADO' tipo, v.fecha, p.valor, 'Venta ' || v.numero detalle, v.rowid r, 0 orden from venta_pagos p join ventas v on v.id = p.venta_id
+       where v.cliente_id = ? and p.medio = 'FIADO' and p.borrado = 0 and ${NO_ANULADA}
+     union all
+     select 'ABONO', b.fecha, b.valor, coalesce(b.nota, b.medio), b.rowid, 1 from abonos b where b.cliente_id = ? and b.borrado = 0
+     order by 2 desc, 6 desc, 5 desc`, [clienteId, clienteId]);
+}

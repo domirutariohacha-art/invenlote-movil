@@ -6,6 +6,8 @@ import { migrar } from '../nucleo/esquema';
 import { crearTiendaLocal } from '../nucleo/sesion';
 import { crearUsuario } from '../nucleo/usuarios';
 import { guardarProducto } from '../nucleo/productos';
+import { guardarCliente } from '../nucleo/clientes';
+import { guardarProveedor } from '../nucleo/compras';
 
 export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   const SQL = await initSqlJs({ locateFile: () => wasm });
@@ -35,5 +37,8 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   for (const [nombre, precioVenta, costo, stock, unidad, codigo] of productos) {
     await guardarProducto(db, duena, { nombre, precioVenta, costo, unidad, codigo, stockMinimo: 5 }, stock);
   }
+  await guardarCliente(db, duena, { nombre: 'Doña Rosa', celular: '3001234567', cupo: 30000 });
+  await guardarCliente(db, duena, { nombre: 'Andrés el de la esquina', cupo: 0 });
+  await guardarProveedor(db, duena, { nombre: 'Distribuidora La Costa', plazoDias: 15 });
   return db;
 }

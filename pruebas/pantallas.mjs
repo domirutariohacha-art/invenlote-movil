@@ -54,6 +54,29 @@ await foto(p, '07_vueltas');
 await p.getByRole('button', { name: 'Nueva venta' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
 
+// 2b. Venta fiada a Doña Rosa y abono
+await p.getByLabel('Buscar producto').fill('panela');
+await p.getByRole('button', { name: /Panela/ }).click();
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+await p.getByRole('radio', { name: 'Fiado' }).click();
+await p.getByRole('button', { name: /Doña Rosa/ }).click();
+await foto(p, '14_fiado');
+await p.getByRole('button', { name: 'Cobrar $ 2.000' }).click();
+await p.getByRole('button', { name: 'Nueva venta' }).click();
+await p.getByRole('button', { name: 'Más' }).click();
+await p.getByRole('button', { name: /Clientes/ }).click();
+await p.getByRole('button', { name: /Doña Rosa/ }).click();
+await p.getByText('$ 2.000').first().waitFor();
+await p.getByRole('button', { name: 'Recibir abono' }).click();
+await p.getByLabel('Valor').fill('500');
+await p.getByRole('dialog').getByRole('button', { name: 'Recibir abono' }).click();
+await p.getByText('$ 1.500').first().waitFor();
+await foto(p, '15_cliente');
+await p.getByRole('button', { name: 'Volver' }).click();
+await p.getByRole('button', { name: 'Volver' }).click();
+assert.equal(await p.getByRole('button', { name: /Compras/ }).count(), 0, 'la cajera no debe ver Compras');
+await p.getByRole('button', { name: 'Vender' }).click();
+
 // 3. La cajera no ve costos ni usuarios ni ganancias
 await p.getByRole('button', { name: 'Productos' }).click();
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
@@ -88,6 +111,19 @@ await foto(p, '12_mas');
 await p.getByRole('button', { name: /Usuarios/ }).click();
 await p.getByRole('button', { name: /Ana/ }).click();
 await foto(p, '13_usuario');
+await p.getByRole('button', { name: 'Volver' }).click();
+await p.getByRole('button', { name: 'Volver' }).click();
+await p.getByRole('button', { name: /Compras/ }).click();
+await p.getByRole('button', { name: 'Registrar compra' }).click();
+await p.getByLabel('Proveedor').selectOption({ label: 'Distribuidora La Costa' });
+await p.getByRole('radio', { name: 'A crédito' }).click();
+await p.getByLabel('Buscar producto').fill('leche');
+await p.getByRole('button', { name: /Leche Alpina/ }).click();
+await p.getByLabel('Cantidad').fill('12');
+await foto(p, '16_compra');
+await p.getByRole('button', { name: 'Guardar compra' }).click();
+await p.getByText('A crédito, vence').waitFor();
+await foto(p, '17_compras');
 await p.close();
 
 await navegador.close();

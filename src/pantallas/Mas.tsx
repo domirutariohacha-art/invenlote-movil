@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
-import { IcoCelular, IcoChev, IcoNube, IcoRecibo, IcoReporte, IcoUsuarios } from '../componentes/iconos';
+import { IcoCaja, IcoCelular, IcoChev, IcoNube, IcoRecibo, IcoReporte, IcoUsuarios } from '../componentes/iconos';
 import { Permiso, PERMISOS_QUE_SE_DAN, puede, textoPermiso, type Rol } from '../nucleo/permisos';
 import { pendientes, ultimaSincronizacion } from '../nucleo/sincronizar';
 import { ganancia, lineasDeVenta, masVendidos, ventasDelDia, ventasPorDia, ventasPorMedio, type VentaDelDia } from '../nucleo/reportes';
@@ -12,9 +12,11 @@ import { ahora, dia } from '../nucleo/tiempo';
 import { nubeTienda } from '../plataforma/nube';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
+import Clientes from './Clientes';
+import Compras from './Compras';
 import QRCode from 'qrcode';
 
-type Seccion = 'nube' | 'ventas' | 'reportes' | 'usuarios' | 'celulares';
+type Seccion = 'nube' | 'ventas' | 'reportes' | 'clientes' | 'compras' | 'usuarios' | 'celulares';
 
 export default function Mas() {
   const { usuario, tienda } = useApp();
@@ -25,6 +27,8 @@ export default function Mas() {
   if (seccion === 'nube') return <Nube alVolver={volver} />;
   if (seccion === 'ventas') return <VentasHoy alVolver={volver} />;
   if (seccion === 'reportes') return <Reportes alVolver={volver} />;
+  if (seccion === 'clientes') return <Clientes alVolver={volver} />;
+  if (seccion === 'compras') return <Compras alVolver={volver} />;
   if (seccion === 'usuarios') return <Usuarios alVolver={volver} />;
   if (seccion === 'celulares') return <Celulares alVolver={volver} />;
 
@@ -32,6 +36,9 @@ export default function Mas() {
     { id: 'nube', texto: tienda.rol === 'ADMIN' ? 'Actualizar' : 'Enviar', nota: 'Enviar y recibir con la nube', Ico: IcoNube, ver: true },
     { id: 'ventas', texto: 'Ventas de hoy', nota: 'Ver y anular ventas', Ico: IcoRecibo, ver: true },
     { id: 'reportes', texto: 'Reportes', nota: 'Ventas por día, medios y productos', Ico: IcoReporte, ver: true },
+    { id: 'clientes', texto: 'Clientes', nota: 'Fiado, abonos y cupos', Ico: IcoUsuarios, ver: true },
+    { id: 'compras', texto: 'Compras', nota: 'Proveedores y mercancía que llega', Ico: IcoCaja,
+      ver: puede(usuario, Permiso.REGISTRAR_COMPRAS) && tienda.rol === 'ADMIN' },
     { id: 'usuarios', texto: 'Usuarios', nota: 'Personas, PIN y permisos', Ico: IcoUsuarios, ver: puede(usuario, Permiso.ADMIN_USUARIOS) && tienda.rol === 'ADMIN' },
     { id: 'celulares', texto: 'Celulares', nota: 'Vincular el celular de una tendera', Ico: IcoCelular, ver: esAdminCelular },
   ];

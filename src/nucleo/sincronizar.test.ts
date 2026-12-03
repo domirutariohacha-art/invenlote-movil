@@ -4,15 +4,16 @@ import { dbEnMemoria } from './pruebas/dbPrueba';
 import { migrar } from './esquema';
 import { guardarAjuste } from './ajustes';
 import { crearUsuario, buscarUsuario, type Usuario } from './usuarios';
-import { agregarMovimiento, guardarProducto, listarProductos, stockDe } from './productos';
+import { agregarMovimiento, buscarProducto, guardarProducto, listarProductos, stockDe } from './productos';
+import { cambiarPermisos } from './usuarios';
+import { Permiso } from './permisos';
 import { Carrito } from './carrito';
 import { cobrar } from './ventas';
+import { abonar, guardarCliente, saldoCliente } from './clientes';
 import { abrirTurno } from './turnos';
 import { bajarTodo, pendientes, sincronizar, ultimaSincronizacion, type Remoto } from './sincronizar';
 import type { Db } from './db';
 
-const ADMIN = '00000000-0000-0000-0000-0000000000a1';
-const TENDERA = '00000000-0000-0000-0000-0000000000b1';
 
 describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
   let nube: Awaited<ReturnType<typeof nuevaNube>>;
@@ -26,8 +27,8 @@ describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
 
   beforeEach(async () => {
     n++;
-    const ua = ADMIN.slice(0, -2) + String(n).padStart(2, '0').replace(/./, 'a');
-    const ut = TENDERA.slice(0, -2) + String(n).padStart(2, '0').replace(/./, 'b');
+    const ua = `00000000-0000-0000-0000-0000000a${String(n).padStart(4, '0')}`; // un celular distinto en cada prueba
+    const ut = `00000000-0000-0000-0000-0000000b${String(n).padStart(4, '0')}`;
     remA = nube.remoto(ua);
     remT = nube.remoto(ut);
     // la administradora crea la tienda y su usuario
@@ -163,5 +164,55 @@ describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
     await nube.comoDueno('alter table public.ventas enable trigger poner_version');
     await sincronizar(dbA, remA);
     expect((await dbA.consultar<{ numero: string }>('select numero from ventas')).map((v) => v.numero)).toContain('TARDE-1');
+  });
+
+  it('el fiado de la tendera llega a la administradora con el saldo correcto', async () => {
+    const p = await guardarProducto(dbA, duena, { nombre: 'Arroz', precioVenta: 2500, costo: 2000 }, 10);
+    const rosa = await guardarCliente(dbA, duena, { nombre: 'Doña Rosa', cupo: 20000 });
+    await sincronizar(dbA, remA);
+    await sincronizar(dbT, remT);
+    const ana = await tenderaEn(dbT);
+    const turno = await abrirTurno(dbT, ana, 0);
+    const c = new Carrito();
+    c.agregar((await listarProductos(dbT, ana))[0], 4);
+    await cobrar(dbT, ana, turno.id, c, [{ medio: 'FIADO', valor: 10000 }], rosa.id);
+    await abonar(dbT, ana, turno.id, rosa.id, 3000, 'EFECTIVO');
+    await sincronizar(dbT, remT);
+    await sincronizar(dbA, remA);
+    expect(await saldoCliente(dbA, rosa.id)).toBe(7000);
+    expect(await stockDe(dbA, p.id)).toBe(6);
+  });
+
+  it('el costo nuevo de la administradora no se pierde si la tendera editó el producto después', async () => {
+    const p = await guardarProducto(dbA, duena, { nombre: 'Arroz', precioVenta: 2500, costo: 2000 }, 10);
+    const [{ id: anaId }] = await dbA.consultar<{ id: string }>("select id from usuarios where usuario = 'ana'");
+    await cambiarPermisos(dbA, duena, anaId, [Permiso.EDITAR_PRODUCTOS]);
+    await sincronizar(dbA, remA);
+    await sincronizar(dbT, remT);
+    // la administradora cambia el costo (sin enviar todavía)
+    await guardarProducto(dbA, duena, { ...(await buscarProducto(dbA, duena, p.id)), costo: 2300 });
+    await new Promise((r) => setTimeout(r, 5));
+    // después la tendera cambia el precio y envía primero
+    const ana = await tenderaEn(dbT);
+    await guardarProducto(dbT, ana, { ...(await buscarProducto(dbT, ana, p.id)), precioVenta: 2700 });
+    await sincronizar(dbT, remT);
+    await sincronizar(dbA, remA);
+    const final = await buscarProducto(dbA, duena, p.id);
+    expect(final.precioVenta).toBe(2700);
+    expect(final.costo).toBe(2300);
+  });
+
+  it('el cupo nuevo de la administradora no se pierde si la tendera editó el cliente después', async () => {
+    const rosa = await guardarCliente(dbA, duena, { nombre: 'Doña Rosa', cupo: 10000 });
+    await sincronizar(dbA, remA);
+    await sincronizar(dbT, remT);
+    await guardarCliente(dbA, duena, { ...rosa, cupo: 30000 });
+    await new Promise((r) => setTimeout(r, 5));
+    const ana = await tenderaEn(dbT);
+    await guardarCliente(dbT, ana, { ...rosa, celular: '3001112233' });
+    await sincronizar(dbT, remT);
+    await sincronizar(dbA, remA);
+    const [c] = await dbA.consultar<{ cupo: number; celular: string }>('select cupo, celular from clientes where id = ?', [rosa.id]);
+    expect(c).toEqual({ cupo: 30000, celular: '3001112233' });
   });
 });

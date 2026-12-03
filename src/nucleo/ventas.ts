@@ -5,9 +5,10 @@ import { pesos } from './pesos';
 import { ahora } from './tiempo';
 import { exigirCelularAdmin, guardarAjuste, leerAjuste, tiendaId } from './ajustes';
 import { agregarMovimiento } from './productos';
+import { revisarCupo } from './clientes';
 import type { Usuario } from './usuarios';
 
-export type Medio = 'EFECTIVO' | 'NEQUI' | 'DAVIPLATA' | 'BREB' | 'TRANSFERENCIA' | 'TARJETA';
+export type Medio = 'EFECTIVO' | 'NEQUI' | 'DAVIPLATA' | 'BREB' | 'TRANSFERENCIA' | 'TARJETA' | 'FIADO';
 
 export const MEDIOS: { medio: Medio; texto: string }[] = [
   { medio: 'EFECTIVO', texto: 'Efectivo' },
@@ -16,6 +17,7 @@ export const MEDIOS: { medio: Medio; texto: string }[] = [
   { medio: 'BREB', texto: 'Bre-B' },
   { medio: 'TRANSFERENCIA', texto: 'Transferencia' },
   { medio: 'TARJETA', texto: 'Tarjeta' },
+  { medio: 'FIADO', texto: 'Fiado' },
 ];
 
 export interface Pago {
@@ -52,24 +54,28 @@ async function siguienteNumero(db: Db): Promise<string> {
 }
 
 /** Guarda la venta completa (venta, líneas, pagos y salida de inventario) o nada. */
-export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: Carrito, pagos: Pago[]): Promise<Venta> {
+export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: Carrito, pagos: Pago[],
+  clienteId: string | null = null): Promise<Venta> {
   if (carrito.vacio()) throw new Error('No hay productos en la venta');
   const [turno] = await db.consultar('select 1 from turnos where id = ? and usuario_id = ? and cerrado is null', [turnoId, quien.id]);
   if (!turno) throw new Error('Abra el turno para vender');
   const total = carrito.total();
   const vu = vueltas(total, pagos);
+  const fiado = pagos.filter((p) => p.medio === 'FIADO').reduce((s, p) => s + p.valor, 0);
+  if (fiado > 0 && !clienteId) throw new Error('Escoja a quién se le fía');
   const t = ahora();
   const tienda = await tiendaId(db);
   return db.transaccion(async (db) => {
+    if (fiado > 0) await revisarCupo(db, clienteId!, fiado);
     const v: Venta = {
       id: nuevoId(), numero: await siguienteNumero(db), turnoId, usuarioId: quien.id, fecha: t, total,
       recibido: pagos.reduce((s, p) => s + p.valor, 0), vueltas: vu,
     };
     const descuento = carrito.lineas.reduce((s, l) => s + l.descuento, 0);
     await db.ejecutar(
-      `insert into ventas (id, tienda_id, creado, cambiado, numero, turno_id, usuario_id, fecha, total, descuento, recibido, vueltas)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [v.id, tienda, t, t, v.numero, turnoId, quien.id, t, total, descuento, v.recibido, vu]);
+      `insert into ventas (id, tienda_id, creado, cambiado, numero, turno_id, usuario_id, fecha, total, descuento, recibido, vueltas, cliente_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [v.id, tienda, t, t, v.numero, turnoId, quien.id, t, total, descuento, v.recibido, vu, clienteId]);
     for (const l of carrito.lineas) {
       const [p] = await db.consultar<{ costo: number | null }>('select costo from productos where id = ?', [l.productoId]);
       await db.ejecutar(

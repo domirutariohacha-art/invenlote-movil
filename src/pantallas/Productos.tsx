@@ -6,11 +6,12 @@ import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import {
-  agregarMovimiento, guardarCategoria, guardarProducto, listarCategorias, listarProductos,
+  agregarMovimiento, ajustarInventario, guardarCategoria, guardarProducto, listarCategorias, listarProductos,
   type Categoria, type ProductoConStock, type Unidad,
 } from '../nucleo/productos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { textoError, useApp } from './contexto';
+import { sincronizarAhora } from './sincronizarAhora';
 
 const UNIDADES: { u: Unidad; texto: string }[] = [{ u: 'UND', texto: 'Unidad' }, { u: 'LB', texto: 'Libra' }, { u: 'KG', texto: 'Kilo' }];
 const stockTexto = (p: ProductoConStock) => `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
@@ -85,7 +86,7 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
     nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? '', categoriaId: producto?.categoriaId ?? '',
     unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
-    stock: '', activo: producto?.activo ?? true, entrada: '',
+    stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '',
   });
   const [error, setError] = useState('');
   useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
@@ -105,7 +106,15 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
         costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo,
       }, producto ? 0 : num(d.stock));
-      if (producto && num(d.entrada) > 0) {
+      if (producto && d.contado.trim() !== '') {
+        // el ajuste se calcula contra el stock de este celular: primero se trae lo último de la nube
+        try {
+          await sincronizarAhora(db);
+        } catch {
+          if (!window.confirm('No se pudo actualizar con la nube. El ajuste usará el inventario de este celular, que puede estar atrasado. ¿Seguir?')) return;
+        }
+        await ajustarInventario(db, usuario, p.id, num(d.contado), d.motivo || 'Conteo');
+      } else if (producto && num(d.entrada) > 0) {
         await agregarMovimiento(db, { tipo: 'ENTRADA', productoId: p.id, cantidad: num(d.entrada), usuarioId: usuario.id,
           costoUnit: verCosto ? p.costo : null, motivo: 'Entrada de mercancía' });
       }
@@ -164,7 +173,13 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
           {producto
             ? <p className="text-[15px]">Quedan <b>{stockTexto(producto)}</b></p>
             : <Campo etiqueta="¿Cuántos hay ahora?" value={d.stock} onChange={poner('stock')} inputMode="decimal" />}
-          {producto && editar && <Campo etiqueta="Llegó mercancía: ¿cuántos entraron?" value={d.entrada} onChange={poner('entrada')} inputMode="decimal" />}
+          {producto && editar && <Campo etiqueta="Llegó mercancía: ¿cuántos entraron?" value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
+            nota="Si viene con factura de un proveedor, mejor regístrela en Más › Compras." />}
+          {producto && editar && <>
+            <Campo etiqueta="Conteo: ¿cuántos hay de verdad?" value={d.contado} onChange={poner('contado')} inputMode="decimal"
+              nota="Deja el inventario en lo que contó (por pérdidas, daños o errores)." />
+            {d.contado.trim() !== '' && <Campo etiqueta="Motivo del ajuste" value={d.motivo} onChange={poner('motivo')} placeholder="Ej.: se dañaron 2" />}
+          </>}
           <Campo etiqueta="Avisar cuando queden" value={d.minimo} onChange={poner('minimo')} inputMode="decimal" nota="Deje 0 para no avisar." />
           {producto && (
             <label className="flex min-h-12 items-center gap-2">

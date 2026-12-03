@@ -153,9 +153,51 @@ select pg_temp.igual((select count(*) from public.bajar('usuarios', 0, 100))::in
 select pg_temp.igual((select f ->> 'rol' from public.bajar('usuarios', 0, 100) f), 'CAJERO', 'la tendera no se sube de rol');
 select pg_temp.igual((select f ->> 'pin_hash' from public.bajar('usuarios', 0, 100) f), 'h2', 'la tendera cambia su PIN');
 
+-- 13. Fase 2: clientes, abonos, proveedores y compras
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('clientes', jsonb_build_array(jsonb_build_object('id', '40000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-01', 'nombre', 'Doña Rosa', 'cupo', 20000, 'activo', 1, 'borrado', 0)));
+select public.subir('proveedores', jsonb_build_array(jsonb_build_object('id', '50000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'nombre', 'Costa', 'plazo_dias', 15, 'activo', 1, 'borrado', 0)));
+select public.subir('compras', jsonb_build_array(jsonb_build_object('id', '60000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'proveedor_id', '50000000-0000-0000-0000-000000000001',
+  'fecha', '2026-12-03', 'total', 40000, 'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0)));
+select pg_temp.igual((select count(*) from public.bajar('compras', 0, 100))::int, 1, 'la admin baja compras');
+-- la tendera (que ya se desvinculó arriba no existe aquí: se vincula otra)
+select public.generar_codigo('CAJERO') as codigo2 \gset
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+reset role;
+delete from public.intentos_codigo;
+set role authenticated;
+select pg_temp.igual((public.vincular_celular(:'codigo2', 'Celular 2') ->> 'ok')::boolean, true, 'vincula la tendera 2');
+select pg_temp.igual((select count(*) from public.bajar('compras', 0, 100))::int, 0, 'la tendera no baja compras');
+select pg_temp.igual((select count(*) from public.bajar('compra_lineas', 0, 100))::int, 0, 'la tendera no baja líneas de compra');
+select pg_temp.igual((select count(*) from public.bajar('clientes', 0, 100))::int, 1, 'la tendera baja clientes');
+select pg_temp.debe_fallar(format($$select public.subir('compras', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'proveedor_id', gen_random_uuid(), 'fecha', 'x', 'total', 1,
+  'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.debe_fallar(format($$select public.subir('proveedores', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'nombre', 'x', 'plazo_dias', 0, 'activo', 1, 'borrado', 0)))$$, :'tienda_a'),
+  'solo se puede hacer en el celular de la administradora');
+-- la tendera edita el cliente: cambia el celular pero no el cupo
+select public.subir('clientes', jsonb_build_array(jsonb_build_object('id', '40000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-02', 'nombre', 'Doña Rosa', 'celular', '300', 'cupo', 999999,
+  'activo', 1, 'borrado', 0)));
+-- y crea uno nuevo, que queda con cupo 0 aunque mande otro
+select public.subir('clientes', jsonb_build_array(jsonb_build_object('id', '40000000-0000-0000-0000-000000000002',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'nombre', 'Luis', 'cupo', 50000, 'activo', 1, 'borrado', 0)));
+-- abono negativo desde la tendera: no
+select pg_temp.debe_fallar(format($$select public.subir('abonos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'cliente_id', '40000000-0000-0000-0000-000000000001', 'valor', -5000,
+  'medio', 'EFECTIVO', 'usuario_id', gen_random_uuid(), 'fecha', 'x', 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select (f ->> 'cupo')::int from public.bajar('clientes', 0, 100) f where f ->> 'nombre' = 'Doña Rosa'), 20000, 'el cupo sigue');
+select pg_temp.igual((select f ->> 'celular' from public.bajar('clientes', 0, 100) f where f ->> 'nombre' = 'Doña Rosa'), '300', 'el celular sí cambia');
+select pg_temp.igual((select (f ->> 'cupo')::int from public.bajar('clientes', 0, 100) f where f ->> 'nombre' = 'Luis'), 0, 'cliente nuevo de la tendera sin cupo');
+
 -- 12. La administradora ve y desvincula celulares; un celular desvinculado ya no baja nada
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
-select pg_temp.igual((select count(*) from public.mis_celulares())::int, 2, 'dos celulares');
+select pg_temp.igual((select count(*) from public.mis_celulares())::int, 3, 'tres celulares');
 select public.desvincular('00000000-0000-0000-0000-00000000000b');
 select pg_temp.debe_fallar($$select public.desvincular('00000000-0000-0000-0000-00000000000a')$$, 'No puede desvincular este celular');
 select pg_temp.como('00000000-0000-0000-0000-00000000000b');

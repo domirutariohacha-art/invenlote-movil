@@ -87,12 +87,15 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
     if (d.id) {
       const viejo = await buscarProducto(db, quien, d.id);
       // quien no ve costos tampoco los cambia
-      const costo = verCosto ? (d.costo ?? null) : (await db.consultar<{ costo: number | null }>(
-        'select costo from productos where id = ?', [d.id]))[0].costo;
+      const [antes] = await db.consultar<{ costo: number | null; costo_cambiado: string | null }>(
+        'select costo, costo_cambiado from productos where id = ?', [d.id]);
+      const costo = verCosto ? (d.costo ?? null) : antes.costo;
+      // el costo lleva su propia fecha de cambio: así no lo pisa una edición de la tendera hecha después
+      const costoCambiado = costo !== antes.costo ? t : antes.costo_cambiado;
       await db.ejecutar(
-        `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?,
+        `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?, costo_cambiado = ?,
          stock_minimo = ?, activo = ?, foto = ?, cambiado = ?, pendiente = 1 where id = ?`,
-        [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo,
+        [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo, costoCambiado,
           d.stockMinimo ?? viejo.stockMinimo, (d.activo ?? viejo.activo) ? 1 : 0, d.foto ?? viejo.foto, t, d.id]);
       return buscarProducto(db, quien, d.id);
     }
@@ -100,9 +103,9 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
     const tienda = await tiendaId(db);
     await db.ejecutar(
       `insert into productos (id, tienda_id, creado, cambiado, nombre, codigo, categoria_id, unidad, precio_venta, costo,
-       stock_minimo, activo, foto) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       costo_cambiado, stock_minimo, activo, foto) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, tienda, t, t, nombre, codigo, d.categoriaId ?? null, d.unidad ?? 'UND', Math.round(d.precioVenta),
-        verCosto ? (d.costo ?? null) : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null]);
+        verCosto ? (d.costo ?? null) : null, verCosto && d.costo != null ? t : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null]);
     if (stockInicial > 0) {
       await agregarMovimiento(db, { tipo: 'INICIAL', productoId: id, cantidad: stockInicial, costoUnit: d.costo ?? null, usuarioId: quien.id });
     }
@@ -121,15 +124,16 @@ export interface NuevoMovimiento {
   ventaId?: string | null;
   usuarioId?: string | null;
   motivo?: string | null;
+  compraId?: string | null;
 }
 
 export async function agregarMovimiento(db: Db, m: NuevoMovimiento): Promise<void> {
   const t = ahora();
   await db.ejecutar(
     `insert into movimientos (id, tienda_id, creado, cambiado, tipo, producto_id, cantidad, costo_unit, venta_id,
-     usuario_id, motivo, fecha) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     usuario_id, motivo, fecha, compra_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [nuevoId(), await tiendaId(db), t, t, m.tipo, m.productoId, m.cantidad, m.costoUnit ?? null, m.ventaId ?? null,
-      m.usuarioId ?? null, m.motivo ?? null, t]);
+      m.usuarioId ?? null, m.motivo ?? null, t, m.compraId ?? null]);
 }
 
 export async function faltantes(db: Db, quien: Usuario): Promise<ProductoConStock[]> {
@@ -153,4 +157,15 @@ export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string;
 
 export async function listarCategorias(db: Db): Promise<Categoria[]> {
   return db.consultar<Categoria>('select id, nombre from categorias where borrado = 0 order by nombre collate nocase');
+}
+
+/** Conteo físico: deja el stock en lo que se contó con un movimiento AJUSTE por la diferencia. */
+export async function ajustarInventario(db: Db, quien: Usuario, productoId: string, contado: number, motivo: string): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  if (!motivo.trim()) throw new Error('Escriba el motivo del ajuste');
+  if (!(contado >= 0)) throw new Error('Lo contado no puede ser negativo');
+  await db.transaccion(async (db) => {
+    const dif = Math.round((contado - (await stockDe(db, productoId))) * 1000) / 1000;
+    if (dif !== 0) await agregarMovimiento(db, { tipo: 'AJUSTE', productoId, cantidad: dif, usuarioId: quien.id, motivo: motivo.trim() });
+  });
 }

@@ -5,6 +5,8 @@ import type { Carrito } from '../nucleo/carrito';
 import { leerPesos, pesos } from '../nucleo/pesos';
 import { compartirTexto } from '../plataforma/compartir';
 import { textoError, useApp } from './contexto';
+import { EscogerCliente } from './Clientes';
+import type { ClienteConSaldo } from '../nucleo/clientes';
 
 const BILLETES = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
 const nombreMedio = (m: Medio) => MEDIOS.find((x) => x.medio === m)!.texto;
@@ -20,6 +22,8 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
   const [error, setError] = useState('');
   const [venta, setVenta] = useState<Venta | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [cliente, setCliente] = useState<ClienteConSaldo | null>(null);
+  const [escogiendo, setEscogiendo] = useState(false);
 
   const yaPagado = pagos.reduce((s, p) => s + p.valor, 0);
   const falta = total - yaPagado;
@@ -28,6 +32,7 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
   const vueltas = recibido - total;
 
   function escogerMedio(m: Medio) {
+    if (m === 'FIADO' && !cliente) setEscogiendo(true);
     setMedio(m);
     setError('');
     setValor(m === 'EFECTIVO' ? 0 : falta); // lo que no es efectivo se paga exacto
@@ -37,7 +42,7 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
     setError('');
     setOcupado(true);
     try {
-      const v = await cobrar(db, usuario, turnoId, carrito, todos);
+      const v = await cobrar(db, usuario, turnoId, carrito, todos, cliente?.id ?? null);
       setVenta(v);
       await recargarCatalogo();
     } catch (e) {
@@ -104,6 +109,14 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
         ))}
       </div>
 
+      {(medio === 'FIADO' || cliente) && (
+        <div className="mb-3 flex items-center justify-between rounded-m bg-white px-3 py-2 text-[14px]">
+          {cliente
+            ? <span><b>{cliente.nombre}</b> <span className="text-suave">· debe {pesos(cliente.saldo)} de cupo {pesos(cliente.cupo)}</span></span>
+            : <span className="text-suave">Falta escoger el cliente</span>}
+          <button className="font-semibold text-azul" onClick={() => setEscogiendo(true)}>{cliente ? 'Cambiar' : 'Escoger'}</button>
+        </div>
+      )}
       <label className="block">
         <span className="mb-1 block text-[13px] font-semibold text-suave">{medio === 'EFECTIVO' ? '¿Con cuánto paga?' : `Valor por ${nombreMedio(medio)}`}</span>
         <input value={valor ? pesos(valor) : ''} onChange={(e) => setValor(leerPesos(e.target.value))} inputMode="numeric"
@@ -139,6 +152,7 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
           </Boton>
         )}
       </div>
+      {escogiendo && <EscogerCliente alCerrar={() => setEscogiendo(false)} alEscoger={(c) => { setCliente(c); setEscogiendo(false); }} />}
     </Hoja>
   );
 }

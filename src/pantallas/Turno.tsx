@@ -96,6 +96,7 @@ export default function Turno() {
                 {MEDIOS.filter((m) => resumen.porMedio[m.medio]).map((m) => (
                   <Fragment key={m.medio}><dt className="pl-3 text-suave">{m.texto}</dt><dd className="text-right">{pesos(resumen.porMedio[m.medio]!)}</dd></Fragment>
                 ))}
+                {resumen.abonos > 0 && <><dt className="text-suave">Abonos de clientes</dt><dd className="text-right">{pesos(resumen.abonos)}</dd></>}
                 <dt className="text-suave">Base</dt><dd className="text-right">{pesos(resumen.base)}</dd>
                 <dt className="font-semibold">Efectivo que debe haber</dt><dd className="text-right font-titulo text-[18px] font-bold">{pesos(resumen.efectivoEsperado)}</dd>
               </dl>
