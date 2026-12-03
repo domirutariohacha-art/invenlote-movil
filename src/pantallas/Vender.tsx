@@ -1,0 +1,252 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Cabecera } from '../componentes/Cabecera';
+import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
+import { IcoBuscar, IcoEscaner, IcoEspera, IcoMas, IcoMenos } from '../componentes/iconos';
+import { Carrito } from '../nucleo/carrito';
+import { pesos, leerPesos } from '../nucleo/pesos';
+import type { Producto } from '../nucleo/productos';
+import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, retomar } from '../nucleo/ventas';
+import { turnoAbierto, type Turno } from '../nucleo/turnos';
+import { escanear, hayEscaner } from '../plataforma/escaner';
+import { textoError, useApp } from './contexto';
+import Cobrar from './Cobrar';
+import type { Pestana } from './Principal';
+
+const UNIDAD: Record<string, string> = { UND: 'und', LB: 'lb', KG: 'kg' };
+const cant = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace('.', ','));
+
+export default function Vender({ irA }: { irA: (p: Pestana) => void }) {
+  const { db, usuario, catalogo, avisar } = useApp();
+  const [carrito, setCarrito] = useState(() => new Carrito());
+  const [, setVersion] = useState(0); // para repintar cuando cambia el carrito
+  const [texto, setTexto] = useState('');
+  const [turno, setTurno] = useState<Turno | null | undefined>(undefined);
+  const [granel, setGranel] = useState<Producto | null>(null);
+  const [editando, setEditando] = useState<number | null>(null);
+  const [cobrando, setCobrando] = useState(false);
+  const [espera, setEspera] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [error, setError] = useState('');
+  const buscador = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    turnoAbierto(db, usuario).then(setTurno);
+    leerCarritoActual(db).then(setCarrito); // si la app se cerró a mitad de una venta, se recupera
+  }, [db, usuario]);
+
+  const cambio = async (f: (c: Carrito) => void) => {
+    try {
+      f(carrito);
+      setError('');
+    } catch (e) {
+      setError(textoError(e));
+    }
+    setVersion((v) => v + 1);
+    await guardarCarritoActual(db, carrito);
+  };
+
+  const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 20) : []), [texto, catalogo]);
+
+  function escoger(p: Producto) {
+    setTexto('');
+    if (p.unidad !== 'UND') setGranel(p);
+    else void cambio((c) => c.agregar(p));
+    buscador.current?.focus();
+  }
+
+  // Un lector de códigos USB o Bluetooth escribe el código y Enter
+  function alEnter() {
+    const p = catalogo.porCodigo(texto) ?? (resultados.length === 1 ? resultados[0] : undefined);
+    if (p) escoger(p);
+    else if (/^\d{6,}$/.test(texto.trim())) setError(`No hay ningún producto con el código ${texto.trim()}`);
+  }
+
+  async function conCamara() {
+    try {
+      const c = await escanear();
+      if (!c) return;
+      const p = catalogo.porCodigo(c);
+      if (p) escoger(p);
+      else setError(`No hay ningún producto con el código ${c}`);
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  async function dejarEnEspera() {
+    const nombre = window.prompt('¿A nombre de quién? (opcional)') ?? '';
+    try {
+      await guardarEnEspera(db, carrito, nombre);
+      await cambio((c) => c.vaciar());
+      avisar('Venta guardada en espera');
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  if (turno === null) {
+    return (
+      <>
+        <Cabecera titulo="Vender" />
+        <div className="p-4">
+          <Tarjeta className="flex flex-col gap-3">
+            <p className="font-titulo text-[16px] font-semibold">Primero abra su turno</p>
+            <p className="text-[14px] text-suave">Así al final del día se sabe cuánta plata debe haber en la caja.</p>
+            <Boton variante="principal" onClick={() => irA('turno')}>Ir a abrir el turno</Boton>
+          </Tarjeta>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <Cabecera titulo="Vender" />
+      <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <span className="pointer-events-none absolute top-3 left-3 text-suave"><IcoBuscar /></span>
+            <input ref={buscador} value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
+              onKeyDown={(e) => e.key === 'Enter' && alEnter()} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
+              className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+          </div>
+          {hayEscaner() && (
+            <button onClick={conCamara} aria-label="Escanear con la cámara"
+              className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IcoEscaner /></button>
+          )}
+        </div>
+        {resultados.length > 0 && (
+          <ul className="mt-2 max-h-72 overflow-y-auto rounded-m bg-white shadow-[0_2px_8px_rgba(0,0,0,.12)]">
+            {resultados.map((p) => (
+              <li key={p.id}>
+                <button onClick={() => escoger(p)} className="flex min-h-12 w-full items-center gap-3 border-b border-linea px-3 py-2 text-left">
+                  <span className="flex-1">{p.nombre}</span>
+                  <span className="font-semibold">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[12px] text-suave">/{UNIDAD[p.unidad]}</span>}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
+        {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
+      </div>
+
+      <ul className="flex flex-1 flex-col gap-2 p-3">
+        {carrito.lineas.length === 0 && (
+          <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
+        )}
+        {carrito.lineas.map((l, i) => (
+          <li key={i} className="flex items-center gap-2 rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <button className="min-w-0 flex-1 text-left" onClick={() => setEditando(i)}>
+              <span className="block truncate font-semibold">{l.nombre}</span>
+              <span className="text-[13px] text-suave">
+                {cant(l.cantidad)} {UNIDAD[l.unidad]} × {pesos(l.precioUnit)}{l.descuento > 0 && <> · desc. {pesos(l.descuento)}</>}
+              </span>
+            </button>
+            {l.unidad === 'UND' && !l.porValor && (
+              <span className="flex items-center">
+                <button aria-label={`Una menos de ${l.nombre}`} className="grid h-12 w-10 place-items-center text-azul"
+                  onClick={() => void cambio((c) => (l.cantidad <= 1 ? c.quitar(i) : c.cambiarCantidad(i, l.cantidad - 1)))}><IcoMenos /></button>
+                <button aria-label={`Una más de ${l.nombre}`} className="grid h-12 w-10 place-items-center text-azul"
+                  onClick={() => void cambio((c) => c.cambiarCantidad(i, l.cantidad + 1))}><IcoMas /></button>
+              </span>
+            )}
+            <span className="w-20 text-right font-semibold">{pesos(l.total)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="sticky bottom-0 border-t border-linea bg-white p-3">
+        <div className="mb-2 flex items-end justify-between">
+          <span className="text-[14px] text-suave">Total</span>
+          <span className="font-titulo text-[28px] font-bold leading-none" data-prueba="total">{pesos(carrito.total())}</span>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={async () => setEspera(await listarEnEspera(db))} aria-label="Ventas en espera"
+            className="grid h-12 w-12 place-items-center rounded-m border border-borde text-azul"><IcoEspera /></button>
+          <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>Cobrar</Boton>
+        </div>
+      </div>
+
+      {granel && <HojaGranel p={granel} alCerrar={() => setGranel(null)}
+        alAgregar={(modo, n) => { void cambio((c) => (modo === 'valor' ? c.agregarPorValor(granel, n) : c.agregar(granel, n))); setGranel(null); }} />}
+
+      {editando !== null && carrito.lineas[editando] && (
+        <HojaLinea linea={carrito.lineas[editando]} alCerrar={() => setEditando(null)}
+          alQuitar={() => { void cambio((c) => c.quitar(editando)); setEditando(null); }}
+          alGuardar={(cantidad, descuento) => {
+            void cambio((c) => {
+              if (cantidad !== c.lineas[editando].cantidad) c.cambiarCantidad(editando, cantidad);
+              c.descuento(editando, descuento);
+            });
+            setEditando(null);
+          }} />
+      )}
+
+      {cobrando && turno && (
+        <Cobrar carrito={carrito} turnoId={turno.id} alCerrar={() => setCobrando(false)}
+          alTerminar={async () => { setCobrando(false); await cambio((c) => c.vaciar()); }} />
+      )}
+
+      {espera && (
+        <Hoja titulo="Ventas en espera" alCerrar={() => setEspera(null)}>
+          <div className="flex flex-col gap-2">
+            {espera.length === 0 && <p className="text-[14px] text-suave">No hay ventas en espera.</p>}
+            {espera.map((e) => (
+              <button key={e.id} className="min-h-12 rounded-m bg-white px-4 text-left font-semibold"
+                onClick={async () => {
+                  if (!carrito.vacio()) return setError('Termine o deje en espera la venta actual antes de retomar otra');
+                  const c = await retomar(db, e.id);
+                  setCarrito(c);
+                  await guardarCarritoActual(db, c);
+                  setEspera(null);
+                }}>{e.nombre}</button>
+            ))}
+            <Boton variante="secundario" disabled={carrito.vacio()} onClick={() => { setEspera(null); void dejarEnEspera(); }}>
+              Dejar la venta actual en espera
+            </Boton>
+          </div>
+        </Hoja>
+      )}
+    </div>
+  );
+}
+
+function HojaGranel({ p, alCerrar, alAgregar }: { p: Producto; alCerrar: () => void; alAgregar: (modo: 'valor' | 'cantidad', n: number) => void }) {
+  const [modo, setModo] = useState<'valor' | 'cantidad'>('valor');
+  const [valor, setValor] = useState('');
+  const n = modo === 'valor' ? leerPesos(valor) : Number(valor.replace(',', '.'));
+  return (
+    <Hoja titulo={p.nombre} alCerrar={alCerrar}>
+      <p className="mb-3 text-[14px] text-suave">{pesos(p.precioVenta)} la {UNIDAD[p.unidad] === 'lb' ? 'libra' : 'unidad de ' + UNIDAD[p.unidad]}</p>
+      <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo lo pide">
+        {(['valor', 'cantidad'] as const).map((m) => (
+          <button key={m} role="radio" aria-checked={modo === m} onClick={() => { setModo(m); setValor(''); }}
+            className={`min-h-12 rounded-m border-2 font-semibold ${modo === m ? 'border-azul text-azul' : 'border-borde text-suave'}`}>
+            {m === 'valor' ? 'Por valor ($)' : `Por cantidad (${UNIDAD[p.unidad]})`}
+          </button>
+        ))}
+      </div>
+      <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad'} value={valor} autoFocus
+        inputMode={modo === 'valor' ? 'numeric' : 'decimal'} onChange={(e) => setValor(e.target.value)}
+        nota={modo === 'valor' && n > 0 ? `Son ${cant(Math.round((n / p.precioVenta) * 1000) / 1000)} ${UNIDAD[p.unidad]}` : undefined} />
+      <Boton variante="principal" ancho className="mt-4" disabled={!(n > 0)} onClick={() => alAgregar(modo, n)}>Agregar</Boton>
+    </Hoja>
+  );
+}
+
+function HojaLinea({ linea, alCerrar, alGuardar, alQuitar }:
+  { linea: Carrito['lineas'][number]; alCerrar: () => void; alGuardar: (c: number, d: number) => void; alQuitar: () => void }) {
+  const [cantidad, setCantidad] = useState(cant(linea.cantidad));
+  const [descuento, setDescuento] = useState(linea.descuento ? String(linea.descuento) : '');
+  const c = Number(cantidad.replace(',', '.'));
+  return (
+    <Hoja titulo={linea.nombre} alCerrar={alCerrar}>
+      <div className="flex flex-col gap-3">
+        <Campo etiqueta={`Cantidad (${UNIDAD[linea.unidad]})`} value={cantidad} inputMode="decimal" onChange={(e) => setCantidad(e.target.value)} />
+        <Campo etiqueta="Descuento en pesos" value={descuento} inputMode="numeric" onChange={(e) => setDescuento(e.target.value)} />
+        <Boton variante="principal" ancho disabled={!(c > 0)} onClick={() => alGuardar(c, leerPesos(descuento))}>Guardar</Boton>
+        <Boton variante="peligro" ancho onClick={alQuitar}>Quitar de la venta</Boton>
+      </div>
+    </Hoja>
+  );
+}

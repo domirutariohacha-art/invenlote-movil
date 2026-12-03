@@ -1,0 +1,9 @@
+#!/bin/sh
+# Crea una base vacía, imita Supabase, aplica el esquema y corre las pruebas.
+set -e
+cd "$(dirname "$0")"
+PG="psql -h ${PGHOST:-/tmp/pg} -p ${PGPORT:-5433} -U postgres -v ON_ERROR_STOP=1 -q"
+$PG -d postgres -c 'drop database if exists invenlote_prueba' -c 'create database invenlote_prueba'
+$PG -d invenlote_prueba -f simular_supabase.sql
+$PG -d invenlote_prueba -f ../001_esquema.sql
+$PG -d invenlote_prueba -f rls.sql

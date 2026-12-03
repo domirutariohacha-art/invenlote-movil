@@ -1,0 +1,74 @@
+import type { Medio } from './ventas';
+import type { Db } from './db';
+import { nuevoId } from './ids';
+import { ahora } from './tiempo';
+import { leerAjuste, tiendaId } from './ajustes';
+import type { Usuario } from './usuarios';
+
+export interface Turno {
+  id: string;
+  usuarioId: string;
+  base: number;
+  abierto: string;
+  cerrado: string | null;
+}
+
+export async function turnoAbierto(db: Db, quien: Usuario): Promise<Turno | null> {
+  const [f] = await db.consultar<{ id: string; usuario_id: string; base: number; abierto: string; cerrado: string | null }>(
+    'select * from turnos where usuario_id = ? and cerrado is null and borrado = 0 order by abierto desc limit 1', [quien.id]);
+  return f ? { id: f.id, usuarioId: f.usuario_id, base: f.base, abierto: f.abierto, cerrado: f.cerrado } : null;
+}
+
+export async function abrirTurno(db: Db, quien: Usuario, base: number): Promise<Turno> {
+  if (base < 0) throw new Error('La base no puede ser negativa');
+  if (await turnoAbierto(db, quien)) throw new Error('Ya tiene un turno abierto');
+  const t = ahora();
+  const turno: Turno = { id: nuevoId(), usuarioId: quien.id, base: Math.round(base), abierto: t, cerrado: null };
+  await db.ejecutar(
+    'insert into turnos (id, tienda_id, creado, cambiado, usuario_id, celular, base, abierto) values (?, ?, ?, ?, ?, ?, ?, ?)',
+    [turno.id, await tiendaId(db), t, t, quien.id, (await leerAjuste(db, 'celular')) ?? '', turno.base, t]);
+  return turno;
+}
+
+
+export interface ResumenTurno {
+  ventas: number;
+  cantidadVentas: number;
+  anuladas: number;
+  porMedio: Partial<Record<Medio, number>>;
+  base: number;
+  efectivoEsperado: number;
+}
+
+const NO_ANULADA = 'not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)';
+
+export async function resumenTurno(db: Db, turnoId: string): Promise<ResumenTurno> {
+  const [tu] = await db.consultar<{ base: number }>('select base from turnos where id = ?', [turnoId]);
+  if (!tu) throw new Error('Ese turno no existe');
+  const [v] = await db.consultar<{ total: number; n: number }>(
+    `select coalesce(sum(v.total), 0) total, count(*) n from ventas v where v.turno_id = ? and v.borrado = 0 and ${NO_ANULADA}`, [turnoId]);
+  const [an] = await db.consultar<{ n: number }>(
+    `select count(*) n from ventas v where v.turno_id = ? and v.borrado = 0 and not (${NO_ANULADA})`, [turnoId]);
+  const medios = await db.consultar<{ medio: Medio; valor: number }>(
+    `select p.medio, sum(p.valor) valor from venta_pagos p join ventas v on v.id = p.venta_id
+     where v.turno_id = ? and v.borrado = 0 and p.borrado = 0 and ${NO_ANULADA} group by p.medio`, [turnoId]);
+  const porMedio: Partial<Record<Medio, number>> = {};
+  for (const m of medios) porMedio[m.medio] = m.valor;
+  return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base,
+    efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) };
+}
+
+export async function cerrarTurno(db: Db, quien: Usuario, turnoId: string, contado: number, nota?: string): Promise<{ diferencia: number }> {
+  const [tu] = await db.consultar<{ usuario_id: string; cerrado: string | null }>('select usuario_id, cerrado from turnos where id = ?', [turnoId]);
+  if (!tu) throw new Error('Ese turno no existe');
+  if (tu.cerrado) throw new Error('Ese turno ya está cerrado');
+  if (tu.usuario_id !== quien.id && quien.rol !== 'ADMIN') throw new Error('Solo quien abrió el turno o un administrador lo puede cerrar');
+  if (contado < 0) throw new Error('Lo contado no puede ser negativo');
+  const r = await resumenTurno(db, turnoId);
+  const diferencia = Math.round(contado) - r.efectivoEsperado;
+  const t = ahora();
+  await db.ejecutar(
+    'update turnos set cerrado = ?, contado = ?, esperado = ?, diferencia = ?, nota = ?, cambiado = ?, pendiente = 1 where id = ?',
+    [t, Math.round(contado), r.efectivoEsperado, diferencia, nota?.trim() || null, t, turnoId]);
+  return { diferencia };
+}

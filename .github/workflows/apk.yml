@@ -1,0 +1,47 @@
+# Arma el APK de InvenLote cada vez que se sube código a main (o a mano desde la pestaña Actions).
+name: APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar
+        run: npm ci
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Armar la página
+        run: npm run build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Proyecto Android
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx --yes @capacitor/assets@3 generate --android
+          npx cap sync android
+
+      - name: Armar el APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InvenLote-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

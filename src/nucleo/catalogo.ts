@@ -1,0 +1,58 @@
+// Índice de productos para vender rápido: un árbol AVL por código de barras y otro por palabras del nombre.
+import { ArbolAVL } from './estructuras/ArbolAVL';
+import type { Producto } from './productos';
+
+/** Minúsculas y sin tildes: "Azúcar" → "azucar". */
+export function normalizar(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+const palabras = (s: string) => normalizar(s).split(/[^a-z0-9ñ]+/).filter(Boolean);
+
+export class Catalogo {
+  private porId = new Map<string, Producto>();
+  private codigos = new ArbolAVL<string>();
+  private nombres = new ArbolAVL<string>();
+
+  constructor(productos: Producto[] = []) {
+    for (const p of productos) this.poner(p);
+  }
+
+  poner(p: Producto): void {
+    this.quitar(p.id);
+    this.porId.set(p.id, p);
+    if (p.codigo) this.codigos.insertar(p.codigo, p.id);
+    for (const w of new Set(palabras(p.nombre))) this.nombres.insertar(w, p.id);
+  }
+
+  quitar(id: string): void {
+    const viejo = this.porId.get(id);
+    if (!viejo) return;
+    this.porId.delete(id);
+    if (viejo.codigo) this.codigos.quitarValor(viejo.codigo, (v) => v === id);
+    for (const w of new Set(palabras(viejo.nombre))) this.nombres.quitarValor(w, (v) => v === id);
+  }
+
+  porCodigo(codigo: string): Producto | undefined {
+    const id = this.codigos.buscar(codigo.trim());
+    return id ? this.porId.get(id) : undefined;
+  }
+
+  /** Cada palabra escrita debe ser el comienzo de alguna palabra del nombre. Resultado en orden alfabético. */
+  buscar(texto: string, max = 30): Producto[] {
+    const ws = palabras(texto);
+    if (ws.length === 0) return [];
+    const ids = new Set(this.nombres.conPrefijo(ws[0]));
+    const r: Producto[] = [];
+    for (const id of ids) {
+      const p = this.porId.get(id)!;
+      const suyas = palabras(p.nombre);
+      if (ws.every((w) => suyas.some((s) => s.startsWith(w)))) r.push(p);
+    }
+    return r.sort((a, b) => normalizar(a.nombre).localeCompare(normalizar(b.nombre))).slice(0, max);
+  }
+
+  todos(): Producto[] {
+    return [...this.porId.values()];
+  }
+}

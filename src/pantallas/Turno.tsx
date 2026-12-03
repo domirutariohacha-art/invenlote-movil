@@ -1,0 +1,122 @@
+import { Fragment, useEffect, useState } from 'react';
+import { Cabecera } from '../componentes/Cabecera';
+import { Boton, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto, type ResumenTurno, type Turno as TurnoT } from '../nucleo/turnos';
+import { MEDIOS } from '../nucleo/ventas';
+import { leerPesos, pesos } from '../nucleo/pesos';
+import { textoError, useApp } from './contexto';
+import { sincronizarAhora } from './sincronizarAhora';
+
+const campoPesos = 'h-14 w-full rounded-m border border-borde bg-white px-3 text-right font-titulo text-[22px] font-semibold outline-none focus:outline-2 focus:outline-azul';
+
+/** Abrir el turno con la base y cerrarlo contando el efectivo. Al cerrar, se envía a la nube si hay internet. */
+export default function Turno() {
+  const { db, usuario, avisar } = useApp();
+  const [turno, setTurno] = useState<TurnoT | null | undefined>(undefined);
+  const [resumen, setResumen] = useState<ResumenTurno | null>(null);
+  const [valor, setValor] = useState(0);
+  const [nota, setNota] = useState('');
+  const [error, setError] = useState('');
+  const [cerrado, setCerrado] = useState<{ diferencia: number; enviado: string } | null>(null);
+
+  const leer = async () => {
+    const t = await turnoAbierto(db, usuario);
+    setTurno(t);
+    setResumen(t ? await resumenTurno(db, t.id) : null);
+  };
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function abrir() {
+    setError('');
+    try {
+      await abrirTurno(db, usuario, valor);
+      setValor(0);
+      setCerrado(null);
+      avisar('Turno abierto. Ya puede vender.');
+      await leer();
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  async function cerrar() {
+    if (!turno) return;
+    setError('');
+    try {
+      const r = await cerrarTurno(db, usuario, turno.id, valor, nota);
+      let enviado = 'Se envió a la nube.';
+      try {
+        await sincronizarAhora(db);
+      } catch (e) {
+        enviado = `No se pudo enviar todavía (${textoError(e)}). Use «Más › Enviar» cuando haya internet.`;
+      }
+      setCerrado({ diferencia: r.diferencia, enviado });
+      setValor(0);
+      setNota('');
+      await leer();
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  if (turno === undefined) return <Cabecera titulo="Turno" />;
+
+  return (
+    <>
+      <Cabecera titulo="Turno" />
+      <div className="flex flex-col gap-3 p-3">
+        {cerrado && (
+          <Tarjeta className="flex flex-col gap-1">
+            <p className="font-titulo text-[16px] font-semibold">Turno cerrado</p>
+            <p className={`text-[15px] font-semibold ${cerrado.diferencia === 0 ? 'text-exito' : cerrado.diferencia < 0 ? 'text-error' : 'text-aviso'}`}>
+              {cerrado.diferencia === 0 ? 'La caja cuadró exacto.' : cerrado.diferencia < 0
+                ? `Faltan ${pesos(-cerrado.diferencia)} en la caja.` : `Sobran ${pesos(cerrado.diferencia)} en la caja.`}
+            </p>
+            <p className="text-[13px] text-suave">{cerrado.enviado}</p>
+          </Tarjeta>
+        )}
+
+        {!turno ? (
+          <Tarjeta className="flex flex-col gap-3">
+            <TituloSeccion>Abrir turno</TituloSeccion>
+            <p className="text-[14px] text-suave">¿Con cuánta plata empieza la caja (la base para dar vueltas)?</p>
+            <input aria-label="Base" value={valor ? pesos(valor) : ''} placeholder="$ 0" inputMode="numeric"
+              onChange={(e) => setValor(leerPesos(e.target.value))} className={campoPesos} />
+            {error && <Mensaje tipo="error">{error}</Mensaje>}
+            <Boton variante="principal" ancho onClick={abrir}>Abrir turno</Boton>
+          </Tarjeta>
+        ) : resumen && (
+          <>
+            <Tarjeta>
+              <TituloSeccion>Su turno</TituloSeccion>
+              <dl className="grid grid-cols-2 gap-y-2 text-[15px]">
+                <dt className="text-suave">Abierto</dt><dd className="text-right">{new Date(turno.abierto).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })}</dd>
+                <dt className="text-suave">Ventas</dt><dd className="text-right">{resumen.cantidadVentas}</dd>
+                <dt className="text-suave">Total vendido</dt><dd className="text-right font-semibold">{pesos(resumen.ventas)}</dd>
+                {MEDIOS.filter((m) => resumen.porMedio[m.medio]).map((m) => (
+                  <Fragment key={m.medio}><dt className="pl-3 text-suave">{m.texto}</dt><dd className="text-right">{pesos(resumen.porMedio[m.medio]!)}</dd></Fragment>
+                ))}
+                <dt className="text-suave">Base</dt><dd className="text-right">{pesos(resumen.base)}</dd>
+                <dt className="font-semibold">Efectivo que debe haber</dt><dd className="text-right font-titulo text-[18px] font-bold">{pesos(resumen.efectivoEsperado)}</dd>
+              </dl>
+              {resumen.anuladas > 0 && <p className="mt-2 text-[13px] text-suave">{resumen.anuladas} venta(s) anulada(s) no se cuentan.</p>}
+            </Tarjeta>
+            <Tarjeta className="flex flex-col gap-3">
+              <TituloSeccion>Cerrar turno</TituloSeccion>
+              <p className="text-[14px] text-suave">Cuente la plata de la caja y escríbala.</p>
+              <input aria-label="Efectivo contado" value={valor ? pesos(valor) : ''} placeholder="$ 0" inputMode="numeric"
+                onChange={(e) => setValor(leerPesos(e.target.value))} className={campoPesos} />
+              {valor > 0 && valor !== resumen.efectivoEsperado && (
+                <Mensaje tipo="aviso">{valor < resumen.efectivoEsperado ? `Faltarían ${pesos(resumen.efectivoEsperado - valor)}` : `Sobrarían ${pesos(valor - resumen.efectivoEsperado)}`}</Mensaje>
+              )}
+              <input aria-label="Nota" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Nota (opcional)"
+                className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]" />
+              {error && <Mensaje tipo="error">{error}</Mensaje>}
+              <Boton variante="principal" ancho onClick={cerrar}>Cerrar turno y enviar</Boton>
+            </Tarjeta>
+          </>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">InvenLote</string>
+    <string name="title_activity_main">InvenLote</string>
+    <string name="package_name">co.invenlote.app</string>
+    <string name="custom_url_scheme">co.invenlote.app</string>
+</resources>

@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Db } from './nucleo/db';
+import { migrar } from './nucleo/esquema';
+import { datosTienda, estadoCelular, type DatosTienda } from './nucleo/sesion';
+import { Catalogo } from './nucleo/catalogo';
+import { listarProductos } from './nucleo/productos';
+import type { Usuario } from './nucleo/usuarios';
+import { abrirDbCapacitor } from './plataforma/dbCapacitor';
+import { Contexto, textoError, type Ctx } from './pantallas/contexto';
+import Bienvenida, { type Camino } from './pantallas/Bienvenida';
+import CrearTienda from './pantallas/CrearTienda';
+import EntrarCuenta from './pantallas/EntrarCuenta';
+import Vincular from './pantallas/Vincular';
+import EntrarPin from './pantallas/EntrarPin';
+import Principal from './pantallas/Principal';
+import { sincronizarAhora } from './pantallas/sincronizarAhora';
+import { Cubo, Mensaje } from './componentes/ui';
+
+type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino }
+  | { cual: 'pin'; tienda: DatosTienda } | { cual: 'dentro'; tienda: DatosTienda; usuario: Usuario };
+
+export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Promise<Db> }) {
+  const [db, setDb] = useState<Db | null>(null);
+  const [fase, setFase] = useState<Fase>({ cual: 'cargando' });
+  const [catalogo, setCatalogo] = useState(() => new Catalogo());
+  const [aviso, setAviso] = useState<{ texto: string; tipo: 'bien' | 'error' } | null>(null);
+  const reloj = useRef<number>(undefined);
+
+  const revisar = useCallback(async (base: Db) => {
+    if ((await estadoCelular(base)) === 'NUEVO') return setFase({ cual: 'nuevo' });
+    setFase({ cual: 'pin', tienda: (await datosTienda(base))! });
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const base = await abrirDb();
+        await migrar(base);
+        setDb(base);
+        await revisar(base);
+      } catch (e) {
+        setFase({ cual: 'error', texto: textoError(e) });
+      }
+    })();
+  }, [abrirDb, revisar]);
+
+  const avisar = useCallback((texto: string, tipo: 'bien' | 'error' = 'bien') => {
+    setAviso({ texto, tipo });
+    window.clearTimeout(reloj.current);
+    reloj.current = window.setTimeout(() => setAviso(null), 3500);
+  }, []);
+
+  if (fase.cual === 'cargando' || !db) {
+    return fase.cual === 'error'
+      ? <main className="p-6"><Mensaje tipo="error">No se pudo abrir la base del celular: {fase.texto}</Mensaje></main>
+      : <main className="grid h-full place-items-center"><Cubo tam={64} /></main>;
+  }
+  if (fase.cual === 'error') return <main className="p-6"><Mensaje tipo="error">{fase.texto}</Mensaje></main>;
+
+  const listo = () => revisar(db);
+  if (fase.cual === 'nuevo') {
+    const volver = () => setFase({ cual: 'nuevo' });
+    if (fase.camino === 'crear') return <CrearTienda db={db} alVolver={volver} alTerminar={listo} />;
+    if (fase.camino === 'cuenta') return <EntrarCuenta db={db} alVolver={volver} alTerminar={listo} />;
+    if (fase.camino === 'codigo') return <Vincular db={db} alVolver={volver} alTerminar={listo} />;
+    return <Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />;
+  }
+
+  const recargarCatalogo = async (u: Usuario) => setCatalogo(new Catalogo(await listarProductos(db, u, true)));
+
+  if (fase.cual === 'pin') {
+    return <EntrarPin db={db} tienda={fase.tienda.tienda} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
+      alActualizar={async () => { await sincronizarAhora(db); }}
+      alEntrar={async (u) => { await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />;
+  }
+
+  const ctx: Ctx = {
+    db, tienda: fase.tienda, usuario: fase.usuario, catalogo,
+    recargarCatalogo: () => recargarCatalogo(fase.usuario),
+    salir: () => setFase({ cual: 'pin', tienda: fase.tienda }),
+    avisar,
+  };
+  return (
+    <Contexto.Provider value={ctx}>
+      <Principal />
+      {aviso && (
+        <div role="status" className={`fixed inset-x-3 bottom-20 z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg
+          ${aviso.tipo === 'error' ? 'bg-error' : 'bg-azul-profundo'}`}>{aviso.texto}</div>
+      )}
+    </Contexto.Provider>
+  );
+}

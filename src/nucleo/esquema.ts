@@ -1,0 +1,62 @@
+import type { Db } from './db';
+
+// Columnas que lleva toda tabla que se sincroniza con la nube.
+//  version: la pone la nube (contador); pendiente = 1 si falta enviarla; borrado = 1 en vez de borrar.
+const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 0, pendiente INTEGER NOT NULL DEFAULT 1, borrado INTEGER NOT NULL DEFAULT 0,
+  creado TEXT NOT NULL, cambiado TEXT NOT NULL`;
+
+/** Tablas que viajan a la nube, en el orden en que se envían. */
+export const TABLAS_SYNC = [
+  'usuarios', 'categorias', 'productos', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos', 'anulaciones', 'movimientos',
+] as const;
+
+/** Todas las tablas locales. */
+export const TABLAS = [...TABLAS_SYNC, 'ajustes', 'sync_estado', 'en_espera'] as const;
+
+// Cada migración se corre una sola vez, en orden. Para cambiar el esquema se agrega una nueva al final.
+const MIGRACIONES: string[] = [
+  `
+  CREATE TABLE usuarios (${COMUNES}, nombre TEXT NOT NULL, usuario TEXT NOT NULL, rol TEXT NOT NULL,
+    permisos TEXT NOT NULL DEFAULT '[]', activo INTEGER NOT NULL DEFAULT 1, pin_hash TEXT NOT NULL,
+    dueno INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE categorias (${COMUNES}, nombre TEXT NOT NULL);
+  CREATE TABLE productos (${COMUNES}, nombre TEXT NOT NULL, codigo TEXT, categoria_id TEXT,
+    unidad TEXT NOT NULL DEFAULT 'UND', precio_venta INTEGER NOT NULL, costo INTEGER,
+    stock_minimo REAL NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1, foto TEXT);
+  CREATE TABLE turnos (${COMUNES}, usuario_id TEXT NOT NULL, celular TEXT NOT NULL DEFAULT '',
+    base INTEGER NOT NULL, abierto TEXT NOT NULL, cerrado TEXT, contado INTEGER, esperado INTEGER,
+    diferencia INTEGER, nota TEXT);
+  CREATE TABLE ventas (${COMUNES}, numero TEXT NOT NULL, turno_id TEXT NOT NULL, usuario_id TEXT NOT NULL,
+    fecha TEXT NOT NULL, total INTEGER NOT NULL, descuento INTEGER NOT NULL DEFAULT 0,
+    recibido INTEGER NOT NULL DEFAULT 0, vueltas INTEGER NOT NULL DEFAULT 0, cliente TEXT);
+  CREATE TABLE venta_lineas (${COMUNES}, venta_id TEXT NOT NULL, producto_id TEXT NOT NULL, nombre TEXT NOT NULL,
+    unidad TEXT NOT NULL, cantidad REAL NOT NULL, precio_unit INTEGER NOT NULL, descuento INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL, costo_unit INTEGER);
+  CREATE TABLE venta_pagos (${COMUNES}, venta_id TEXT NOT NULL, medio TEXT NOT NULL, valor INTEGER NOT NULL);
+  CREATE TABLE anulaciones (${COMUNES}, venta_id TEXT NOT NULL, usuario_id TEXT NOT NULL, motivo TEXT NOT NULL,
+    fecha TEXT NOT NULL);
+  CREATE TABLE movimientos (${COMUNES}, tipo TEXT NOT NULL, producto_id TEXT NOT NULL, cantidad REAL NOT NULL,
+    costo_unit INTEGER, venta_id TEXT, usuario_id TEXT, motivo TEXT, fecha TEXT NOT NULL);
+  CREATE INDEX movimientos_producto ON movimientos(producto_id);
+  CREATE INDEX venta_lineas_venta ON venta_lineas(venta_id);
+  CREATE INDEX ventas_fecha ON ventas(fecha);
+  CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+  CREATE TABLE sync_estado (tabla TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE en_espera (id TEXT PRIMARY KEY, nombre TEXT NOT NULL, carrito TEXT NOT NULL, creado TEXT NOT NULL);
+  `,
+];
+
+/** Pone la base al día y devuelve la versión del esquema. */
+export async function migrar(db: Db): Promise<number> {
+  const [{ user_version: actual }] = await db.consultar<{ user_version: number }>('PRAGMA user_version');
+  for (let i = actual; i < MIGRACIONES.length; i++) {
+    await db.transaccion(async (db) => {
+      for (const sentencia of MIGRACIONES[i].split(';').map((s) => s.trim()).filter(Boolean)) {
+        await db.ejecutar(sentencia);
+      }
+      await db.ejecutar(`PRAGMA user_version = ${i + 1}`);
+    });
+  }
+  return MIGRACIONES.length;
+}

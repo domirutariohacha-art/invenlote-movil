@@ -1,0 +1,52 @@
+// Conexión con Supabase (proyecto tienda-pos). La sesión de cada celular queda guardada en el celular.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { config } from '../config';
+import type { Remoto } from '../nucleo/sincronizar';
+
+let cliente: SupabaseClient | null = null;
+
+export function nube(): SupabaseClient {
+  cliente ??= createClient(config.SUPABASE_URL, config.SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+  return cliente;
+}
+
+/** Traduce los errores de la nube a algo que la persona entienda. */
+export function mensajeNube(e: unknown): string {
+  const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+  if (/Failed to fetch|NetworkError|network/i.test(m)) return 'No hay internet. Lo vendido queda guardado en el celular.';
+  if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos';
+  if (/Email not confirmed/i.test(m)) return 'Falta confirmar el correo: abra el mensaje que le llegó';
+  if (/Anonymous sign-ins are disabled/i.test(m)) return 'La tienda todavía no permite vincular celulares (falta activarlo en Supabase)';
+  return m;
+}
+
+async function rpc<T>(nombre: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await nube().rpc(nombre, args);
+  if (error) throw new Error(mensajeNube(error));
+  return data as T;
+}
+
+export const remotoSupabase: Remoto = {
+  async subir(tabla, filas) {
+    await rpc('subir', { p_tabla: tabla, p_filas: filas });
+  },
+  async bajar(tabla, desde, limite) {
+    return rpc<Record<string, unknown>[]>('bajar', { p_tabla: tabla, p_desde: desde, p_limite: limite });
+  },
+};
+
+export const nubeTienda = {
+  crearTienda: (nombre: string) => rpc<string>('crear_tienda', { p_nombre: nombre }),
+  generarCodigo: (rol: 'ADMIN' | 'CAJERO') => rpc<string>('generar_codigo', { p_rol: rol }),
+  async vincular(codigo: string, nombreCelular: string) {
+    const r = await rpc<{ ok: boolean; error?: string; tienda_id: string; rol: 'ADMIN' | 'CAJERO'; tienda: string }>(
+      'vincular_celular', { p_codigo: codigo, p_nombre_celular: nombreCelular });
+    if (!r.ok) throw new Error(r.error ?? 'No se pudo vincular');
+    return r;
+  },
+  miTienda: () => rpc<{ tienda_id: string; rol: 'ADMIN' | 'CAJERO'; tienda: string } | null>('mi_tienda', {}),
+  misCelulares: () => rpc<{ uid: string; rol: string; activo: boolean; nombre_celular: string; creado: string }[]>('mis_celulares', {}),
+  desvincular: (uid: string) => rpc<void>('desvincular', { p_uid: uid }),
+};

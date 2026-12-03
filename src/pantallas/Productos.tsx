@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Cabecera } from '../componentes/Cabecera';
+import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { IcoBuscar, IcoEscaner, IcoMas } from '../componentes/iconos';
+import { normalizar } from '../nucleo/catalogo';
+import { Permiso, puede } from '../nucleo/permisos';
+import { pesos, leerPesos } from '../nucleo/pesos';
+import {
+  agregarMovimiento, guardarCategoria, guardarProducto, listarCategorias, listarProductos,
+  type Categoria, type ProductoConStock, type Unidad,
+} from '../nucleo/productos';
+import { escanear, hayEscaner } from '../plataforma/escaner';
+import { textoError, useApp } from './contexto';
+
+const UNIDADES: { u: Unidad; texto: string }[] = [{ u: 'UND', texto: 'Unidad' }, { u: 'LB', texto: 'Libra' }, { u: 'KG', texto: 'Kilo' }];
+const stockTexto = (p: ProductoConStock) => `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
+
+export default function Productos() {
+  const { db, usuario } = useApp();
+  const [lista, setLista] = useState<ProductoConStock[]>([]);
+  const [texto, setTexto] = useState('');
+  const [soloFaltan, setSoloFaltan] = useState(false);
+  const [abierto, setAbierto] = useState<ProductoConStock | 'nuevo' | null>(null);
+  const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
+
+  const leer = () => listarProductos(db, usuario).then(setLista);
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const visibles = useMemo(() => {
+    const ws = normalizar(texto).split(/\s+/).filter(Boolean);
+    return lista.filter((p) => (!soloFaltan || (p.stockMinimo > 0 && p.stock <= p.stockMinimo))
+      && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w)));
+  }, [lista, texto, soloFaltan]);
+  const faltan = lista.filter((p) => p.activo && p.stockMinimo > 0 && p.stock <= p.stockMinimo).length;
+
+  if (abierto) {
+    return <FormProducto producto={abierto === 'nuevo' ? null : abierto} alCerrar={async () => { setAbierto(null); await leer(); }} />;
+  }
+
+  return (
+    <>
+      <Cabecera titulo="Productos" />
+      <div className="flex flex-col gap-3 p-3">
+        <div className="relative">
+          <span className="pointer-events-none absolute top-3 left-3 text-suave"><IcoBuscar /></span>
+          <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre o código" aria-label="Buscar"
+            className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+        </div>
+        <div className="flex items-center justify-between">
+          <label className="flex min-h-12 items-center gap-2 text-[14px]">
+            <input type="checkbox" checked={soloFaltan} onChange={(e) => setSoloFaltan(e.target.checked)} className="h-5 w-5 accent-azul" />
+            Solo los que se están acabando {faltan > 0 && <b className="text-aviso">({faltan})</b>}
+          </label>
+          {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')}><IcoMas tam={20} /> Nuevo</Boton>}
+        </div>
+        <ul className="flex flex-col gap-2">
+          {visibles.map((p) => (
+            <li key={p.id}>
+              <button onClick={() => setAbierto(p)} className="flex min-h-14 w-full items-center gap-3 rounded-m bg-white px-3 py-2 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate font-semibold ${p.activo ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
+                  <span className={`text-[13px] ${p.stockMinimo > 0 && p.stock <= p.stockMinimo ? 'font-semibold text-aviso' : 'text-suave'}`}>
+                    Quedan {stockTexto(p)}
+                  </span>
+                </span>
+                <span className="font-semibold">{pesos(p.precioVenta)}</span>
+              </button>
+            </li>
+          ))}
+          {visibles.length === 0 && <li className="py-8 text-center text-[14px] text-suave">
+            {lista.length === 0 ? (editar ? 'Todavía no hay productos. Oprima «Nuevo».' : 'Todavía no hay productos.') : 'Nada coincide.'}
+          </li>}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | null; alCerrar: () => void }) {
+  const { db, usuario, tienda, recargarCatalogo, avisar } = useApp();
+  const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
+  const verCosto = puede(usuario, Permiso.VER_COSTOS) && tienda.rol === 'ADMIN'; // el celular de la tendera no tiene costos
+  const [cats, setCats] = useState<Categoria[]>([]);
+  const [d, setD] = useState({
+    nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? '', categoriaId: producto?.categoriaId ?? '',
+    unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
+    costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
+    stock: '', activo: producto?.activo ?? true, entrada: '',
+  });
+  const [error, setError] = useState('');
+  useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
+  const poner = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
+  const num = (s: string) => Number(s.replace(',', '.')) || 0;
+
+  async function guardar() {
+    setError('');
+    try {
+      let categoriaId: string | null = d.categoriaId || null;
+      if (d.categoriaId === '__nueva') {
+        const n = window.prompt('Nombre de la categoría nueva');
+        if (!n) return;
+        categoriaId = (await guardarCategoria(db, usuario, { nombre: n })).id;
+      }
+      const p = await guardarProducto(db, usuario, {
+        id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
+        costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo,
+      }, producto ? 0 : num(d.stock));
+      if (producto && num(d.entrada) > 0) {
+        await agregarMovimiento(db, { tipo: 'ENTRADA', productoId: p.id, cantidad: num(d.entrada), usuarioId: usuario.id,
+          costoUnit: verCosto ? p.costo : null, motivo: 'Entrada de mercancía' });
+      }
+      await recargarCatalogo();
+      avisar(producto ? 'Producto guardado' : 'Producto creado');
+      alCerrar();
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  async function leerCodigo() {
+    try {
+      const c = await escanear();
+      if (c) setD({ ...d, codigo: c });
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  return (
+    <div className="min-h-full bg-fondo">
+      <Barra titulo={producto ? (editar ? 'Editar producto' : producto.nombre) : 'Nuevo producto'} alVolver={alCerrar} />
+      <fieldset disabled={!editar} className="flex flex-col gap-3 p-3">
+        <Tarjeta className="flex flex-col gap-3">
+          <Campo etiqueta="Nombre" value={d.nombre} onChange={poner('nombre')} />
+          <div className="flex items-end gap-2">
+            <div className="flex-1"><Campo etiqueta="Código de barras (opcional)" value={d.codigo} onChange={poner('codigo')} inputMode="numeric" /></div>
+            {hayEscaner() && editar && (
+              <button onClick={leerCodigo} aria-label="Escanear código" className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IcoEscaner /></button>
+            )}
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-semibold text-suave">Categoría</span>
+            <select value={d.categoriaId} onChange={poner('categoriaId')} className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]">
+              <option value="">Sin categoría</option>
+              {cats.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              <option value="__nueva">+ Categoría nueva…</option>
+            </select>
+          </label>
+          <div role="radiogroup" aria-label="Se vende por" className="grid grid-cols-3 gap-2">
+            {UNIDADES.map(({ u, texto }) => (
+              <button key={u} role="radio" aria-checked={d.unidad === u} onClick={() => setD({ ...d, unidad: u })}
+                className={`min-h-12 rounded-m border-2 font-semibold ${d.unidad === u ? 'border-azul text-azul' : 'border-borde text-suave'}`}>{texto}</button>
+            ))}
+          </div>
+        </Tarjeta>
+        <Tarjeta className="flex flex-col gap-3">
+          <Campo etiqueta={d.unidad === 'UND' ? 'Precio de venta' : `Precio de venta por ${d.unidad === 'LB' ? 'libra' : 'kilo'}`}
+            value={d.precio ? pesos(leerPesos(d.precio)) : ''} onChange={poner('precio')} inputMode="numeric" />
+          {verCosto && <Campo etiqueta="Precio de compra (costo)" value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
+            inputMode="numeric" nota={leerPesos(d.costo) > 0 && leerPesos(d.precio) > 0
+              ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()}` : undefined} />}
+        </Tarjeta>
+        <Tarjeta className="flex flex-col gap-3">
+          {producto
+            ? <p className="text-[15px]">Quedan <b>{stockTexto(producto)}</b></p>
+            : <Campo etiqueta="¿Cuántos hay ahora?" value={d.stock} onChange={poner('stock')} inputMode="decimal" />}
+          {producto && editar && <Campo etiqueta="Llegó mercancía: ¿cuántos entraron?" value={d.entrada} onChange={poner('entrada')} inputMode="decimal" />}
+          <Campo etiqueta="Avisar cuando queden" value={d.minimo} onChange={poner('minimo')} inputMode="decimal" nota="Deje 0 para no avisar." />
+          {producto && (
+            <label className="flex min-h-12 items-center gap-2">
+              <input type="checkbox" checked={d.activo} onChange={(e) => setD({ ...d, activo: e.target.checked })} className="h-5 w-5 accent-azul" />
+              Se sigue vendiendo
+            </label>
+          )}
+        </Tarjeta>
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        {editar && <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>}
+      </fieldset>
+    </div>
+  );
+}

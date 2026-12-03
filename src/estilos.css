@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@font-face { font-family: Poppins; font-weight: 600; src: url(/fuentes/Poppins-SemiBold.ttf); }
+@font-face { font-family: Poppins; font-weight: 700; src: url(/fuentes/Poppins-Bold.ttf); }
+@font-face { font-family: Inter; font-weight: 400; src: url(/fuentes/Inter.ttf); }
+@font-face { font-family: Inter; font-weight: 600; src: url(/fuentes/Inter-SemiBold.ttf); }
+@font-face { font-family: Inter; font-weight: 700; src: url(/fuentes/Inter-Bold.ttf); }
+
+/* Colores y formas del manual de marca */
+@theme {
+  --color-azul: #005198;
+  --color-azul-profundo: #003A73;
+  --color-naranja: #F28C1B;
+  --color-fondo: #F2F4F7;
+  --color-texto: #1F2933;
+  --color-suave: #5B6670;
+  --color-linea: #E3E7EC;
+  --color-borde: #C9CFD6;
+  --color-exito: #1E7A44;
+  --color-error: #B03030;
+  --color-aviso: #8A4B00;
+  --color-aviso-fondo: #FDEBD3;
+  --font-titulo: Poppins, system-ui, sans-serif;
+  --font-texto: Inter, system-ui, sans-serif;
+  --radius-m: 5px;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--color-fondo); color: var(--color-texto); font: 14px/1.45 var(--font-texto); -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--color-azul); outline-offset: 2px; }

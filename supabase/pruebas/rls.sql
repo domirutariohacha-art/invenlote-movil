@@ -1,0 +1,165 @@
+-- Pruebas del esquema: se corren como 'authenticated' (lo que es cada celular en Supabase) con distintos auth.uid().
+-- Si una prueba falla, el script se detiene con el mensaje "PRUEBA: ...".
+\set ON_ERROR_STOP on
+\set QUIET on
+
+create function pg_temp.como(u text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', u)::text, false);
+end $$;
+
+create function pg_temp.debe_fallar(sql text, contiene text) returns void language plpgsql as $$
+begin
+  begin
+    execute sql;
+  exception when others then
+    if position(contiene in sqlerrm) = 0 then
+      raise exception 'PRUEBA: se esperaba "%" y salió "%"', contiene, sqlerrm;
+    end if;
+    return;
+  end;
+  raise exception 'PRUEBA: debía fallar con "%": %', contiene, sql;
+end $$;
+
+create function pg_temp.igual(a anyelement, b anyelement, que text) returns void language plpgsql as $$
+begin
+  if a is distinct from b then raise exception 'PRUEBA %: se esperaba % y salió %', que, b, a; end if;
+end $$;
+
+insert into auth.users values ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b'),
+  ('00000000-0000-0000-0000-00000000000c'), ('00000000-0000-0000-0000-00000000000d');
+set role authenticated;
+
+-- 1. La administradora (a) crea su tienda; otra persona (d) crea otra
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.crear_tienda('Tienda La Florida') as tienda_a \gset
+select pg_temp.debe_fallar($$select public.crear_tienda('Otra más')$$, 'Este celular ya pertenece a una tienda');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select public.crear_tienda('Otra tienda') as tienda_d \gset
+
+-- 2. La administradora sube un producto con costo
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.subir('productos', jsonb_build_array(jsonb_build_object(
+  'id', '10000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a', 'creado', 't1', 'cambiado', '2026-12-01T10:00',
+  'nombre', 'Arroz', 'precio_venta', 2500, 'costo', 2000, 'unidad', 'UND', 'stock_minimo', 0, 'activo', 1, 'borrado', 0,
+  'pendiente', 1, 'version', 999))), 1, 'subir producto');
+
+-- 3. Las tablas están cerradas: nadie las lee ni escribe directo, solo con las funciones
+select pg_temp.debe_fallar('select * from public.productos', 'permission denied');
+select pg_temp.debe_fallar($$insert into public.categorias (id, tienda_id, creado, cambiado, nombre)
+  values (gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x')$$, 'permission denied');
+
+-- 4. Código para la tendera (b), que se vincula como CAJERO
+select public.generar_codigo('CAJERO') as codigo \gset
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.igual(public.vincular_celular(:'codigo', 'Celular de Ana') ->> 'rol', 'CAJERO', 'rol de la tendera');
+select pg_temp.igual((public.vincular_celular(:'codigo', 'Otra vez') ->> 'ok')::boolean, true, 'reintentar si se perdió la respuesta');
+-- el código ya usado no sirve (los fallos no lanzan error: devuelven ok=false y quedan anotados)
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual((public.vincular_celular(:'codigo', 'x') ->> 'ok')::boolean, false, 'código usado');
+select pg_temp.igual(public.vincular_celular('00000000', 'x') ->> 'error', 'Código no válido o vencido. Pídale uno nuevo a la administradora.', 'código inventado');
+-- después de 5 intentos fallidos este celular queda frenado, aunque luego acierte
+select public.vincular_celular('11111111', 'x'), public.vincular_celular('22222222', 'x'), public.vincular_celular('33333333', 'x');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.generar_codigo('CAJERO') as codigo_bueno \gset
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual(public.vincular_celular(:'codigo_bueno', 'x') ->> 'error', 'Demasiados intentos. Espere 15 minutos.', 'freno por celular');
+-- un código nuevo anula el anterior que no se usó
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.generar_codigo('CAJERO') as codigo_nuevo \gset
+reset role;
+select pg_temp.igual((select count(*) from public.codigos_vinculo where not usado and vence > now())::int, 1, 'solo queda el código nuevo');
+select pg_temp.igual(length(:'codigo_nuevo'), 8, 'código de 8 números');
+set role authenticated;
+-- un cajero no genera códigos
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.debe_fallar($$select public.generar_codigo('CAJERO')$$, 'Solo la administradora');
+
+-- 5. Cajero no lee costo
+select pg_temp.igual((select count(*) from public.bajar('productos', 0, 100))::int, 1, 'la tendera baja el producto');
+select pg_temp.igual((select f ->> 'costo' from public.bajar('productos', 0, 100) f), null, 'cajero no lee costo');
+select pg_temp.igual((select f ->> 'nombre' from public.bajar('productos', 0, 100) f), 'Arroz', 'cajero lee el nombre');
+-- la administradora sí
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select (f ->> 'costo')::int from public.bajar('productos', 0, 100) f), 2000, 'admin lee costo');
+
+-- 6. Otra tienda no ve nada ni puede subir a la mía
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual((select count(*) from public.bajar('productos', 0, 100))::int, 0, 'otra tienda no ve');
+select pg_temp.debe_fallar(format($$select public.subir('categorias', jsonb_build_array(jsonb_build_object(
+  'id', gen_random_uuid(), 'tienda_id', %L, 'creado', 'x', 'cambiado', 'x', 'nombre', 'Intruso')))$$, :'tienda_a'),
+  'no es de su tienda');
+-- tampoco puede pisar un registro de mi tienda usando su propia tienda_id
+select pg_temp.debe_fallar(format($$select public.subir('productos', jsonb_build_array(jsonb_build_object(
+  'id', '10000000-0000-0000-0000-000000000001', 'tienda_id', %L, 'creado', 'x', 'cambiado', '2099', 'nombre', 'Robado',
+  'precio_venta', 1, 'unidad', 'UND', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)))$$, :'tienda_d'), 'no es de su tienda');
+-- un celular sin tienda tampoco
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select * from public.bajar('productos', 0, 10)$$, 'no está vinculado');
+select pg_temp.debe_fallar($$select public.subir('tablas_raras', '[]')$$, 'no está vinculado');
+
+-- 7. Subir dos veces la misma venta deja una sola (la tendera)
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '20000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'numero', 'C2-1', 'turno_id', gen_random_uuid(),
+  'usuario_id', gen_random_uuid(), 'fecha', '2026-12-03T10:00', 'total', 5000, 'descuento', 0, 'recibido', 5000, 'vueltas', 0, 'borrado', 0)));
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '20000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'numero', 'C2-1', 'turno_id', gen_random_uuid(),
+  'usuario_id', gen_random_uuid(), 'fecha', '2026-12-03T10:00', 'total', 99999, 'descuento', 0, 'recibido', 5000, 'vueltas', 0, 'borrado', 0)));
+select pg_temp.igual((select count(*) from public.bajar('ventas', 0, 100))::int, 1, 'una sola venta');
+select pg_temp.igual((select (f ->> 'total')::int from public.bajar('ventas', 0, 100) f), 5000, 'la venta no se cambia');
+select pg_temp.debe_fallar($$select public.subir('tablas_raras', '[]')$$, 'Tabla desconocida');
+
+-- 8. La línea de venta de la tendera toma el costo del producto en la nube (para la ganancia)
+select public.subir('venta_lineas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', 't', 'venta_id', '20000000-0000-0000-0000-000000000001',
+  'producto_id', '10000000-0000-0000-0000-000000000001', 'nombre', 'Arroz', 'unidad', 'UND', 'cantidad', 2,
+  'precio_unit', 2500, 'descuento', 0, 'total', 5000, 'costo_unit', null, 'borrado', 0)));
+select pg_temp.igual((select f ->> 'costo_unit' from public.bajar('venta_lineas', 0, 100) f), null, 'cajero no ve costo de la línea');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select (f ->> 'costo_unit')::int from public.bajar('venta_lineas', 0, 100) f), 2000, 'costo completado en la nube');
+
+-- 9. La tendera edita el producto: no le borra el costo; el cambio más viejo no pisa al más nuevo
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select public.subir('productos', jsonb_build_array(jsonb_build_object(
+  'id', '10000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a', 'creado', 't1', 'cambiado', '2026-12-02T10:00',
+  'nombre', 'Arroz Diana', 'precio_venta', 2600, 'costo', null, 'unidad', 'UND', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select public.subir('productos', jsonb_build_array(jsonb_build_object(
+  'id', '10000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a', 'creado', 't1', 'cambiado', '2026-11-30T10:00',
+  'nombre', 'Viejo', 'precio_venta', 1, 'costo', null, 'unidad', 'UND', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select f ->> 'nombre' from public.bajar('productos', 0, 100) f), 'Arroz Diana', 'gana el cambio más nuevo');
+select pg_temp.igual((select (f ->> 'costo')::int from public.bajar('productos', 0, 100) f), 2000, 'el costo sigue');
+
+-- 10. Cada cambio sube la versión y bajar desde una versión trae solo lo nuevo
+select max((f ->> 'version')::bigint) as v1 from public.bajar('productos', 0, 100) f \gset
+select pg_temp.igual((select count(*) from public.bajar('productos', :v1, 100))::int, 0, 'nada nuevo');
+
+-- 11. La tendera no crea usuarios ni cambia permisos, pero sí su PIN
+select public.subir('usuarios', jsonb_build_array(jsonb_build_object('id', '30000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-01', 'nombre', 'Ana', 'usuario', 'ana', 'rol', 'CAJERO',
+  'permisos', '[]', 'activo', 1, 'pin_hash', 'h1', 'dueno', 0, 'borrado', 0)));
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select public.subir('usuarios', jsonb_build_array(jsonb_build_object('id', '30000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-02', 'nombre', 'Ana', 'usuario', 'ana', 'rol', 'ADMIN',
+  'permisos', '["VER_COSTOS"]', 'activo', 1, 'pin_hash', 'h2', 'dueno', 0, 'borrado', 0)));
+select pg_temp.debe_fallar(format($$select public.subir('usuarios', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'nombre', 'Colada', 'usuario', 'colada', 'rol', 'ADMIN',
+  'permisos', '[]', 'activo', 1, 'pin_hash', 'h', 'dueno', 0, 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.debe_fallar(format($$select public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'venta_id', gen_random_uuid(), 'usuario_id', gen_random_uuid(),
+  'motivo', 'x', 'fecha', 'x', 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.igual((select count(*) from public.bajar('usuarios', 0, 100))::int, 1, 'la tendera no crea usuarios');
+select pg_temp.igual((select f ->> 'rol' from public.bajar('usuarios', 0, 100) f), 'CAJERO', 'la tendera no se sube de rol');
+select pg_temp.igual((select f ->> 'pin_hash' from public.bajar('usuarios', 0, 100) f), 'h2', 'la tendera cambia su PIN');
+
+-- 12. La administradora ve y desvincula celulares; un celular desvinculado ya no baja nada
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select count(*) from public.mis_celulares())::int, 2, 'dos celulares');
+select public.desvincular('00000000-0000-0000-0000-00000000000b');
+select pg_temp.debe_fallar($$select public.desvincular('00000000-0000-0000-0000-00000000000a')$$, 'No puede desvincular este celular');
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.debe_fallar($$select * from public.bajar('productos', 0, 10)$$, 'no está vinculado');
+
+reset role;
+\echo 'TODAS LAS PRUEBAS PASARON'

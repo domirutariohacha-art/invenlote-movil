@@ -1,0 +1,9 @@
+node_modules
+dist
+.superpowers
+android/app/build
+.env*
+!.env.example
+*.tsbuildinfo
+_to_delete
+pruebas/capturas
