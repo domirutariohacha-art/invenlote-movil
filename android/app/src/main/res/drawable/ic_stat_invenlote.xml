@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono pequeño de las notificaciones: el mismo cubo de la app, en una sola tinta (Android lo pinta).
+     Cada cara con distinta transparencia para que se vea el volumen, como en el ícono. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- cara de arriba (naranja en el ícono) -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,2.2 L20.4,7 L12,11.8 L3.6,7 Z" />
+    <!-- cara izquierda -->
+    <path android:fillColor="#C8FFFFFF" android:pathData="M3.6,7.9 L11.4,12.4 L11.4,21.8 L3.6,17.3 Z" />
+    <!-- cara derecha (la más oscura) -->
+    <path android:fillColor="#80FFFFFF" android:pathData="M12.6,12.4 L20.4,7.9 L20.4,17.3 L12.6,21.8 Z" />
+</vector>

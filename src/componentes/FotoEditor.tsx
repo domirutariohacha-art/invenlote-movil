@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Boton, Hoja, Mensaje } from './ui';
 import { IconoDR } from './iconos';
 import { desdeCamara, desdeGaleria, desdePegado, desdePortapapeles, desdeTexto, type Imagen } from '../plataforma/imagenes';
-import { puedeQuitarFondo, quitarFondo, usarEstadoHerramienta } from '../plataforma/fondo';
+import { detalleFallo, puedeQuitarFondo, quitarFondo, usarEstadoHerramienta } from '../plataforma/fondo';
 
 const textoError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -98,13 +98,15 @@ function HojaSinFondo({ imagen, alCerrar, alUsar }: { imagen: Imagen; alCerrar: 
   const herramienta = usarEstadoHerramienta();
   const [limpia, setLimpia] = useState<string | null>(null);
   const [problema, setProblema] = useState('');
+  const [intento, setIntento] = useState(0);
   useEffect(() => {
     let vivo = true;
-    quitarFondo(imagen.grande)
+    setProblema('');
+    quitarFondo(imagen.grande, intento > 0)
       .then((f) => { if (!vivo) return; if (f) setLimpia(f); else setProblema('No se encontró el producto en la foto. Pruebe con el producto más cerca y con luz.'); })
       .catch((e) => { if (vivo) setProblema(textoError(e)); });
     return () => { vivo = false; };
-  }, [imagen.grande]);
+  }, [imagen.grande, intento]);
 
   const cuadro = 'h-36 w-36 rounded-m border border-linea object-cover';
   return (
@@ -126,7 +128,13 @@ function HojaSinFondo({ imagen, alCerrar, alUsar }: { imagen: Imagen; alCerrar: 
             <figcaption className="text-[13px] font-semibold text-suave">Original</figcaption>
           </figure>
         </div>
-        {problema && <Mensaje tipo="error">{problema}</Mensaje>}
+        {problema && (
+          <div className="flex flex-col gap-1">
+            <Mensaje tipo="error">{problema}</Mensaje>
+            {detalleFallo && <p className="text-[12px] text-suave">Detalle: {detalleFallo}</p>}
+            <Boton variante="secundario" ancho onClick={() => setIntento((n) => n + 1)}>Intentar otra vez</Boton>
+          </div>
+        )}
         <Boton variante="principal" ancho disabled={!limpia} onClick={() => limpia && alUsar(limpia)}>Usar sin fondo</Boton>
         <Boton variante="texto" ancho onClick={() => alUsar(imagen.foto)}>Dejar la original</Boton>
       </div>

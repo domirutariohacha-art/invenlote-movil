@@ -11,7 +11,7 @@ export async function notificar(textos: string[]): Promise<void> {
     const cuerpo = textos.length === 1 ? textos[0] : `${textos.slice(0, 3).join(' · ')}${textos.length > 3 ? ` y ${textos.length - 3} más` : ''}`;
     await LocalNotifications.schedule({ notifications: [{
       id: Math.floor(Date.now() % 2_000_000_000), title: textos.length === 1 ? 'InvenLote: hay que pedir' : `InvenLote: ${textos.length} productos por pedir`,
-      body: cuerpo, iconColor: '#005198',
+      body: cuerpo, smallIcon: 'ic_stat_invenlote', iconColor: '#005198', // el cubo de la app, no la «i»
     }] });
   } catch { /* sin notificaciones: igual se ve el aviso dentro de la app */ }
 }

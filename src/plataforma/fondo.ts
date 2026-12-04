@@ -22,34 +22,56 @@ const oyentes = new Set<() => void>();
 const poner = (e: EstadoHerramienta) => { estado = e; for (const o of oyentes) o(); };
 export const usarEstadoHerramienta = () => useSyncExternalStore((o) => { oyentes.add(o); return () => oyentes.delete(o); }, () => estado);
 
+/**
+ * ¿Ya está la herramienta en el celular? El complemento 8.2.2 tiene un error: desde JavaScript la función se llama
+ * `isGoogleSubjectSegmentationModuleAvailable`, pero en Android se llama `isSubjectSegmentationScannerModuleAvailable`.
+ * Se prueba con las dos.
+ */
+async function herramientaDisponible(): Promise<boolean> {
+  try {
+    return (await SubjectSegmentation.isGoogleSubjectSegmentationModuleAvailable()).available;
+  } catch {
+    const nativo = SubjectSegmentation as unknown as { isSubjectSegmentationScannerModuleAvailable: () => Promise<{ available: boolean }> };
+    return (await nativo.isSubjectSegmentationScannerModuleAvailable()).available;
+  }
+}
+/** Por qué falló la última vez (para poder revisarlo). */
+export let detalleFallo = '';
+const textoDe = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e));
+
 let preparando: Promise<boolean> | null = null;
 /**
  * Deja lista la herramienta: si no está, la descarga (Google Play la baja en segundo plano). Devuelve si quedó lista.
  * Se puede llamar muchas veces: solo hay una descarga a la vez.
  */
-export function prepararHerramienta(): Promise<boolean> {
+export function prepararHerramienta(otraVez = false): Promise<boolean> {
   if (!puedeQuitarFondo()) return Promise.resolve(false);
+  if (otraVez && estado.cual === 'fallo') poner({ cual: 'no-se' });
   if (estado.cual === 'lista') return Promise.resolve(true);
   preparando ??= (async () => {
     try {
-      const { available } = await SubjectSegmentation.isGoogleSubjectSegmentationModuleAvailable();
-      if (available) { poner({ cual: 'lista' }); return true; }
+      if (await herramientaDisponible()) { poner({ cual: 'lista' }); return true; }
       poner({ cual: 'bajando', avance: 0 });
       const listo = await new Promise<boolean>((ok) => {
         const fin = (si: boolean) => { void oyente.then((h) => h.remove()); window.clearTimeout(reloj); ok(si); };
         const oyente = SubjectSegmentation.addListener('googleSubjectSegmentationModuleInstallProgress', (ev) => {
           if (ev.state === Estado.COMPLETED) fin(true);
-          else if (ev.state === Estado.FAILED || ev.state === Estado.CANCELED) fin(false);
+          else if (ev.state === Estado.FAILED || ev.state === Estado.CANCELED) { detalleFallo = `estado ${ev.state}`; fin(false); }
           else poner({ cual: 'bajando', avance: Math.round(ev.progress ?? 0) });
         });
         const reloj = window.setTimeout(() => fin(false), 5 * 60_000); // sin respuesta en 5 min: se intenta otro día
-        SubjectSegmentation.installGoogleSubjectSegmentationModule().catch(() => fin(false));
+        SubjectSegmentation.installGoogleSubjectSegmentationModule().catch((e) => {
+          // si dice que ya está instalada, está lista
+          if (/already installed/i.test(textoDe(e))) fin(true);
+          else { detalleFallo = textoDe(e); fin(false); }
+        });
       });
       // a veces el aviso de «terminó» no llega: se pregunta otra vez
-      const ya = listo || (await SubjectSegmentation.isGoogleSubjectSegmentationModuleAvailable()).available;
+      const ya = listo || (await herramientaDisponible());
       poner({ cual: ya ? 'lista' : 'fallo' });
       return ya;
-    } catch {
+    } catch (e) {
+      detalleFallo = textoDe(e);
       poner({ cual: 'fallo' });
       return false;
     } finally {
@@ -105,8 +127,8 @@ async function marcarProducto(png: string, ancho: number, alto: number): Promise
  * El producto sin fondo, centrado sobre blanco, como JPEG de 320 px (igual que las demás fotos).
  * `src` es la foto grande (sin recortar). null si no se encontró ningún producto en la foto.
  */
-export async function quitarFondo(src: string): Promise<string | null> {
-  if (!(await prepararHerramienta())) {
+export async function quitarFondo(src: string, otraVez = false): Promise<string | null> {
+  if (!(await prepararHerramienta(otraVez))) {
     throw new Error(estado.cual === 'bajando' ? 'La herramienta para quitar fondos todavía se está descargando.'
       : 'No se pudo descargar la herramienta para quitar fondos. Se necesita internet la primera vez.');
   }
