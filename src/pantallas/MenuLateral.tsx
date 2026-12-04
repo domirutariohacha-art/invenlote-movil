@@ -8,6 +8,7 @@ import { Permiso, puede } from '../nucleo/permisos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { useApp, type Ruta } from './contexto';
 import { textoEstadoNube, usarEstadoNube } from './sincronizacionAuto';
+import { BotonVersion } from './AvisoVersion';
 
 interface Opcion { ruta: Ruta; texto: string; ver: boolean }
 interface Grupo { id: string; texto: string; icono?: NombreIconoDR; ruta?: Ruta; opciones?: Opcion[]; ver: boolean }
@@ -130,6 +131,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
           <button onClick={() => { alCerrar(); salir(); }} className="mt-2 flex min-h-11 items-center gap-2 text-[14px] font-semibold">
             <IcoSalir tam={20} /> Cambiar de persona
           </button>
+          <BotonVersion />
         </div>
       </nav>
       <div className="flex-1 bg-black/40" />

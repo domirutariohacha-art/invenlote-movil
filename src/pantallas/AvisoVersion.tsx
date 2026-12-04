@@ -1,0 +1,80 @@
+// «Hay una versión nueva»: la app revisa sola (al abrir y cada 6 horas) y se actualiza desde el mismo celular.
+import { useEffect, useSyncExternalStore } from 'react';
+import { Boton, Hoja, Mensaje } from '../componentes/ui';
+import { megas } from '../nucleo/actualizar';
+import { buscarVersionNueva, descargarEInstalar, puedeActualizarse, usarActualizacion, versionInstalada } from '../plataforma/actualizar';
+import { sincronizarAhora } from './sincronizarAhora';
+import { useApp } from './contexto';
+
+const CADA = 6 * 3600_000;
+
+// la hoja se muestra cuando hay versión nueva, hasta que la persona toque «Más tarde» (vuelve a salir al rato)
+let visible = false;
+const oyentes = new Set<() => void>();
+const ponerVisible = (v: boolean) => { visible = v; for (const o of oyentes) o(); };
+const usarVisible = () => useSyncExternalStore((o) => { oyentes.add(o); return () => oyentes.delete(o); }, () => visible);
+
+async function revisar(forzar = false) {
+  let ultima = 0;
+  try { ultima = Number(localStorage.getItem('version_revisada')) || 0; } catch { /* sin almacenamiento */ }
+  if (!forzar && Date.now() - ultima < CADA) return;
+  const nueva = await buscarVersionNueva();
+  try { localStorage.setItem('version_revisada', String(Date.now())); } catch { /* nada */ }
+  if (nueva) ponerVisible(true);
+}
+
+/** Va dentro de la app: revisa sola y muestra la hoja cuando hay versión nueva. */
+export function AvisoVersion() {
+  const { db, usuario } = useApp();
+  const e = usarActualizacion();
+  const ver = usarVisible();
+  useEffect(() => {
+    if (!puedeActualizarse()) return;
+    void versionInstalada();
+    const r = window.setTimeout(() => void revisar(), 8000);
+    const alVolver = () => { if (document.visibilityState === 'visible') void revisar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => { window.clearTimeout(r); document.removeEventListener('visibilitychange', alVolver); };
+  }, []);
+
+  if (!ver || !e.nueva) return null;
+  const v = e.nueva;
+  async function actualizar() {
+    // primero se envía a la nube lo que haya en el celular: así nada se pierde aunque algo salga mal
+    try { await sincronizarAhora(db, undefined, usuario); } catch {
+      if (!window.confirm('No se pudo enviar a la nube lo de este celular (¿hay internet?). Lo guardado queda en el celular igual. ¿Actualizar de todos modos?')) return;
+    }
+    await descargarEInstalar(v).catch(() => {});
+  }
+  return (
+    <Hoja titulo="Hay una versión nueva" alCerrar={() => ponerVisible(false)}>
+      <div className="flex flex-col gap-3">
+        <p className="text-[15px]"><b>{v.nombre}</b>{v.tamano > 0 && <span className="text-suave"> · {megas(v.tamano)}</span>}
+          {e.instalada !== null && <span className="block text-[13px] text-suave">Usted tiene la versión 1.{e.instalada}.</span>}</p>
+        {v.notas && <p className="rounded-m bg-fondo p-3 text-[14px]"><span className="block text-[12.5px] font-semibold text-suave">Qué trae</span>{v.notas}</p>}
+        <p className="text-[13px] text-suave">Lo que hay en este celular no se borra. Antes de actualizar se envía todo a la nube. Android le pedirá tocar «Instalar» (la primera vez, también permitir que InvenLote instale actualizaciones).</p>
+        {e.bajando !== null && (
+          <div aria-live="polite">
+            <div className="h-2 overflow-hidden rounded-full bg-fondo"><div className="h-full bg-azul transition-all" style={{ width: `${e.bajando}%` }} /></div>
+            <p className="mt-1 text-[13px] text-suave">Descargando… {e.bajando} %</p>
+          </div>
+        )}
+        {e.problema && <Mensaje tipo="error">{e.problema}</Mensaje>}
+        <Boton variante="principal" ancho disabled={e.bajando !== null} onClick={actualizar}>{e.bajando !== null ? 'Descargando…' : 'Actualizar ahora'}</Boton>
+        <Boton variante="texto" ancho onClick={() => ponerVisible(false)}>Más tarde</Boton>
+      </div>
+    </Hoja>
+  );
+}
+
+/** En el menú: la versión instalada y «Buscar actualización». */
+export function BotonVersion() {
+  const e = usarActualizacion();
+  if (!puedeActualizarse()) return null;
+  return (
+    <button className="mt-1 flex min-h-10 items-center gap-2 text-left text-[12.5px] text-white/80" disabled={e.buscando}
+      onClick={async () => { await revisar(true); }}>
+      Versión 1.{e.instalada ?? '…'} · <span className="font-semibold text-white underline">{e.buscando ? 'Buscando…' : e.nueva ? 'Hay una nueva: actualizar' : e.alDia ? 'Al día ✓' : 'Buscar actualización'}</span>
+    </button>
+  );
+}

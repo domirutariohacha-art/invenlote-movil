@@ -23,6 +23,7 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
+    "@capawesome-team/capacitor-file-opener": "^8.1.1",
     "@capgo/capacitor-native-biometric": "^8.9.3",
     "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",

@@ -7,3 +7,6 @@ android/app/build
 *.tsbuildinfo
 _to_delete
 pruebas/capturas
+# la llave de firma nunca va al repositorio
+*.jks
+*.keystore

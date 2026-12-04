@@ -7,8 +7,9 @@ android {
         applicationId "co.invenlote.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // el número de la versión lo pone GitHub (cada APK sube uno); en el computador queda en 1
+        versionCode((System.getenv("VERSION_CODE") ?: "1") as Integer)
+        versionName "1.${System.getenv("VERSION_CODE") ?: "0"}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // la llave fija para firmar: llega de los secretos de GitHub (nunca está en el código)
+    signingConfigs {
+        release {
+            def archivo = System.getenv("FIRMA_ARCHIVO")
+            if (archivo && file(archivo).exists()) {
+                storeFile file(archivo)
+                storePassword System.getenv("FIRMA_CLAVE")
+                keyAlias System.getenv("FIRMA_ALIAS") ?: "invenlote"
+                keyPassword System.getenv("FIRMA_CLAVE")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("FIRMA_ARCHIVO")) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
