@@ -26,8 +26,12 @@ export interface Resultado {
   /** Compras de equipos y muebles: no son gasto del mes, van aparte. */
   inversion: number;
   perdidas: number;
-  /** Lo que de verdad quedó: ganancia bruta − gastos − pérdidas. */
+  /** Lo que ganó la tienda: ganancia bruta − gastos − pérdidas. */
   neto: number;
+  /** Plata que la familia sacó de la caja como retiro (no se devuelve). */
+  retirosFamilia: number;
+  /** Lo que le quedó a la tienda después de lo que sacó la familia. */
+  quedo: number;
 }
 
 /** El estado de resultados del mes ('AAAA-MM'). */
@@ -41,8 +45,11 @@ export async function resultadoMes(db: Db, quien: Usuario, mes: string): Promise
   const [p] = await db.consultar<{ perdidas: number }>(
     `select coalesce(sum(round(-m.cantidad * coalesce(m.costo_unit, 0))), 0) perdidas from movimientos m
      where m.tipo = 'PERDIDA' and m.borrado = 0 and m.fecha >= ? and m.fecha < ?`, [`${mes}-01`, `${mesSiguiente(mes)}-01`]);
+  const [r] = await db.consultar<{ v: number }>(
+    `select coalesce(sum(valor), 0) v from retiros where tipo = 'RETIRO' and borrado = 0 and fecha >= ? and fecha < ?`, [desde, `${mesSiguiente(mes)}-01`]);
+  const neto = g.ganancia - gs.gastos - p.perdidas;
   return { mes, ventas: g.ventas, costo: g.costo, gananciaBruta: g.ganancia, sinCosto: g.sinCosto, gastos: gs.gastos, inversion: gs.inversion,
-    perdidas: p.perdidas, neto: g.ganancia - gs.gastos - p.perdidas };
+    perdidas: p.perdidas, neto, retirosFamilia: r.v, quedo: neto - r.v };
 }
 
 /** Cambio en porcentaje frente a otro valor (null si antes era 0). */

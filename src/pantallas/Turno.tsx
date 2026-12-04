@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
-import { Boton, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { listarFamilia, registrarRetiro, type TipoRetiro } from '../nucleo/familia';
 import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto, type ResumenTurno, type Turno as TurnoT } from '../nucleo/turnos';
 import { MEDIOS } from '../nucleo/ventas';
 import { leerPesos, pesos } from '../nucleo/pesos';
@@ -19,6 +20,7 @@ export default function Turno() {
   const { db, usuario, avisar, irA } = useApp();
   const [fijos, setFijos] = useState<FijoConFecha[]>([]);
   const [vencen, setVencen] = useState<PorVencer[]>([]);
+  const [sacando, setSacando] = useState(false);
   const [turno, setTurno] = useState<TurnoT | null | undefined>(undefined);
   const [resumen, setResumen] = useState<ResumenTurno | null>(null);
   const [valor, setValor] = useState(0);
@@ -128,12 +130,13 @@ export default function Turno() {
                   <Fragment key={m.medio}><dt className="pl-3 text-suave">{m.texto}</dt><dd className="text-right">{pesos(resumen.porMedio[m.medio]!)}</dd></Fragment>
                 ))}
                 {resumen.abonos > 0 && <><dt className="text-suave">Abonos de clientes</dt><dd className="text-right">{pesos(resumen.abonos)}</dd></>}
-                {resumen.salidas > 0 && <><dt className="text-suave">Gastos y pagos en efectivo</dt><dd className="text-right">− {pesos(resumen.salidas)}</dd></>}
+                {resumen.salidas > 0 && <><dt className="text-suave">Gastos, pagos y plata para la casa</dt><dd className="text-right">− {pesos(resumen.salidas)}</dd></>}
                 <dt className="text-suave">Base</dt><dd className="text-right">{pesos(resumen.base)}</dd>
                 <dt className="font-semibold">Efectivo que debe haber</dt><dd className="text-right font-titulo text-[18px] font-bold">{pesos(resumen.efectivoEsperado)}</dd>
               </dl>
               {resumen.anuladas > 0 && <p className="mt-2 text-[13px] text-suave">{resumen.anuladas} venta(s) anulada(s) no se cuentan.</p>}
             </Tarjeta>
+            <Boton variante="texto" ancho onClick={() => setSacando(true)}>Sacar plata para la casa</Boton>
             <Tarjeta className="flex flex-col gap-3">
               <TituloSeccion>Cerrar turno</TituloSeccion>
               <p className="text-[14px] text-suave">Cuente la plata de la caja y escríbala.</p>
@@ -150,6 +153,61 @@ export default function Turno() {
           </>
         )}
       </div>
+      {sacando && turno && <HojaRetiro turnoId={turno.id} alCerrar={async (hecho) => { setSacando(false); if (hecho) { avisar(hecho); await leer(); } }} />}
     </>
+  );
+}
+
+/** Alguien de la familia pide plata de la caja: queda como préstamo (se devuelve) o retiro (no se devuelve). */
+function HojaRetiro({ turnoId, alCerrar }: { turnoId: string; alCerrar: (hecho?: string) => void }) {
+  const { db, usuario } = useApp();
+  const [familia, setFamilia] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [persona, setPersona] = useState('');
+  const [valor, setValor] = useState(0);
+  const [tipo, setTipo] = useState<TipoRetiro>('PRESTAMO');
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { listarFamilia(db).then(setFamilia); }, [db]);
+  async function guardar() {
+    setError('');
+    try {
+      await registrarRetiro(db, usuario, turnoId, persona, valor, tipo, motivo);
+      const n = familia?.find((p) => p.id === persona)?.nombre;
+      alCerrar(tipo === 'PRESTAMO' ? `${n} quedó debiendo ${pesos(valor)}` : `Retiro de ${pesos(valor)} para ${n} anotado`);
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Hoja titulo="Sacar plata para la casa" alCerrar={() => alCerrar()}>
+      {familia === null ? null : familia.length === 0 ? (
+        <p className="text-[15px]">Todavía no hay nadie marcado como de la familia. La administradora lo hace en Clientes y fiado › el cliente › Editar › «Es de la familia de la dueña».</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div>
+            <span className="mb-1 block text-[13px] font-semibold text-suave">¿Quién se la lleva?</span>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Quién se la lleva">
+              {familia.map((p) => (
+                <button key={p.id} role="radio" aria-checked={persona === p.id} onClick={() => setPersona(p.id)}
+                  className={`min-h-11 rounded-m border-2 px-3 text-[14px] font-semibold ${persona === p.id ? 'border-azul text-azul' : 'border-linea bg-white'}`}>{p.nombre}</button>
+              ))}
+            </div>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-semibold text-suave">¿Cuánta plata?</span>
+            <input aria-label="Cuánta plata" value={valor ? pesos(valor) : ''} placeholder="$ 0" inputMode="numeric" onChange={(e) => setValor(leerPesos(e.target.value))} className={campoPesos} />
+          </label>
+          <Campo etiqueta="¿Para qué?" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: gasolina del carro" />
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Préstamo o retiro">
+            {([['PRESTAMO', 'Préstamo', 'La devuelve después (queda debiendo)'], ['RETIRO', 'Retiro', 'Es de lo que la tienda le deja a la dueña']] as const).map(([k, t, d]) => (
+              <button key={k} role="radio" aria-checked={tipo === k} onClick={() => setTipo(k)}
+                className={`flex min-h-16 flex-col items-start justify-center rounded-m border-2 px-3 py-1 text-left ${tipo === k ? 'border-azul' : 'border-linea bg-white'}`}>
+                <span className={`font-semibold ${tipo === k ? 'text-azul' : ''}`}>{t}</span><span className="text-[12px] text-suave">{d}</span>
+              </button>
+            ))}
+          </div>
+          {error && <Mensaje tipo="error">{error}</Mensaje>}
+          <Boton variante="principal" ancho disabled={!persona || !valor} onClick={guardar}>Sacar {valor ? pesos(valor) : ''} de la caja</Boton>
+        </div>
+      )}
+    </Hoja>
   );
 }

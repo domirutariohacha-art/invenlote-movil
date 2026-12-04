@@ -54,6 +54,8 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   }
   await guardarCliente(db, duena, { nombre: 'Doña Rosa', celular: '3001234567', cupo: 30000 });
   await guardarCliente(db, duena, { nombre: 'Andrés el de la esquina', cupo: 0 });
+  await guardarCliente(db, duena, { nombre: 'Esposo (familia)', familia: true, cupo: 300000 });
+  await guardarCliente(db, duena, { nombre: 'Hija (familia)', familia: true, cupo: 100000 });
   const costa = await guardarProveedor(db, duena, { nombre: 'Distribuidora La Costa', plazoDias: 15 });
   const lista = await listarProductos(db, duena);
   const arroz = lista.find((p) => p.nombre.startsWith('Arroz'))!;

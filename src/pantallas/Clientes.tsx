@@ -61,7 +61,7 @@ export default function Clientes({ alVolver }: { alVolver?: () => void }) {
             <li key={c.id}>
               <button onClick={() => setAbierto(c.id)} className="flex min-h-14 w-full items-center gap-3 rounded-m bg-white px-4 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
                 <span className="flex-1">
-                  <span className={`block font-semibold ${c.activo ? '' : 'text-suave line-through'}`}>{c.nombre}</span>
+                  <span className={`block font-semibold ${c.activo ? '' : 'text-suave line-through'}`}>{c.nombre}{c.familia && <span className="ml-2 text-[12px] font-semibold text-azul">· familia</span>}</span>
                   <span className="text-[13px] text-suave">{orden === 'compran'
                     ? `Ha comprado ${pesos(compras.get(c.id)?.comprado ?? 0)} · ${compras.get(c.id)?.visitas ?? 0} vez/veces`
                     : c.cupo > 0 ? `Cupo ${pesos(c.cupo)}` : 'Sin cupo de fiado'}</span>
@@ -87,7 +87,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const [resumen, setResumen] = useState<ResumenCliente | null>(null);
   const [lasCompras, setLasCompras] = useState<CompraCliente[]>([]);
   const [pestana, setPestana] = useState<'compras' | 'fiado'>('compras');
-  const [d, setD] = useState({ nombre: '', celular: '', documento: '', cupo: '' });
+  const [d, setD] = useState({ nombre: '', celular: '', documento: '', cupo: '', familia: false });
   const [editando, setEditando] = useState(id === null);
   const [abonando, setAbonando] = useState<'abono' | 'correccion' | null>(null);
   const [error, setError] = useState('');
@@ -95,7 +95,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const leer = async (cid: string) => {
     const x = await buscarCliente(db, cid);
     setC(x);
-    setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo) });
+    setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo), familia: !!x.familia });
     setMovs(await movimientosCliente(db, cid));
     setResumen(await resumenCliente(db, cid, new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 7)));
     setLasCompras(await comprasCliente(db, cid));
@@ -105,7 +105,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   async function guardar() {
     setError('');
     try {
-      const x = await guardarCliente(db, usuario, { id: c?.id, nombre: d.nombre, celular: d.celular, documento: d.documento, cupo: leerPesos(d.cupo) });
+      const x = await guardarCliente(db, usuario, { id: c?.id, nombre: d.nombre, celular: d.celular, documento: d.documento, cupo: leerPesos(d.cupo), familia: d.familia });
       avisar('Cliente guardado');
       setEditando(false);
       await leer(x.id);
@@ -140,6 +140,12 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
               ? <Campo etiqueta="Cupo de fiado" value={d.cupo ? pesos(leerPesos(d.cupo)) : ''} inputMode="numeric"
                   onChange={(e) => setD({ ...d, cupo: e.target.value })} nota="Hasta cuánto se le puede fiar. 0 = no se le fía." />
               : <p className="text-[13px] text-suave">El cupo de fiado lo pone la administradora desde su celular.</p>}
+            {ponerCupo && (
+              <label className="flex min-h-11 items-start gap-2">
+                <input type="checkbox" checked={d.familia} onChange={(e) => setD({ ...d, familia: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
+                <span>Es de la familia de la dueña<span className="block text-[13px] text-suave">Sus compras, su fiado y la plata que saque de la caja se ven aparte en Finanzas.</span></span>
+              </label>
+            )}
             {error && <Mensaje tipo="error">{error}</Mensaje>}
             <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
           </Tarjeta>
@@ -196,7 +202,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
             {movs.map((m, i) => (
               <p key={i} className="flex justify-between gap-2 border-b border-linea py-2 text-[14px] last:border-0">
                 <span>
-                  <span className={m.tipo === 'FIADO' ? 'font-semibold text-aviso' : 'font-semibold text-exito'}>{m.tipo === 'FIADO' ? 'Fiado' : m.valor < 0 ? 'Corrección' : 'Abono'}</span>
+                  <span className={m.tipo === 'ABONO' ? 'font-semibold text-exito' : 'font-semibold text-aviso'}>{m.tipo === 'FIADO' ? 'Fiado' : m.tipo === 'PRESTAMO' ? 'Préstamo' : m.valor < 0 ? 'Corrección' : 'Abono'}</span>
                   <span className="text-suave"> · {new Date(m.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })} · {m.detalle}</span>
                 </span>
                 <b>{pesos(m.valor)}</b>
@@ -223,6 +229,7 @@ function HojaAbono({ cliente, correccion, alCerrar }: { cliente: ClienteConSaldo
   const [valor, setValor] = useState(0);
   const [medio, setMedio] = useState<Exclude<Medio, 'FIADO'>>('EFECTIVO');
   const [nota, setNota] = useState('');
+  const [origen, setOrigen] = useState<'fuera' | 'caja'>('fuera');
   const [error, setError] = useState('');
 
   async function guardar() {
@@ -230,7 +237,7 @@ function HojaAbono({ cliente, correccion, alCerrar }: { cliente: ClienteConSaldo
     try {
       const turno = await turnoAbierto(db, usuario);
       if (!correccion && medio === 'EFECTIVO' && !turno) throw new Error('Abra su turno para recibir plata en efectivo');
-      await abonar(db, usuario, turno?.id ?? null, cliente.id, correccion ? -valor : valor, medio, nota);
+      await abonar(db, usuario, turno?.id ?? null, cliente.id, correccion ? -valor : valor, medio, nota, origen === 'caja');
       alCerrar(correccion ? 'Abono corregido' : `Abono de ${pesos(valor)} recibido`);
     } catch (e) {
       setError(textoError(e));
@@ -256,6 +263,17 @@ function HojaAbono({ cliente, correccion, alCerrar }: { cliente: ClienteConSaldo
             </div>
             <Boton variante="texto" onClick={() => setValor(cliente.saldo)}>Pagó todo ({pesos(cliente.saldo)})</Boton>
           </>
+        )}
+        {!correccion && cliente.familia && (
+          <div>
+            <span className="mb-1 block text-[13px] font-semibold text-suave">¿De dónde sale esta plata?</span>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="De dónde sale la plata">
+              {([['fuera', 'De otro lado (sus negocios, su bolsillo)'], ['caja', 'De la caja de la tienda']] as const).map(([o, t]) => (
+                <button key={o} role="radio" aria-checked={origen === o} onClick={() => setOrigen(o)}
+                  className={`min-h-12 rounded-m border-2 px-2 text-[13px] font-semibold ${origen === o ? 'border-azul text-azul' : 'border-linea bg-white'}`}>{t}</button>
+              ))}
+            </div>
+          </div>
         )}
         <Campo etiqueta={correccion ? 'Por qué se corrige' : 'Nota (opcional)'} value={nota} onChange={(e) => setNota(e.target.value)} />
         {correccion && <p className="text-[13px] text-suave">Se resta del total abonado (por ejemplo, un abono que se anotó dos veces).</p>}

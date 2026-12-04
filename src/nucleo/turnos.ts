@@ -64,7 +64,8 @@ export async function resumenTurno(db: Db, turnoId: string): Promise<ResumenTurn
   const [sal] = await db.consultar<{ s: number }>(
     `select coalesce((select sum(g.valor) from gastos g where g.turno_id = ? and g.borrado = 0
         and not exists (select 1 from gasto_anulaciones a where a.gasto_id = g.id and a.borrado = 0)), 0)
-      + coalesce((select sum(p.valor) from pagos p where p.turno_id = ? and p.medio = 'EFECTIVO' and p.borrado = 0), 0) s`, [turnoId, turnoId]);
+      + coalesce((select sum(p.valor) from pagos p where p.turno_id = ? and p.medio = 'EFECTIVO' and p.borrado = 0), 0)
+      + coalesce((select sum(r.valor) from retiros r where r.turno_id = ? and r.borrado = 0), 0) s`, [turnoId, turnoId, turnoId]);
   return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base, abonos: ab.total, salidas: sal.s,
     efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) + ab.efectivo - sal.s };
 }

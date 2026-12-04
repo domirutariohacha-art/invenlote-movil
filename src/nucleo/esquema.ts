@@ -10,7 +10,7 @@ const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
 export const TABLAS_SYNC = [
   'usuarios', 'categorias', 'productos', 'clientes', 'proveedores', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos',
   'anulaciones', 'abonos', 'compras', 'compra_lineas', 'movimientos',
-  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos', 'negocio', 'lotes',
+  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos', 'negocio', 'lotes', 'retiros',
 ] as const;
 
 /** Todas las tablas locales. */
@@ -103,6 +103,13 @@ const MIGRACIONES: string[] = [
   CREATE INDEX movimientos_fecha ON movimientos(fecha);
   ALTER TABLE movimientos ADD COLUMN lote_id TEXT;
   CREATE INDEX venta_lineas_producto ON venta_lineas(producto_id);
+  `,
+  // Retiros: la familia de la dueña es cliente «de la casa»; la plata que sacan de la caja queda como préstamo o retiro
+  `
+  ALTER TABLE clientes ADD COLUMN familia INTEGER DEFAULT 0;
+  CREATE TABLE retiros (${COMUNES}, persona_id TEXT NOT NULL, tipo TEXT NOT NULL, valor INTEGER NOT NULL, motivo TEXT NOT NULL,
+    turno_id TEXT, usuario_id TEXT NOT NULL, fecha TEXT NOT NULL);
+  CREATE INDEX retiros_persona ON retiros(persona_id);
   `,
 ];
 

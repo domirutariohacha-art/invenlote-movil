@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { Boton, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { CampoPesos } from '../componentes/formularios';
+import { ponerTopeFamilia, resumenFamilia, type ResumenFamilia } from '../nucleo/familia';
 import { AZUL, Barras, NARANJA } from '../componentes/graficas';
 import { SelectorMes, nombreMes } from '../componentes/formularios';
 import {
@@ -19,6 +21,7 @@ const hora12 = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
 interface Datos {
   r: Resultado; antes: Resultado;
   meses: Awaited<ReturnType<typeof porMes>>; dias: Awaited<ReturnType<typeof porDia>>; horas: Awaited<ReturnType<typeof porHora>>;
+  familia: ResumenFamilia;
   productos: GananciaProducto[]; categorias: Awaited<ReturnType<typeof gananciaPorCategoria>>; gastos: Awaited<ReturnType<typeof gastosPorCategoria>>;
 }
 
@@ -38,7 +41,7 @@ export default function Finanzas() {
           r: await resultadoMes(db, usuario, mes), antes: await resultadoMes(db, usuario, mesSiguiente(mes, -1)),
           meses: await porMes(db, usuario, mes), dias: await porDia(db, usuario, mes), horas: await porHora(db, usuario, desde, hasta),
           productos: await gananciaPorProducto(db, usuario, desde, hasta), categorias: await gananciaPorCategoria(db, usuario, desde, hasta),
-          gastos: await gastosPorCategoria(db, usuario, mes),
+          gastos: await gastosPorCategoria(db, usuario, mes), familia: await resumenFamilia(db, usuario, mes, dia(ahora())),
         });
       } catch (e) { setError(textoError(e)); }
     })();
@@ -73,13 +76,24 @@ export default function Finanzas() {
               {fila('Pérdidas (dañado o vencido)', d.r.perdidas, '−')}
             </dl>
             <div className="mt-2 flex items-end justify-between border-t-2 border-azul pt-2">
-              <span className="font-semibold">Lo que de verdad quedó</span>
+              <span className="font-semibold">Lo que ganó la tienda</span>
               <span className={`font-titulo text-[26px] font-bold ${d.r.neto < 0 ? 'text-error' : 'text-exito'}`} data-prueba="neto-mes">{pesos(d.r.neto)}</span>
             </div>
+            {d.r.retirosFamilia > 0 && (
+              <dl className="mt-1 text-[15px]">
+                {fila('Plata que sacó la familia (retiros)', d.r.retirosFamilia, '−')}
+                <div className="flex items-end justify-between border-t border-linea pt-2">
+                  <dt className="font-semibold">Lo que le quedó a la tienda</dt>
+                  <dd className={`font-titulo text-[20px] font-bold ${d.r.quedo < 0 ? 'text-error' : 'text-exito'}`} data-prueba="quedo-mes">{pesos(d.r.quedo)}</dd>
+                </div>
+              </dl>
+            )}
             <p className="mt-1 flex flex-col gap-0.5">{variacion(d.r.ventas, d.antes.ventas) && <>Ventas: {variacion(d.r.ventas, d.antes.ventas)}</>}</p>
             {d.r.sinCosto > 0 && <p className="mt-1 text-[13px] font-semibold text-aviso">{pesos(d.r.sinCosto)} se vendieron sin costo registrado: no se sabe cuánto dejaron. Póngales el costo en Productos.</p>}
             {d.r.inversion > 0 && <p className="mt-1 text-[13px] text-suave">Además se invirtieron {pesos(d.r.inversion)} en equipos y muebles (no se restan como gasto del mes).</p>}
           </Tarjeta>
+
+          {d.familia.personas.length > 0 && <Familia f={d.familia} alCambiarTope={async () => setDatos({ ...d, familia: await resumenFamilia(db, usuario, mes, dia(ahora())) })} />}
 
           <Tarjeta>
             <TituloSeccion>Ventas y ganancia por mes</TituloSeccion>
@@ -149,5 +163,65 @@ export default function Finanzas() {
         </>
       )}
     </Pagina>
+  );
+}
+
+/** La familia de la dueña: lo que compró, la plata que sacó y lo que debe, persona por persona, con el tope del mes. */
+function Familia({ f, alCambiarTope }: { f: ResumenFamilia; alCambiarTope: () => void }) {
+  const { db, usuario, avisar } = useApp();
+  const [editando, setEditando] = useState(false);
+  const [tope, setTope] = useState(f.tope);
+  const [error, setError] = useState('');
+  async function guardar() {
+    try {
+      await ponerTopeFamilia(db, usuario, tope);
+      setEditando(false);
+      avisar(tope ? `Tope de la familia: ${pesos(tope)} al mes` : 'Sin tope para la familia');
+      alCambiarTope();
+    } catch (e) { setError(textoError(e)); }
+  }
+  const usado = f.tope > 0 ? Math.min(100, Math.round((f.usado / f.tope) * 100)) : 0;
+  return (
+    <Tarjeta>
+      <TituloSeccion>La familia</TituloSeccion>
+      {f.avisos.map((a) => <p key={a} className="mb-1 text-[14px] font-semibold text-aviso">⚠ {a}</p>)}
+      <div className="flex items-end justify-between">
+        <span className="text-[14px] text-suave">Se llevó este mes</span>
+        <span className="font-titulo text-[22px] font-bold" data-prueba="familia-usado">{pesos(f.usado)}</span>
+      </div>
+      {f.tope > 0 && (
+        <>
+          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-linea" role="progressbar" aria-valuenow={usado} aria-label="Tope usado">
+            <span className={`block h-full rounded-full ${usado >= 100 ? 'bg-error' : usado >= 80 ? 'bg-aviso' : 'bg-azul'}`} style={{ width: `${usado}%` }} />
+          </span>
+          <p className="mt-0.5 text-[12.5px] text-suave">de un tope de {pesos(f.tope)}</p>
+        </>
+      )}
+      <table className="mt-3 w-full text-[13.5px]">
+        <thead><tr className="text-[12px] text-suave"><th className="text-left font-normal">Persona</th><th className="text-right font-normal">Compró</th><th className="text-right font-normal">Plata</th><th className="text-right font-normal">Debe</th></tr></thead>
+        <tbody>
+          {f.personas.map((p) => (
+            <tr key={p.id} className="border-t border-linea">
+              <td className="py-1.5">{p.nombre}{p.diasSinAbonar !== null && p.diasSinAbonar > 30 && <span className="block text-[11.5px] text-aviso">{p.diasSinAbonar} días sin abonar</span>}</td>
+              <td className="py-1.5 text-right">{pesos(p.compras)}</td>
+              <td className="py-1.5 text-right">{pesos(p.retiros + p.prestamos)}</td>
+              <td className={`py-1.5 text-right font-semibold ${p.debe > 0 ? 'text-aviso' : ''}`}>{pesos(p.debe)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[12.5px] text-suave">«Plata» = lo que sacaron de la caja (retiros y préstamos). Lo que compraron fiado y los préstamos suman a lo que deben.</p>
+      <Boton variante="texto" onClick={() => setEditando(true)}>{f.tope ? 'Cambiar el tope del mes' : 'Ponerle un tope al mes'}</Boton>
+      {editando && (
+        <Hoja titulo="Tope de la familia" alCerrar={() => setEditando(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-[14px] text-suave">Cuánto puede sacar la familia de la tienda al mes, sumando compras y plata. La app avisa al llegar al 80 % y al pasarse. 0 = sin tope.</p>
+            <CampoPesos etiqueta="Tope al mes" valor={tope} alCambiar={setTope} />
+            {error && <Mensaje tipo="error">{error}</Mensaje>}
+            <Boton variante="principal" ancho onClick={() => void guardar()}>Guardar</Boton>
+          </div>
+        </Hoja>
+      )}
+    </Tarjeta>
   );
 }

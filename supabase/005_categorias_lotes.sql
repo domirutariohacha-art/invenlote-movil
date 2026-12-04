@@ -1,5 +1,5 @@
 -- =====================================================================
--- InvenLote · foto por categoría y vencimientos por lote
+-- InvenLote · foto por categoría, vencimientos por lote y retiros de la familia
 -- Se corre DESPUÉS de 004_tanda3b.sql, una sola vez, en Supabase › SQL Editor.
 -- =====================================================================
 
@@ -20,6 +20,20 @@ drop trigger if exists poner_version on public.lotes;
 create trigger poner_version before insert or update on public.lotes for each row execute function public.poner_version();
 alter table public.lotes enable row level security;
 revoke all on public.lotes from anon, authenticated;
+
+-- la familia de la dueña: clientes «de la casa» y la plata que sacan de la caja (préstamo o retiro; no se cambia nunca)
+alter table public.clientes add column if not exists familia int default 0;
+create table if not exists public.retiros (
+  id uuid primary key, tienda_id uuid not null references public.tiendas(id) on delete cascade,
+  version bigint not null default 0, borrado int not null default 0, creado text not null, cambiado text not null,
+  persona_id uuid not null, tipo text not null check (tipo in ('PRESTAMO', 'RETIRO')), valor bigint not null check (valor > 0),
+  motivo text not null, turno_id uuid, usuario_id uuid not null, fecha text not null
+);
+create index if not exists retiros_tienda_version on public.retiros (tienda_id, version);
+drop trigger if exists poner_version on public.retiros;
+create trigger poner_version before insert or update on public.retiros for each row execute function public.poner_version();
+alter table public.retiros enable row level security;
+revoke all on public.retiros from anon, authenticated;
 
 -- el retiro de un lote vencido dice de qué lote salió
 alter table public.movimientos add column if not exists lote_id uuid;
@@ -48,7 +62,7 @@ declare
   es_admin boolean;
 begin
   if m.uid is null then raise exception 'Este celular no está vinculado a ninguna tienda'; end if;
-  if p_tabla not in ('usuarios','categorias','productos','clientes','proveedores','turnos','ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gasto_categorias','gastos_fijos','presupuestos','gastos','gasto_anulaciones','pagos','negocio','lotes') then
+  if p_tabla not in ('usuarios','categorias','productos','clientes','proveedores','turnos','ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gasto_categorias','gastos_fijos','presupuestos','gastos','gasto_anulaciones','pagos','negocio','lotes','retiros') then
     raise exception 'Tabla desconocida: %', p_tabla;
   end if;
   if jsonb_typeof(p_filas) <> 'array' or jsonb_array_length(p_filas) > 500 then
@@ -81,7 +95,7 @@ begin
       raise exception 'Pagar cuentas solo se puede hacer en el celular de la administradora';
     end if;
 
-    if p_tabla in ('ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gastos','gasto_anulaciones','pagos','lotes') then
+    if p_tabla in ('ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gastos','gasto_anulaciones','pagos','lotes','retiros') then
       if p_tabla = 'anulaciones' and not es_admin then
         raise exception 'Anular ventas solo se puede hacer en el celular de la administradora';
       end if;
@@ -104,7 +118,7 @@ begin
 
     elsif p_tabla = 'clientes' and not es_admin then
       -- la tendera no pone ni cambia cupos: un cliente nuevo suyo queda en 0 y uno viejo conserva el suyo
-      insert into public.clientes select * from jsonb_populate_record(null::public.clientes, f || '{"cupo": 0, "cupo_cambiado": null}')
+      insert into public.clientes select * from jsonb_populate_record(null::public.clientes, f || '{"cupo": 0, "cupo_cambiado": null, "familia": 0}')
       on conflict (id) do update set nombre = excluded.nombre, documento = excluded.documento, celular = excluded.celular,
         activo = excluded.activo, borrado = excluded.borrado, cambiado = excluded.cambiado
       where public.clientes.cambiado < excluded.cambiado;
@@ -121,6 +135,8 @@ begin
       -- una versión vieja de la app no manda las columnas nuevas: se conserva lo que había
       if p_tabla = 'productos' and not (f ? 'controla_vence') then
         f := f || jsonb_build_object('controla_vence', (select x.controla_vence from public.productos x where x.id = (f ->> 'id')::uuid));
+      elsif p_tabla = 'clientes' and not (f ? 'familia') then
+        f := f || jsonb_build_object('familia', (select x.familia from public.clientes x where x.id = (f ->> 'id')::uuid));
       elsif p_tabla = 'categorias' and not (f ? 'foto') then
         f := f || jsonb_build_object('foto', (select x.foto from public.categorias x where x.id = (f ->> 'id')::uuid));
       end if;
@@ -154,7 +170,7 @@ declare
   m public.miembros := public.mi_miembro();
 begin
   if m.uid is null then raise exception 'Este celular no está vinculado a ninguna tienda'; end if;
-  if p_tabla not in ('usuarios','categorias','productos','clientes','proveedores','turnos','ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gasto_categorias','gastos_fijos','presupuestos','gastos','gasto_anulaciones','pagos','negocio','lotes') then
+  if p_tabla not in ('usuarios','categorias','productos','clientes','proveedores','turnos','ventas','venta_lineas','venta_pagos','anulaciones','abonos','compras','compra_lineas','movimientos','gasto_categorias','gastos_fijos','presupuestos','gastos','gasto_anulaciones','pagos','negocio','lotes','retiros') then
     raise exception 'Tabla desconocida: %', p_tabla;
   end if;
   -- las compras tienen costos y los pagos son de las cuentas: a la tendera no le llegan

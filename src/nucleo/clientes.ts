@@ -14,6 +14,8 @@ export interface Cliente {
   celular: string | null;
   cupo: number;
   activo: boolean;
+  /** Es de la familia de la dueña (sus compras y retiros se ven aparte en Finanzas). */
+  familia?: boolean;
 }
 
 export type ClienteConSaldo = Cliente & { saldo: number };
@@ -21,11 +23,12 @@ export type ClienteConSaldo = Cliente & { saldo: number };
 const NO_ANULADA = 'not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)';
 const SALDO = `coalesce((select sum(p.valor) from venta_pagos p join ventas v on v.id = p.venta_id
     where v.cliente_id = c.id and p.medio = 'FIADO' and p.borrado = 0 and v.borrado = 0 and ${NO_ANULADA}), 0)
-  - coalesce((select sum(b.valor) from abonos b where b.cliente_id = c.id and b.borrado = 0), 0)`;
+  - coalesce((select sum(b.valor) from abonos b where b.cliente_id = c.id and b.borrado = 0), 0)
+  + coalesce((select sum(r.valor) from retiros r where r.persona_id = c.id and r.tipo = 'PRESTAMO' and r.borrado = 0), 0)`;
 
-interface Fila { id: string; nombre: string; documento: string | null; celular: string | null; cupo: number; activo: number; saldo: number }
+interface Fila { id: string; nombre: string; documento: string | null; celular: string | null; cupo: number; activo: number; saldo: number; familia?: number | null }
 const deFila = (f: Fila): ClienteConSaldo => ({
-  id: f.id, nombre: f.nombre, documento: f.documento, celular: f.celular, cupo: f.cupo, activo: f.activo === 1, saldo: f.saldo,
+  id: f.id, nombre: f.nombre, documento: f.documento, celular: f.celular, cupo: f.cupo, activo: f.activo === 1, saldo: f.saldo, familia: f.familia === 1,
 });
 
 export async function saldoCliente(db: Db, id: string): Promise<number> {
@@ -55,18 +58,19 @@ export async function guardarCliente(db: Db, quien: Usuario, d: Partial<Cliente>
   if (d.id) {
     const viejo = await buscarCliente(db, d.id);
     const cupo = ponerCupo ? Math.round(d.cupo ?? viejo.cupo) : viejo.cupo;
+    const familia = ponerCupo ? (d.familia ?? viejo.familia) : viejo.familia; // también lo decide la administradora
     // el cupo lleva su propia fecha de cambio: así no lo pisa una edición de la tendera hecha después
     await db.ejecutar(
-      `update clientes set nombre = ?, documento = ?, celular = ?, cupo = ?, activo = ?, cambiado = ?, pendiente = 1,
+      `update clientes set nombre = ?, documento = ?, celular = ?, cupo = ?, activo = ?, familia = ?, cambiado = ?, pendiente = 1,
        cupo_cambiado = case when cupo <> ? then ? else cupo_cambiado end where id = ?`,
-      [nombre, d.documento?.trim() || null, d.celular?.trim() || null, cupo, (d.activo ?? viejo.activo) ? 1 : 0, t, cupo, t, d.id]);
+      [nombre, d.documento?.trim() || null, d.celular?.trim() || null, cupo, (d.activo ?? viejo.activo) ? 1 : 0, familia ? 1 : 0, t, cupo, t, d.id]);
     return buscarCliente(db, d.id);
   }
   const id = nuevoId();
   await db.ejecutar(
-    `insert into clientes (id, tienda_id, creado, cambiado, nombre, documento, celular, cupo, cupo_cambiado) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into clientes (id, tienda_id, creado, cambiado, nombre, documento, celular, cupo, cupo_cambiado, familia) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, await tiendaId(db), t, t, nombre, d.documento?.trim() || null, d.celular?.trim() || null, ponerCupo ? Math.round(d.cupo ?? 0) : 0,
-      ponerCupo ? t : null]);
+      ponerCupo ? t : null, ponerCupo && d.familia ? 1 : 0]);
   return buscarCliente(db, id);
 }
 
@@ -81,7 +85,7 @@ export async function revisarCupo(db: Db, clienteId: string, valor: number): Pro
 
 /** Abono del cliente. Valor negativo = corrección de un abono mal hecho (solo la administradora). */
 export async function abonar(db: Db, quien: Usuario, turnoId: string | null, clienteId: string, valor: number,
-  medio: Exclude<Medio, 'FIADO'>, nota?: string): Promise<void> {
+  medio: Exclude<Medio, 'FIADO'>, nota?: string, deLaCaja = false): Promise<void> {
   valor = Math.round(valor);
   if (valor === 0) throw new Error('Escriba el valor del abono');
   if (valor < 0) {
@@ -92,6 +96,8 @@ export async function abonar(db: Db, quien: Usuario, turnoId: string | null, cli
     if (-valor > abonado) throw new Error(`Solo se han abonado ${pesos(abonado)}; no corrija más de eso`);
     turnoId = null; // la corrección no es plata que entra ni sale de la caja de hoy
   } else {
+    // la familia no se paga con la misma plata de la tienda: eso no es pagar, solo le da la vuelta a la plata
+    if (deLaCaja) throw new Error('Pagar con plata de la caja de la tienda no es pagar: la deuda se borra pero la tienda queda igual. Pague con plata de otro lado.');
     const saldo = await saldoCliente(db, clienteId);
     if (valor > saldo) throw new Error(`Debe ${pesos(saldo)}; no abone más de eso`);
     if (medio === 'EFECTIVO' && !turnoId) throw new Error('Abra su turno para recibir plata en efectivo');
@@ -104,7 +110,7 @@ export async function abonar(db: Db, quien: Usuario, turnoId: string | null, cli
 }
 
 export interface MovimientoCliente {
-  tipo: 'FIADO' | 'ABONO';
+  tipo: 'FIADO' | 'ABONO' | 'PRESTAMO';
   fecha: string;
   valor: number;
   detalle: string;
@@ -116,7 +122,9 @@ export async function movimientosCliente(db: Db, clienteId: string): Promise<Mov
        where v.cliente_id = ? and p.medio = 'FIADO' and p.borrado = 0 and ${NO_ANULADA}
      union all
      select 'ABONO', b.fecha, b.valor, coalesce(b.nota, b.medio), b.rowid, 1 from abonos b where b.cliente_id = ? and b.borrado = 0
-     order by 2 desc, 6 desc, 5 desc`, [clienteId, clienteId]);
+     union all
+     select 'PRESTAMO', r.fecha, r.valor, 'Plata de la caja: ' || r.motivo, r.rowid, 0 from retiros r where r.persona_id = ? and r.tipo = 'PRESTAMO' and r.borrado = 0
+     order by 2 desc, 6 desc, 5 desc`, [clienteId, clienteId, clienteId]);
 }
 
 // ---------- Lo que compra cada cliente (de contado o fiado) ----------

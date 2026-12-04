@@ -148,6 +148,19 @@ await p.getByText('Panela redonda x1', { exact: true }).waitFor();
 await foto(p, '07h_ficha_cliente');
 await p.keyboard.press('Escape');
 await p.keyboard.press('Escape');
+// cambio de retiros: el esposo pide plata de la caja (préstamo) y la caja lo descuenta
+await ir(p, 'Caja', 'Turno y cierre de caja');
+await p.getByRole('button', { name: 'Sacar plata para la casa' }).click();
+const hojaRetiro = p.getByRole('dialog', { name: 'Sacar plata para la casa' });
+await hojaRetiro.getByRole('radio', { name: 'Esposo (familia)' }).click();
+await hojaRetiro.getByLabel('Cuánta plata').fill('20000');
+await hojaRetiro.getByLabel('¿Para qué?').fill('Gasolina del carro');
+await foto(p, '07i_sacar_plata');
+await hojaRetiro.getByRole('button', { name: /Sacar \$ 20\.000 de la caja/ }).click();
+await p.getByText('Esposo (familia) quedó debiendo $ 20.000').waitFor();
+await p.getByText('Gastos, pagos y plata para la casa').waitFor();
+await foto(p, '07j_caja_con_retiro');
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
 
 // 2b. Venta fiada a Doña Rosa y abono
 await p.getByLabel('Buscar producto').fill('panela');
@@ -313,6 +326,7 @@ await ir(p, 'Caja', 'Finanzas');
 await p.locator('[data-prueba=neto-mes]').waitFor();
 await p.getByRole('img', { name: 'Ventas y ganancia de los últimos 12 meses' }).waitFor();
 await foto(p, '36_finanzas');
+await p.getByText('La familia', { exact: true }).waitFor();
 await p.mouse.wheel(0, 900);
 await foto(p, '36b_finanzas_abajo');
 await ir(p, 'Inventario', 'Por vencer');

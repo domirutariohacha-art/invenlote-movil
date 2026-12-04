@@ -210,6 +210,19 @@ describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
     expect((await listarCategorias(dbT)).map((c) => [c.nombre, c.foto])).toEqual([['Bebidas', 'data:image/jpeg;base64,AAAA']]);
   });
 
+  it('el préstamo que la tendera le da al esposo llega a la administradora como deuda', async () => {
+    const { registrarRetiro } = await import('./familia');
+    const esposo = await guardarCliente(dbA, duena, { nombre: 'Esposo', familia: true });
+    await sincronizar(dbA, remA);
+    await sincronizar(dbT, remT);
+    const ana = await tenderaEn(dbT);
+    const turno = await abrirTurno(dbT, ana, 100000);
+    await registrarRetiro(dbT, ana, turno.id, esposo.id, 40000, 'PRESTAMO', 'Gasolina');
+    await sincronizar(dbT, remT);
+    await sincronizar(dbA, remA);
+    expect(await saldoCliente(dbA, esposo.id)).toBe(40000);
+  });
+
   it('el costo nuevo de la administradora no se pierde si la tendera editó el producto después', async () => {
     const p = await guardarProducto(dbA, duena, { nombre: 'Arroz', precioVenta: 2500, costo: 2000 }, 10);
     const [{ id: anaId }] = await dbA.consultar<{ id: string }>("select id from usuarios where usuario = 'ana'");
