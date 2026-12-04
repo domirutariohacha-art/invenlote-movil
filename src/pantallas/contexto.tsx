@@ -17,6 +17,8 @@ export interface Ctx {
   abrirMenu: () => void;
   /** Lleva a otra parte de la app. */
   irA: (r: Ruta) => void;
+  /** Abre «Nuevo producto» con un código ya escrito (lo que se escaneó y no existe). */
+  nuevoProductoConCodigo: (codigo: string) => void;
   /** Pone un aviso corto abajo de la pantalla. */
   avisar: (texto: string, tipo?: 'bien' | 'error') => void;
 }

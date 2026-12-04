@@ -94,8 +94,28 @@ describe('excel', () => {
 });
 
 describe('importar productos', () => {
+  it('carga entero el productos.csv que exporta DomiRuta', async () => {
+    const { readFileSync } = await import('node:fs');
+    const filas = await leerHoja(new Uint8Array(readFileSync(new URL('./pruebas/archivos/domiruta-productos.csv', import.meta.url))));
+    const a = await analizarImportacion(t.db, t.dueno, filas);
+    expect(a.errores).toEqual([]);
+    expect(a.nuevos).toHaveLength(194);
+    expect(await aplicarImportacion(t.db, t.dueno, a)).toEqual({ creados: 194, actualizados: 0 });
+    const lista = await listarProductos(t.db, t.dueno);
+    // el 0 del comienzo del código se conserva; el costo 0 queda «sin costo»
+    expect(lista.find((p) => p.codigo === '0799192211430')).toMatchObject({ nombre: 'Aceite Mi Palma 3250 ml , Ref 900', precioVenta: 5500, costo: 4160, stock: 19, stockMinimo: 5 });
+    expect(lista.find((p) => p.nombre === 'Huevos')).toMatchObject({ codigo: null, costo: null, stock: 45 });
+    // tres presentaciones de Coca-Cola con el mismo nombre y distinto código: las tres entran
+    expect(lista.filter((p) => p.nombre === 'Gaseosa Coca-Cola Sabor Original')).toHaveLength(3);
+    expect((await listarCategorias(t.db)).length).toBe(11);
+    // importarlo otra vez actualiza (por código o por nombre) y no duplica
+    const b = await analizarImportacion(t.db, t.dueno, filas);
+    expect([b.nuevos.length, b.actualizar.length]).toEqual([0, 194]);
+  });
+
+
   it('la plantilla trae los encabezados que se esperan', () => {
-    expect(plantillaProductos()[0]).toEqual(['Nombre', 'Código', 'Categoría', 'Unidad', 'Precio de venta', 'Costo', 'Cantidad', 'Mínimo']);
+    expect(plantillaProductos()[0]).toEqual(['nombre', 'codigo', 'unidad', 'precio_venta', 'precio_compra', 'stock', 'minimo', 'categoria']); // las de DomiRuta
   });
 
   it('separa nuevos, los que ya existen y las filas con error, sin tocar nada todavía', async () => {

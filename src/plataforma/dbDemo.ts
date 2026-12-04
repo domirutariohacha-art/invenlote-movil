@@ -36,9 +36,9 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   await crearUsuario(db, duena, { nombre: 'Ana', usuario: 'ana', rol: 'CAJERO', pin: '3333' });
   const productos: [string, number, number, number, 'UND' | 'LB', string?][] = [
     ['Arroz Diana 500 g', 2500, 2000, 24, 'UND', '7702511000014'], ['Azúcar', 3000, 2400, 30, 'LB'],
-    ['Leche Alpina 1 L', 4200, 3500, 4, 'UND'], ['Aceite Gourmet 1 L', 12500, 10200, 6, 'UND'],
+    ['Leche Alpina 1 L', 4200, 3500, 4, 'UND', '7702001023456'], ['Aceite Gourmet 1 L', 12500, 10200, 6, 'UND', '7702141000018'],
     ['Panela redonda', 2000, 1500, 15, 'UND'], ['Huevo', 600, 450, 60, 'UND'], ['Frijol cargamanto', 6000, 4800, 12, 'LB'],
-    ['Gaseosa Postobón 1,5 L', 4500, 3600, 3, 'UND'], ['Pan tajado Bimbo', 5800, 4700, 8, 'UND'],
+    ['Gaseosa Postobón 1,5 L', 4500, 3600, 3, 'UND', '7702090012345'], ['Pan tajado Bimbo', 5800, 4700, 8, 'UND', '7705326000017'],
   ];
   for (const [nombre, precioVenta, costo, stock, unidad, codigo] of productos) {
     await guardarProducto(db, duena, { nombre, precioVenta, costo, unidad, codigo, stockMinimo: 5 }, stock);

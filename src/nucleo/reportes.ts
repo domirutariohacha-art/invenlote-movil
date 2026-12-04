@@ -62,3 +62,13 @@ export async function lineasDeVenta(db: Db, ventaId: string) {
   return db.consultar<{ nombre: string; cantidad: number; total: number }>(
     'select nombre, cantidad, total from venta_lineas where venta_id = ? and borrado = 0', [ventaId]);
 }
+
+/** Para los botones rápidos de Vender: productos sin código de barras, los más vendidos (30 días) primero. */
+export async function rapidosSinCodigo(db: Db, n = 8): Promise<{ id: string; nombre: string }[]> {
+  return db.consultar(
+    `select p.id, p.nombre from productos p
+     where p.borrado = 0 and p.activo = 1 and (p.codigo is null or p.codigo = '')
+     order by coalesce((select sum(l.cantidad) from venta_lineas l join ventas v on v.id = l.venta_id
+       where l.producto_id = p.id and l.borrado = 0 and v.fecha >= ?), 0) desc, p.nombre collate nocase limit ?`,
+    [new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10), n]);
+}

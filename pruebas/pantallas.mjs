@@ -81,6 +81,32 @@ await p.locator('[data-prueba=recibo]').screenshot({ path: 'pruebas/capturas/07b
 await foto(p, '07c_hoja_recibo');
 await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Nueva venta' }).click();
+// escaneo seguido: la cámara se abre una vez y los productos entran solos
+await p.getByRole('button', { name: 'Escanear con la cámara' }).click();
+await p.getByRole('dialog', { name: 'Escaneo seguido' }).waitFor();
+const leer = (c) => p.evaluate((x) => window.__codigo(x), c);
+await p.waitForFunction(() => typeof window.__codigo === 'function');
+await leer('7702511000014'); await leer('7702511000014'); await leer('7702511000014'); // quieto frente a la cámara: cuenta 1
+await leer('7702001023456');
+await p.waitForTimeout(1300);
+await leer('7702511000014'); // se pasó otra vez
+await p.getByText('Arroz Diana 500 g · $ 2.500').waitFor();
+assert.equal(await p.locator('[data-prueba=unidades]').textContent(), '3 productos');
+assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 9.200');
+await leer('999123');
+await p.getByText('No hay ningún producto con el código 999123').waitFor();
+await foto(p, '07d_escaneo_seguido');
+await p.getByRole('dialog', { name: 'Escaneo seguido' }).getByRole('button', { name: 'Cobrar $ 9.200' }).click();
+await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Exacto' }).click();
+await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Cobrar $ 9.200' }).click();
+await p.getByRole('button', { name: 'Nueva venta' }).click();
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+// botones rápidos de lo que no tiene código
+await p.getByRole('group', { name: 'Productos sin código' }).getByRole('button', { name: /Huevo/ }).click();
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 600');
+await foto(p, '07e_rapidos');
+await p.getByRole('button', { name: 'Huevo', exact: false }).first().waitFor();
+await p.getByRole('button', { name: 'Una menos de Huevo' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
 
 // 2b. Venta fiada a Doña Rosa y abono
@@ -136,6 +162,24 @@ await foto(p, '10_productos');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 assert.equal(await p.getByText('Precio de compra (costo)').count(), 1);
 await foto(p, '11_producto_duena');
+// cambio de enlace: una imagen WebP pegada queda como JPEG dentro del producto
+const webp = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300;
+  const g = c.getContext('2d'); g.fillStyle = '#005198'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#F28C1B'; g.fillRect(100, 50, 200, 200); return c.toDataURL('image/webp'); });
+assert.ok(webp.startsWith('data:image/webp'));
+await p.getByRole('button', { name: 'Pegar imagen o enlace' }).click();
+await p.getByLabel('Enlace de la imagen').fill(webp);
+await p.getByRole('dialog', { name: 'Pegar imagen' }).getByRole('button', { name: 'Usar', exact: true }).click();
+await p.locator('[data-prueba=foto-pegada]').waitFor();
+await foto(p, '11b_pegar_imagen');
+await p.getByRole('button', { name: 'Usar esta foto' }).click();
+assert.ok((await p.locator('fieldset img').first().getAttribute('src')).startsWith('data:image/jpeg'), 'quedó en JPEG');
+await p.getByLabel('Enlace de la imagen').count().then((n) => assert.equal(n, 0));
+// un texto que no es enlace avisa claro
+await p.getByRole('button', { name: 'Pegar imagen o enlace' }).click();
+await p.getByLabel('Enlace de la imagen').fill('arroz diana');
+await p.getByRole('dialog', { name: 'Pegar imagen' }).getByRole('button', { name: 'Usar', exact: true }).click();
+await p.getByText(/no es una imagen ni un enlace/).waitFor();
+await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Volver' }).click();
 await p.getByRole('button', { name: 'Menú', exact: true }).click();
 await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Inventario', exact: true }).click();

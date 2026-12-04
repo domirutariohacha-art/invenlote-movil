@@ -235,7 +235,7 @@ export function ImportarProductos() {
             <TituloSeccion>Cómo se hace</TituloSeccion>
             <ol className="flex list-decimal flex-col gap-1 pl-5 text-[14px]">
               <li>Descargue la plantilla y llénela en Excel (o use su propia lista).</li>
-              <li>Columnas: nombre, código, categoría, unidad (und, lb o kg), precio de venta, costo, cantidad y mínimo. Solo el nombre y el precio son obligatorios.</li>
+              <li>Sirve tal cual el <b>productos.csv que saca DomiRuta</b>. Columnas: nombre, codigo, unidad (und, lb o kg), precio_venta, precio_compra, stock, minimo y categoria. Solo el nombre y el precio son obligatorios.</li>
               <li>Escoja el archivo: primero se revisa y usted confirma.</li>
             </ol>
             <Boton variante="texto" onClick={plantilla}>Descargar plantilla</Boton>

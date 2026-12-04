@@ -26,10 +26,12 @@ export default function Principal() {
   const app = useApp();
   const [ruta, setRuta] = useState<Ruta>('vender');
   const [menu, setMenu] = useState(false);
+  const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
   // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo
   usarAtras(PRIORIDAD.pestana, () => setRuta('vender'), ruta !== 'vender');
 
-  const ctx = { ...app, abrirMenu: () => setMenu(true), irA: (r: Ruta) => setRuta(r) };
+  const ctx = { ...app, abrirMenu: () => setMenu(true), irA: (r: Ruta) => setRuta(r),
+    nuevoProductoConCodigo: (c: string) => { setCodigoNuevo(c); setRuta('productos'); } };
   const icono = (r: Ruta | 'menu') => r === 'vender' ? <IconoDR nombre="carrito" />
     : r === 'productos' ? <IconoDR nombre="bodega" /> : r === 'turno' ? <IconoDR nombre="calendario" /> : <IcoMenu />;
   const activoAbajo = (r: Ruta | 'menu') => r === 'menu' ? menu
@@ -40,7 +42,7 @@ export default function Principal() {
       <div className="flex h-full flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto" key={ruta}>
           {ruta === 'vender' && <Vender irA={setRuta} />}
-          {ruta === 'productos' && <Productos />}
+          {ruta === 'productos' && <Productos codigoNuevo={codigoNuevo} alUsarCodigo={() => setCodigoNuevo(null)} />}
           {ruta === 'faltantes' && <Productos soloFaltan />}
           {ruta === 'categorias' && <Categorias />}
           {ruta === 'kardex' && <Kardex />}

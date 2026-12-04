@@ -17,3 +17,65 @@ export async function escanear(qr = false): Promise<string | null> {
   const { barcodes } = await BarcodeScanner.scan({ formats: formatos, autoZoom: true });
   return barcodes[0]?.rawValue ?? null;
 }
+
+const FORMATOS = [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Code128, BarcodeFormat.Code39, BarcodeFormat.Itf];
+
+/**
+ * Escaneo seguido: la cámara queda abierta detrás de la app y avisa cada código que ve.
+ * Devuelve la función para cerrarla. En el navegador (pruebas) no abre cámara: los códigos llegan por window.__codigo.
+ */
+// abrir y cerrar la cámara van en fila: así abrir-cerrar-abrir seguido (React lo hace en desarrollo) no se cruza
+let fila: Promise<unknown> = Promise.resolve();
+let turnoCamara = 0;
+const enFila = <T,>(f: () => Promise<T>): Promise<T> => { const r = fila.then(f, f); fila = r.catch(() => {}); return r; };
+
+export function abrirEscaneoSeguido(alLeer: (codigo: string) => void): Promise<() => Promise<void>> {
+  return enFila(async () => {
+    if (!hayEscaner()) {
+      const w = window as unknown as { __codigo?: (c: string) => void };
+      w.__codigo = alLeer;
+      return () => enFila(async () => { if (w.__codigo === alLeer) delete w.__codigo; });
+    }
+    let { camera } = await BarcodeScanner.checkPermissions();
+    if (camera !== 'granted') ({ camera } = await BarcodeScanner.requestPermissions());
+    if (camera !== 'granted') throw new Error('Sin permiso de cámara no se puede escanear. Actívelo en Ajustes › Aplicaciones › InvenLote › Permisos.');
+    const yo = ++turnoCamara;
+    document.documentElement.classList.add('escaneando');
+    await BarcodeScanner.removeAllListeners();
+    await BarcodeScanner.addListener('barcodesScanned', (r) => {
+      for (const b of r.barcodes) if (b.rawValue) alLeer(b.rawValue);
+    });
+    await BarcodeScanner.startScan({ formats: FORMATOS });
+    return () => enFila(async () => {
+      if (yo !== turnoCamara) return; // ya la abrió otra pantalla: esta no la cierra
+      document.documentElement.classList.remove('escaneando');
+      await BarcodeScanner.removeAllListeners();
+      await BarcodeScanner.stopScan().catch(() => {});
+    });
+  });
+}
+
+export async function linternaDisponible(): Promise<boolean> {
+  if (!hayEscaner()) return false;
+  return (await BarcodeScanner.isTorchAvailable()).available;
+}
+export async function cambiarLinterna(): Promise<void> {
+  await BarcodeScanner.toggleTorch();
+}
+
+/** Pito corto y vibración: «lo leí». Uno grave y doble vibración: «no está». */
+export function avisarLectura(bien: boolean): void {
+  try { navigator.vibrate?.(bien ? 60 : [80, 60, 80]); } catch { /* sin vibración */ }
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = (avisarLectura as unknown as { ctx?: AudioContext }).ctx ??= new Ctx();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = bien ? 1760 : 330;
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (bien ? 0.09 : 0.25));
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + (bien ? 0.1 : 0.26));
+  } catch { /* sin sonido */ }
+}

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { Lector } from './lector';
+import { extraerEnlaceImagen, imagenDePagina } from './enlaces';
+import { tiendaPrueba } from './pruebas/tienda';
+import { guardarProducto } from './productos';
+import { rapidosSinCodigo } from './reportes';
+import { Carrito } from './carrito';
+import { cobrar } from './ventas';
+import { abrirTurno } from './turnos';
+
+describe('escaneo seguido', () => {
+  it('el mismo código frente a la cámara cuenta una sola vez', () => {
+    const l = new Lector(1200);
+    expect(l.aceptar('770', 0)).toBe(true);
+    expect(l.aceptar('770', 100)).toBe(false);
+    expect(l.aceptar('770', 1000)).toBe(false);
+    expect(l.aceptar('770', 2100)).toBe(false); // siguió al frente todo el tiempo
+  });
+
+  it('cuenta otra vez cuando se retira y se pasa de nuevo; otro código cuenta de una', () => {
+    const l = new Lector(1200);
+    expect(l.aceptar('770', 0)).toBe(true);
+    expect(l.aceptar('771', 300)).toBe(true);
+    expect(l.aceptar('770', 1500)).toBe(true); // se fue y volvió
+  });
+});
+
+describe('enlaces de imágenes', () => {
+  it('saca la imagen de un enlace de Google Imágenes', () => {
+    expect(extraerEnlaceImagen('https://www.google.com/imgres?imgurl=https%3A%2F%2Ftienda.com%2Farroz.webp&imgrefurl=https%3A%2F%2Ftienda.com'))
+      .toBe('https://tienda.com/arroz.webp');
+  });
+
+  it('encuentra el enlace dentro de un texto compartido y pasa http a https', () => {
+    expect(extraerEnlaceImagen('Mira esto: http://x.com/a.png.')).toBe('https://x.com/a.png');
+  });
+
+  it('acepta una imagen copiada como data: y rechaza texto sin enlace', () => {
+    expect(extraerEnlaceImagen('data:image/webp;base64,AAAA')).toBe('data:image/webp;base64,AAAA');
+    expect(extraerEnlaceImagen('arroz diana')).toBeNull();
+  });
+
+  it('si el enlace era de la página, toma la imagen que anuncia (og:image)', () => {
+    const html = '<html><head><meta property="og:image" content="/img/arroz.jpg?a=1&amp;b=2"></head></html>';
+    expect(imagenDePagina(html, 'https://tienda.com/producto/1')).toBe('https://tienda.com/img/arroz.jpg?a=1&b=2');
+    expect(imagenDePagina('<html></html>', 'https://x.com')).toBeNull();
+  });
+});
+
+describe('botones rápidos', () => {
+  it('muestra primero los productos sin código que más se venden', async () => {
+    const t = await tiendaPrueba();
+    const pan = await guardarProducto(t.db, t.dueno, { nombre: 'Pan', precioVenta: 500 }, 100);
+    await guardarProducto(t.db, t.dueno, { nombre: 'Bolsa de hielo', precioVenta: 1000 }, 10);
+    await guardarProducto(t.db, t.dueno, { nombre: 'Arroz', precioVenta: 2500, codigo: '770' }, 10);
+    const turno = (await abrirTurno(t.db, t.dueno, 0)).id;
+    const c = new Carrito();
+    c.agregar(pan, 5);
+    await cobrar(t.db, t.dueno, turno, c, [{ medio: 'EFECTIVO', valor: 2500 }]);
+    const r = await rapidosSinCodigo(t.db, 8);
+    expect(r.map((p) => p.nombre)).toEqual(['Pan', 'Bolsa de hielo']); // el arroz tiene código: se escanea
+  });
+});

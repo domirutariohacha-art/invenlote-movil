@@ -80,7 +80,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     salir: () => setFase({ cual: 'pin', tienda: fase.tienda }),
     avisar,
     abrirMenu: () => undefined, // los pone Principal
-    irA: () => undefined,
+    irA: () => undefined, nuevoProductoConCodigo: () => undefined,
   };
   return (
     <Contexto.Provider value={ctx}>

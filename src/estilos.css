@@ -46,3 +46,8 @@ html, body, #root { height: 100%; }
 .pb-seguro { padding-bottom: calc(16px + var(--sab)); }
 body { margin: 0; background: var(--color-fondo); color: var(--color-texto); font: 14px/1.45 var(--font-texto); -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--color-azul); outline-offset: 2px; }
+
+/* Escaneo seguido: la cámara está detrás de la vista web; se deja ver solo el panel del escáner */
+html.escaneando, html.escaneando body, html.escaneando #root { background: transparent !important; }
+html.escaneando body { visibility: hidden; }
+html.escaneando .escaner-panel { visibility: visible; }

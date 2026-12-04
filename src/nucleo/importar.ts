@@ -6,11 +6,12 @@ import { normalizar } from './catalogo';
 import { guardarCategoria, guardarProducto, listarCategorias, listarProductos, puedeVerCostos, type Unidad } from './productos';
 import type { Usuario } from './usuarios';
 
-export const ENCABEZADOS = ['Nombre', 'Código', 'Categoría', 'Unidad', 'Precio de venta', 'Costo', 'Cantidad', 'Mínimo'];
+/** Las mismas columnas que exporta DomiRuta (productos.csv), para pasar el inventario de una a otra. */
+export const ENCABEZADOS = ['nombre', 'codigo', 'unidad', 'precio_venta', 'precio_compra', 'stock', 'minimo', 'categoria'];
 
 /** Filas de la plantilla: encabezados y dos ejemplos. */
 export function plantillaProductos(): Celda[][] {
-  return [ENCABEZADOS, ['Arroz Diana 500 g', '7702511000014', 'Granos', 'und', 2500, 2000, 24, 6], ['Azúcar', '', 'Granos', 'lb', 3000, 2400, 50, 10]];
+  return [ENCABEZADOS, ['Arroz Diana 500 g', '7702511000014', 'und', 2500, 2000, 24, 6, 'Granos'], ['Azúcar', '', 'lb', 3000, 2400, 50, 10, 'Granos']];
 }
 
 type Campo = 'nombre' | 'codigo' | 'categoria' | 'unidad' | 'precio' | 'costo' | 'cantidad' | 'minimo';
@@ -20,8 +21,8 @@ const SINONIMOS: Record<Campo, string[]> = {
   codigo: ['codigo', 'codigo de barras', 'cod', 'barras', 'referencia', 'ref'],
   categoria: ['categoria', 'grupo', 'linea', 'familia'],
   unidad: ['unidad', 'und', 'medida', 'unidad de medida'],
-  precio: ['precio de venta', 'precio', 'venta', 'pvp', 'precio venta'],
-  costo: ['costo', 'precio de compra', 'compra', 'costo unitario'],
+  precio: ['precio de venta', 'precio', 'venta', 'pvp', 'precio venta', 'valor'],
+  costo: ['costo', 'precio de compra', 'precio compra', 'compra', 'costo unitario'],
   cantidad: ['cantidad', 'stock', 'existencias', 'inventario', 'stock inicial', 'cantidad inicial'],
   minimo: ['minimo', 'stock minimo', 'cantidad minima'],
 };
@@ -72,7 +73,8 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
   const r: Analisis = { nuevos: [], actualizar: [], errores: [] };
   if (filas.length === 0) return r;
   // qué columna es cada cosa (por el encabezado); si no se reconoce, el orden de la plantilla
-  const enc = filas[0].map((c) => normalizar(texto(c)));
+  // «precio_venta», «Precio-de-venta» y «Precio de venta» son lo mismo
+  const enc = filas[0].map((c) => normalizar(texto(c)).replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim());
   const col = {} as Record<Campo, number>;
   (Object.keys(SINONIMOS) as Campo[]).forEach((campo, i) => {
     const k = SINONIMOS[campo].map((s) => enc.indexOf(s)).find((x) => x >= 0);
@@ -110,12 +112,13 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
       return error(`El código «${codigo}» lo dañó Excel. Ponga la columna de códigos como Texto y vuelva a guardar`);
     }
     const clave = codigo ?? normalizar(nombre);
-    if (vistos.has(clave) || vistos.has(normalizar(nombre))) return error(`${nombre} está repetido en el archivo`);
+    // con código, el código manda (dos presentaciones pueden llamarse igual: «Coca-Cola» de 400 ml y de 1,5 L);
+    // sin código, el nombre
+    if (vistos.has(clave)) return error(codigo ? `El código ${codigo} está repetido en el archivo` : `${nombre} está repetido en el archivo`);
     vistos.add(clave);
-    vistos.add(normalizar(nombre));
-    const ya = (codigo && porCodigo.get(codigo)) || porNombre.get(normalizar(nombre));
+    const ya = codigo ? porCodigo.get(codigo) : porNombre.get(normalizar(nombre));
     const p: FilaProducto = { fila: n, id: ya ? ya.id : undefined, nombre, codigo, categoria: texto(celda(f, 'categoria')) || null, unidad: u,
-      precioVenta: precio, costo: verCostos ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0 };
+      precioVenta: precio, costo: verCostos && costo ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0 }; // costo 0 = no se sabe
     (ya ? r.actualizar : r.nuevos).push(p);
   });
   return r;

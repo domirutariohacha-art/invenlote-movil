@@ -8,7 +8,9 @@ import { pesos, leerPesos } from '../nucleo/pesos';
 import type { Producto } from '../nucleo/productos';
 import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, retomar } from '../nucleo/ventas';
 import { turnoAbierto, type Turno } from '../nucleo/turnos';
-import { escanear, hayEscaner } from '../plataforma/escaner';
+import { hayEscaner } from '../plataforma/escaner';
+import { EscanerSeguido } from './EscanerSeguido';
+import { rapidosSinCodigo } from '../nucleo/reportes';
 import { textoError, useApp } from './contexto';
 import Cobrar from './Cobrar';
 import type { Ruta } from './contexto';
@@ -28,6 +30,10 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const [espera, setEspera] = useState<{ id: string; nombre: string }[] | null>(null);
   const [error, setError] = useState('');
   const buscador = useRef<HTMLInputElement>(null);
+  const [camara, setCamara] = useState(false);
+  const [rapidos, setRapidos] = useState<{ id: string; nombre: string }[]>([]);
+  useEffect(() => { rapidosSinCodigo(db, 10).then(setRapidos).catch(() => {}); }, [db, catalogo]);
+  const conCamara = hayEscaner() || (import.meta.env.DEV && location.search.includes('demo')); // en pruebas se muestra igual
 
   useEffect(() => {
     turnoAbierto(db, usuario).then(setTurno);
@@ -59,18 +65,6 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     const p = catalogo.porCodigo(texto) ?? (resultados.length === 1 ? resultados[0] : undefined);
     if (p) escoger(p);
     else if (/^\d{6,}$/.test(texto.trim())) setError(`No hay ningún producto con el código ${texto.trim()}`);
-  }
-
-  async function conCamara() {
-    try {
-      const c = await escanear();
-      if (!c) return;
-      const p = catalogo.porCodigo(c);
-      if (p) escoger(p);
-      else setError(`No hay ningún producto con el código ${c}`);
-    } catch (e) {
-      setError(textoError(e));
-    }
   }
 
   async function dejarEnEspera() {
@@ -110,8 +104,8 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               onKeyDown={(e) => e.key === 'Enter' && alEnter()} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
               className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
           </div>
-          {hayEscaner() && (
-            <button onClick={conCamara} aria-label="Escanear con la cámara"
+          {conCamara && (
+            <button onClick={() => { setError(''); setCamara(true); }} aria-label="Escanear con la cámara"
               className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IconoDR nombre="codigo" tam={24} /></button>
           )}
         </div>
@@ -127,6 +121,19 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               </li>
             ))}
           </ul>
+        )}
+        {!texto.trim() && rapidos.length > 0 && (
+          <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Productos sin código">
+            {rapidos.map((r) => {
+              const p = catalogo.todos().find((x) => x.id === r.id);
+              return p && (
+                <button key={r.id} onClick={() => escoger(p)}
+                  className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border border-linea bg-white py-1 pr-3 pl-1 text-[14px] font-semibold">
+                  <FotoProducto foto={p.foto} tam={36} /> {p.nombre}
+                </button>
+              );
+            })}
+          </div>
         )}
         {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
         {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
@@ -168,6 +175,13 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>Cobrar</Boton>
         </div>
       </div>
+
+      {camara && (
+        <EscanerSeguido carrito={carrito} alCerrar={() => setCamara(false)}
+          alAgregar={(p) => void cambio((c) => c.agregar(p))}
+          alGranel={(p) => { setCamara(false); setGranel(p); }}
+          alCobrar={() => { setCamara(false); setCobrando(true); }} />
+      )}
 
       {granel && <HojaGranel p={granel} alCerrar={() => setGranel(null)}
         alAgregar={(modo, n) => { void cambio((c) => (modo === 'valor' ? c.agregarPorValor(granel, n) : c.agregar(granel, n))); setGranel(null); }} />}

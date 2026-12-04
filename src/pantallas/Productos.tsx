@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 import { IcoEscaner, IcoMas, IconoDR } from '../componentes/iconos';
-import { achicarFoto } from '../plataforma/fotos';
+import { FotoEditor } from '../componentes/FotoEditor';
 import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
@@ -28,14 +28,18 @@ export function FotoProducto({ foto, tam = 48 }: { foto: string | null; tam?: nu
   );
 }
 
-export default function Productos({ soloFaltan: inicial = false }: { soloFaltan?: boolean }) {
+export default function Productos({ soloFaltan: inicial = false, codigoNuevo, alUsarCodigo }:
+  { soloFaltan?: boolean; codigoNuevo?: string | null; alUsarCodigo?: () => void }) {
   const { db, usuario } = useApp();
   const [lista, setLista] = useState<ProductoConStock[]>([]);
   const [cats, setCats] = useState<Categoria[]>([]);
   const [cat, setCat] = useState<string>('');
   const [texto, setTexto] = useState('');
   const [soloFaltan, setSoloFaltan] = useState(inicial);
-  const [abierto, setAbierto] = useState<ProductoConStock | 'nuevo' | null>(null);
+  const [abierto, setAbierto] = useState<ProductoConStock | 'nuevo' | null>(codigoNuevo ? 'nuevo' : null);
+  const [codigoInicial, setCodigoInicial] = useState(codigoNuevo ?? '');
+  useEffect(() => { if (codigoNuevo) alUsarCodigo?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [aviso, setAviso] = useState('');
   const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
 
   const leer = async () => { setLista(await listarProductos(db, usuario)); setCats(await listarCategorias(db)); };
@@ -47,10 +51,22 @@ export default function Productos({ soloFaltan: inicial = false }: { soloFaltan?
     return lista.filter((p) => (!soloFaltan || (p.stockMinimo > 0 && p.stock <= p.stockMinimo)) && (!cat || p.categoriaId === cat)
       && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w)));
   }, [lista, texto, soloFaltan, cat]);
+  /** Escanea: si el producto existe lo abre; si no, abre «Nuevo producto» con el código ya puesto. */
+  async function escanearAqui() {
+    setAviso('');
+    try {
+      const c = await escanear();
+      if (!c) return;
+      const p = lista.find((x) => x.codigo === c);
+      if (p) setAbierto(p);
+      else if (editar) { setCodigoInicial(c); setAbierto('nuevo'); }
+      else setAviso(`No hay ningún producto con el código ${c}`);
+    } catch (e) { setAviso(textoError(e)); }
+  }
   const faltan = lista.filter((p) => p.activo && p.stockMinimo > 0 && p.stock <= p.stockMinimo).length;
 
   if (abierto) {
-    return <FormProducto producto={abierto === 'nuevo' ? null : abierto} alCerrar={async () => { setAbierto(null); await leer(); }} />;
+    return <FormProducto producto={abierto === 'nuevo' ? null : abierto} codigo={codigoInicial} alCerrar={async () => { setAbierto(null); setCodigoInicial(''); await leer(); }} />;
   }
 
   const chip = (activo: boolean) => `min-h-10 shrink-0 rounded-m border-2 px-3 text-[14px] font-semibold ${activo ? 'border-azul bg-azul text-white' : 'border-linea bg-white text-texto'}`;
@@ -64,8 +80,14 @@ export default function Productos({ soloFaltan: inicial = false }: { soloFaltan?
             <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre o código" aria-label="Buscar"
               className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
           </div>
+          {hayEscaner() && (
+            <button onClick={escanearAqui} aria-label="Buscar con la cámara" className="grid h-12 w-12 shrink-0 place-items-center rounded-m bg-azul text-white">
+              <IconoDR nombre="codigo" tam={24} />
+            </button>
+          )}
           {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')} aria-label="Nuevo producto"><IcoMas tam={20} /> Nuevo</Boton>}
         </div>
+        {aviso && <Mensaje tipo="error">{aviso}</Mensaje>}
         <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Filtrar">
           <button className={chip(soloFaltan)} onClick={() => setSoloFaltan(!soloFaltan)}>
             Se acaban{faltan > 0 && ` (${faltan})`}
@@ -97,13 +119,13 @@ export default function Productos({ soloFaltan: inicial = false }: { soloFaltan?
   );
 }
 
-function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | null; alCerrar: () => void }) {
+function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }: { producto: ProductoConStock | null; codigo?: string; alCerrar: () => void }) {
   const { db, usuario, tienda, recargarCatalogo, avisar } = useApp();
   const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
   const verCosto = puede(usuario, Permiso.VER_COSTOS) && tienda.rol === 'ADMIN'; // el celular de la tendera no tiene costos
   const [cats, setCats] = useState<Categoria[]>([]);
   const [d, setD] = useState({
-    nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? '', categoriaId: producto?.categoriaId ?? '',
+    nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? codigoInicial, categoriaId: producto?.categoriaId ?? '',
     unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
     stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
@@ -180,27 +202,7 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
         <Tarjeta className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <FotoProducto foto={d.foto || null} tam={88} />
-            {editar && (
-              <div className="flex flex-1 flex-col gap-1">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-azul">
-                  <IconoDR nombre="foto" tam={22} /> {d.foto ? 'Cambiar foto' : 'Tomar o escoger foto'}
-                  <input type="file" accept="image/*" className="sr-only" aria-label="Foto del producto" onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    try { setD({ ...d, foto: await achicarFoto(f) }); } catch (er) { setError(textoError(er)); }
-                  }} />
-                </label>
-                <button type="button" className="flex min-h-11 items-center gap-2 text-left font-semibold text-azul" onClick={() => {
-                  const url = window.prompt('Pegue el enlace de la imagen (https://…)', d.foto.startsWith('http') ? d.foto : '');
-                  if (url === null) return;
-                  if (url && !/^https:\/\/\S+$/.test(url.trim())) return setError('El enlace debe empezar por https://');
-                  setD({ ...d, foto: url.trim() });
-                }}>
-                  <IconoDR nombre="subir" tam={22} /> Pegar enlace de imagen
-                </button>
-                {d.foto && <button type="button" className="min-h-9 text-left text-[14px] text-error" onClick={() => setD({ ...d, foto: '' })}>Quitar foto</button>}
-              </div>
-            )}
+            {editar && <FotoEditor foto={d.foto} alCambiar={(foto) => setD((x) => ({ ...x, foto }))} alError={setError} />}
           </div>
           <Campo etiqueta="Nombre" value={d.nombre} onChange={poner('nombre')} />
           <div className="flex items-end gap-2">
