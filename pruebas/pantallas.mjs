@@ -102,10 +102,12 @@ await cant.getByRole('button', { name: 'Uno menos' }).click();
 assert.equal(await p.locator('[data-prueba=cantidad-ultima]').textContent(), '5');
 assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 16.700');
 // el recuadro persigue el código que la cámara está viendo
-await p.evaluate(() => window.__ver?.([{ codigo: '7702511000014', esquinas: [[90, 260], [300, 250], [305, 330], [95, 340]] }]));
-await p.locator('[data-prueba=caja-codigo]').waitFor();
+// (código parado, como una botella de agua)
+await p.evaluate(() => window.__ver?.([{ codigo: '7702511000014', esquinas: [[230, 190], [235, 330], [180, 332], [176, 192]] }]));
+await p.locator('[data-prueba=caja-codigo][data-visible=si]').waitFor();
+await p.waitForTimeout(250);
 await foto(p, '07d0_caja_y_cantidad');
-await p.locator('[data-prueba=caja-codigo]').waitFor({ state: 'detached' });
+await p.locator('[data-prueba=caja-codigo][data-visible=no]').waitFor();
 await cant.getByRole('button', { name: '2', exact: true }).click();
 assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 9.200');
 await leer('999123');

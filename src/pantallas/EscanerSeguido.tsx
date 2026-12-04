@@ -7,7 +7,7 @@ import type { Producto } from '../nucleo/productos';
 import { Lector } from '../nucleo/lector';
 import { pesos } from '../nucleo/pesos';
 import { Permiso, puede } from '../nucleo/permisos';
-import { type Esquinas, abrirEscaneoSeguido, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
+import { type Recuadro, abrirEscaneoSeguido, recuadroDe, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { textoError, useApp } from './contexto';
 
@@ -40,7 +40,7 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   const cerrarCamara = useRef<(() => Promise<void>) | null>(null);
   const cuenta = useRef(0);
   // el recuadro que sigue al código: se borra solo si deja de verse un momento
-  const [caja, setCaja] = useState<{ esquinas: Esquinas; bien: boolean | null } | null>(null);
+  const [caja, setCaja] = useState<{ r: Recuadro; bien: boolean | null; visible: boolean } | null>(null);
   const borrarCaja = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resultado = useRef(new Map<string, boolean>()); // código → se encontró o no (para el color)
   // lo que cambia entre lecturas, a mano para que la cámara no tenga que reiniciarse
@@ -74,9 +74,10 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
     }, (vistos) => {
       const v = vistos[0];
       if (!v) return;
-      setCaja({ esquinas: v.esquinas, bien: resultado.current.get(v.codigo) ?? null });
+      setCaja({ r: recuadroDe(v.esquinas), bien: resultado.current.get(v.codigo) ?? null, visible: true });
       if (borrarCaja.current) clearTimeout(borrarCaja.current);
-      borrarCaja.current = setTimeout(() => setCaja(null), 400);
+      // se desvanece donde estaba (no salta)
+      borrarCaja.current = setTimeout(() => setCaja((c) => (c ? { ...c, visible: false } : c)), 450);
     }).then(async (cerrar) => {
       if (!vivo) return void cerrar();
       cerrarCamara.current = cerrar;
@@ -102,7 +103,8 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   const lineaUltima = iUltima >= 0 ? carrito.lineas[iUltima] : null;
   const ponerCantidad = (n: number) => { if (iUltima >= 0 && n > 0) alCambiar((c) => c.cambiarCantidad(iUltima, n)); };
   const recientes = [...carrito.lineas].reverse().slice(0, lineaUltima ? 3 : 4);
-  const colorCaja = caja?.bien === false ? '#D64545' : caja?.bien ? '#2E9E5B' : '#F28C1B';
+  const colorCaja = caja?.bien === false ? '#D64545' : caja?.bien ? '#2E9E5B' : '#FFFFFF';
+  const MARGEN = 14; // aire alrededor del código, como en Google Lens
   return (
     <div className="escaner-panel fixed inset-0 z-50 flex flex-col" role="dialog" aria-label="Escaneo seguido">
       {/* arriba: la cámara se ve a través (en el navegador, fondo oscuro de muestra) */}
@@ -119,12 +121,17 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
         </div>
         {/* recuadro que persigue el código mientras la cámara lo ve */}
         {caja && (
-          <svg className="pointer-events-none fixed inset-0 h-full w-full" aria-hidden="true" data-prueba="caja-codigo">
-            <polygon points={caja.esquinas.map(([x, y]) => `${x},${y}`).join(' ')} fill={`${colorCaja}33`} stroke={colorCaja} strokeWidth={4} strokeLinejoin="round" />
-          </svg>
+          <div aria-hidden="true" data-prueba="caja-codigo" data-visible={caja.visible ? 'si' : 'no'}
+            className="pointer-events-none fixed top-0 left-0 rounded-[18px] border-[3px] shadow-[0_0_0_1px_rgba(0,0,0,.25),0_2px_10px_rgba(0,0,0,.35)]"
+            style={{
+              width: caja.r.ancho + MARGEN * 2, height: caja.r.alto + MARGEN * 2, borderColor: colorCaja,
+              transform: `translate(${caja.r.x - caja.r.ancho / 2 - MARGEN}px, ${caja.r.y - caja.r.alto / 2 - MARGEN}px) rotate(${caja.r.giro}deg)`,
+              opacity: caja.visible ? 1 : 0,
+              transition: 'transform 120ms linear, width 120ms linear, height 120ms linear, opacity 200ms ease, border-color 150ms ease',
+            }} />
         )}
         {/* marco para apuntar el código (se apaga cuando ya hay un código a la vista) */}
-        <div className={`relative mx-auto my-auto aspect-[2.2/1] w-[78%] max-w-sm transition-opacity ${caja ? 'opacity-25' : ''}`}>
+        <div className={`relative mx-auto my-auto aspect-[2.2/1] w-[78%] max-w-sm transition-opacity ${caja?.visible ? 'opacity-25' : ''}`}>
           {['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4', 'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'].map((c) => (
             <span key={c} className={`absolute h-8 w-8 rounded-[3px] border-white ${c}`} />
           ))}

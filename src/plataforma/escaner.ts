@@ -48,6 +48,25 @@ export function esquinasEnPantalla(puntos: [number, number][] | undefined, densi
   return puntos.map(([x, y]) => [x / densidad, y / densidad] as [number, number]);
 }
 
+/** El recuadro redondeado que encierra el código: centro, tamaño y giro (en grados, entre −45 y 45). */
+export interface Recuadro { x: number; y: number; ancho: number; alto: number; giro: number }
+
+/**
+ * De las 4 esquinas al recuadro, como el de Google Lens: sirve con el código acostado, parado o inclinado.
+ * El giro se deja siempre entre −45° y 45° (cambiando ancho por alto) para que al moverse no dé vueltas.
+ */
+export function recuadroDe(e: Esquinas): Recuadro {
+  const dist = (a: [number, number], b: [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const x = (e[0][0] + e[1][0] + e[2][0] + e[3][0]) / 4;
+  const y = (e[0][1] + e[1][1] + e[2][1] + e[3][1]) / 4;
+  let ancho = (dist(e[0], e[1]) + dist(e[3], e[2])) / 2;
+  let alto = (dist(e[0], e[3]) + dist(e[1], e[2])) / 2;
+  let giro = (Math.atan2(e[1][1] - e[0][1], e[1][0] - e[0][0]) * 180) / Math.PI;
+  while (giro > 45) { giro -= 90; [ancho, alto] = [alto, ancho]; }
+  while (giro <= -45) { giro += 90; [ancho, alto] = [alto, ancho]; }
+  return { x, y, ancho, alto, giro: Math.round(giro * 10) / 10 };
+}
+
 /**
  * Abre la cámara y la deja abierta. `alLeer` recibe cada código leído; `alVer` (opcional) recibe en cada cuadro
  * dónde están los códigos, para dibujar el recuadro que los sigue.
