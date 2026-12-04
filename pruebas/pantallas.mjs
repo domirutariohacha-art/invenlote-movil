@@ -196,7 +196,33 @@ await p.getByLabel('Valor').fill('500');
 await p.getByRole('dialog').getByRole('button', { name: 'Recibir abono' }).click();
 await p.getByText('$ 1.500').first().waitFor();
 await foto(p, '15_cliente');
+// cambio de historial: la compra se abre con su recibo; la deuda como extracto; la cuenta se manda por WhatsApp
+await p.getByRole('button', { name: /Ver recibo de la venta/ }).first().click();
+await p.locator('[data-prueba=recibo]').waitFor();
+await p.keyboard.press('Escape');
+await p.getByRole('tab', { name: 'Fiado y abonos' }).click();
+assert.equal(await p.locator('[data-prueba=queda]').first().textContent(), 'queda $ 1.500');
+assert.equal(await p.locator('[data-prueba=queda]').last().textContent(), 'queda $ 2.000');
+await foto(p, '15b_extracto');
+await p.getByRole('button', { name: 'Mandarle su cuenta' }).click();
+await p.locator('[data-prueba=cuenta]').waitFor();
+await foto(p, '15c_cuenta');
+await p.locator('[data-prueba=cuenta]').screenshot({ path: 'pruebas/capturas/15d_cuenta_imagen.png' });
+await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Volver' }).click();
+// historial de ventas: periodo y búsqueda
+await ir(p, 'Caja', 'Historial de ventas');
+await p.locator('[data-prueba=total-historial]').waitFor();
+const textoVentas = (t) => p.waitForFunction((x) => document.querySelector('[data-prueba=cantidad-ventas]')?.textContent === x, t);
+await p.waitForFunction(() => /^\d+ ventas?$/.test(document.querySelector('[data-prueba=cantidad-ventas]')?.textContent ?? ''));
+await p.getByLabel('Buscar venta').fill('rosa');
+await textoVentas('2 ventas encontradas'); // las dos compras de Doña Rosa
+await p.getByText('Doña Rosa ·').first().waitFor();
+await p.getByRole('radio', { name: '7 días' }).click();
+await foto(p, '15e_historial');
+await p.getByLabel('Buscar venta').fill('');
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
+await ir(p, 'Cuentas', 'Clientes y fiado');
 await p.getByRole('button', { name: 'Menú', exact: true }).click();
 const menuCajera = p.getByRole('navigation', { name: 'Menú principal' });
 assert.equal(await menuCajera.getByRole('button', { name: 'Compras', exact: true }).count(), 0, 'la cajera no debe ver Compras');

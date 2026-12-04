@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IconoDR } from '../componentes/iconos';
 import { fechaCorta } from '../componentes/formularios';
-import { datosComprobante, textoComprobante, type DatosComprobante } from '../nucleo/comprobante';
+import { datosComprobante, datosCuenta, textoComprobante, textoCuenta, type DatosComprobante, type DatosCuenta } from '../nucleo/comprobante';
 import { guardarNegocio, leerNegocio, REGIMENES, type Negocio } from '../nucleo/negocio';
 import { crearXlsx, leerHoja } from '../nucleo/excel';
 import { libroExportar } from '../nucleo/exportar';
@@ -10,7 +10,7 @@ import { analizarImportacion, aplicarImportacion, plantillaProductos, type Anali
 import { mesSiguiente, sumarDias } from '../nucleo/fechas';
 import { pesos } from '../nucleo/pesos';
 import { ahora, dia } from '../nucleo/tiempo';
-import { imagenComprobante, verComprobante } from '../plataforma/recibo';
+import { imagenComprobante, imagenCuenta, verComprobante } from '../plataforma/recibo';
 import { compartirArchivo, escogerArchivo, TIPO_XLSX } from '../plataforma/archivos';
 import { compartirTexto } from '../plataforma/compartir';
 import { achicarLogo } from '../plataforma/fotos';
@@ -54,6 +54,48 @@ export function HojaComprobante({ ventaId, alCerrar }: { ventaId: string; alCerr
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho disabled={!datos} onClick={mandar}>Mandar recibo (WhatsApp…)</Boton>
         <Boton variante="texto" ancho disabled={!datos} onClick={() => datos && compartirTexto(`Recibo ${datos.numero}`, textoComprobante(datos)).catch(() => {})}>
+          Mandar como texto
+        </Boton>
+      </div>
+    </Hoja>
+  );
+}
+
+/** La cuenta del cliente como imagen, para mandársela por WhatsApp. */
+export function HojaCuenta({ clienteId, alCerrar }: { clienteId: string; alCerrar: () => void }) {
+  const { db, tienda } = useApp();
+  const [datos, setDatos] = useState<DatosCuenta | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    let u: string | null = null;
+    datosCuenta(db, clienteId, tienda.tienda).then(async (d) => {
+      u = URL.createObjectURL(new Blob([await imagenCuenta(d) as BlobPart], { type: 'image/png' }));
+      if (vivo) { setDatos(d); setUrl(u); }
+    }).catch((e) => setError(textoError(e)));
+    return () => { vivo = false; if (u) URL.revokeObjectURL(u); };
+  }, [db, clienteId, tienda.tienda]);
+
+  async function mandar() {
+    if (!datos) return;
+    try {
+      await compartirArchivo(`cuenta-${datos.cliente.replace(/[^\p{L}\p{N}]+/gu, '-')}.png`, await imagenCuenta(datos), 'image/png', `Cuenta de ${datos.cliente}`);
+    } catch (e) {
+      if (!/cancel/i.test(textoError(e))) setError(textoError(e));
+    }
+  }
+
+  return (
+    <Hoja titulo={datos ? `Cuenta de ${datos.cliente}` : 'Cuenta'} alCerrar={alCerrar}>
+      <div className="flex flex-col gap-3">
+        <div className="max-h-[52vh] overflow-y-auto rounded-m border border-linea bg-white">
+          {url ? <img src={url} alt={`Estado de cuenta de ${datos?.cliente}`} className="block w-full" data-prueba="cuenta" />
+            : <p className="py-10 text-center text-[14px] text-suave">{error ? '' : 'Armando la cuenta…'}</p>}
+        </div>
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho disabled={!datos} onClick={mandar}>Mandar cuenta (WhatsApp…)</Boton>
+        <Boton variante="texto" ancho disabled={!datos} onClick={() => datos && compartirTexto(`Cuenta de ${datos.cliente}`, textoCuenta(datos)).catch(() => {})}>
           Mandar como texto
         </Boton>
       </div>

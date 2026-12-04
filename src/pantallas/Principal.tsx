@@ -15,7 +15,7 @@ import Finanzas from './Finanzas';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
 import { ExportarExcel, ImportarProductos, MiNegocio } from './Documentos';
-import { Celulares, Nube, Reportes, Usuarios, VentasHoy } from './Mas';
+import { Celulares, Nube, Reportes, Usuarios, HistorialVentas } from './Mas';
 
 /** Quién puede entrar a cada parte (lo mismo que muestra el menú). */
 function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
@@ -89,7 +89,7 @@ export default function Principal() {
           {ruta === 'gastoCategorias' && <CategoriasGasto />}
           {ruta === 'presupuesto' && <Presupuesto />}
           {ruta === 'turno' && <Turno />}
-          {ruta === 'ventas' && <VentasHoy />}
+          {ruta === 'ventas' && <HistorialVentas />}
           {ruta === 'reportes' && <Reportes />}
           {ruta === 'usuarios' && <Usuarios />}
           {ruta === 'celulares' && <Celulares />}

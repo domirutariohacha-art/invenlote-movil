@@ -3,6 +3,8 @@ import type { Db } from './db';
 import { leerNegocio, type Negocio } from './negocio';
 import { nombreMedio } from './ventas';
 import { pesos } from './pesos';
+import { buscarCliente, movimientosCliente } from './clientes';
+import { ahora } from './tiempo';
 
 export interface LineaComprobante {
   nombre: string;
@@ -70,4 +72,49 @@ export function textoComprobante(d: DatosComprobante): string {
     `TOTAL: ${pesos(d.total)}`, ...d.pagos.map((p) => `${p.medio}: ${pesos(p.valor)}`),
     d.vueltas > 0 && `Vueltas: ${pesos(d.vueltas)}`, '', n.gracias, n.pie, 'Este recibo no es una factura electrónica.'];
   return r.filter((x) => x !== false && x !== null && x !== undefined).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// ---------- La cuenta de un cliente (lo que debe), para mandarla por WhatsApp ----------
+
+export interface DatosCuenta {
+  negocio: Negocio;
+  cliente: string;
+  fecha: string;
+  debe: number;
+  /** Los movimientos más nuevos primero, cada uno con lo que quedó debiendo. */
+  movimientos: { fecha: string; texto: string; valor: number; sube: boolean; saldo: number }[];
+  /** Movimientos más viejos que no caben en la imagen. */
+  masViejos: number;
+}
+
+/** La cuenta del cliente con sus últimos `n` movimientos. */
+export async function datosCuenta(db: Db, clienteId: string, nombreTienda: string, n = 20): Promise<DatosCuenta> {
+  const c = await buscarCliente(db, clienteId);
+  const movs = await movimientosCliente(db, clienteId);
+  return {
+    negocio: await leerNegocio(db, nombreTienda),
+    cliente: c.nombre,
+    fecha: ahora(),
+    debe: c.saldo,
+    movimientos: movs.slice(0, n).map((m) => ({
+      fecha: m.fecha,
+      texto: m.tipo === 'FIADO' ? `Fiado · ${m.detalle}` : m.tipo === 'PRESTAMO' ? 'Préstamo' : m.valor < 0 ? 'Corrección de abono' : 'Abono',
+      valor: Math.abs(m.valor),
+      sube: m.tipo !== 'ABONO' || m.valor < 0,
+      saldo: m.saldo,
+    })),
+    masViejos: Math.max(0, movs.length - n),
+  };
+}
+
+const fechaTexto = (iso: string) => new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Bogota' });
+
+/** La cuenta en texto. */
+export function textoCuenta(d: DatosCuenta): string {
+  return [d.negocio.nombre, d.negocio.telefono && `Tel. ${d.negocio.telefono}`, '',
+    `CUENTA DE ${d.cliente.toUpperCase()}`, `Al ${fechaTexto(d.fecha)}`, '',
+    ...d.movimientos.map((m) => `${fechaTexto(m.fecha)} · ${m.texto}: ${m.sube ? '+' : '-'}${pesos(m.valor)} (queda ${pesos(m.saldo)})`),
+    d.masViejos > 0 && `…y ${d.masViejos} movimiento${d.masViejos === 1 ? '' : 's'} más viejo${d.masViejos === 1 ? '' : 's'}`, '',
+    d.debe > 0 ? `DEBE HOY: ${pesos(d.debe)}` : 'Está a paz y salvo. ¡Gracias!', d.negocio.gracias]
+    .filter((x) => x !== false && x !== null && x !== undefined).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

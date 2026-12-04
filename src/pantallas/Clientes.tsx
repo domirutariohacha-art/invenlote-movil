@@ -11,6 +11,9 @@ import { leerPesos, pesos } from '../nucleo/pesos';
 import { MEDIOS_VISIBLES, type Medio } from '../nucleo/ventas';
 import { turnoAbierto } from '../nucleo/turnos';
 import { textoError, useApp } from './contexto';
+import { HojaComprobante, HojaCuenta } from './Documentos';
+import { fechaConHora } from '../nucleo/fechas';
+import { ahora, dia } from '../nucleo/tiempo';
 
 /** Más › Clientes: quién debe, cuánto, abonos y cupo. */
 export default function Clientes({ alVolver }: { alVolver?: () => void }) {
@@ -87,6 +90,10 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const [resumen, setResumen] = useState<ResumenCliente | null>(null);
   const [lasCompras, setLasCompras] = useState<CompraCliente[]>([]);
   const [pestana, setPestana] = useState<'compras' | 'fiado'>('compras');
+  const [limite, setLimite] = useState(50);
+  const [recibo, setRecibo] = useState<string | null>(null);
+  const [cuenta, setCuenta] = useState(false);
+  const hoy = dia(ahora());
   const [d, setD] = useState({ nombre: '', celular: '', documento: '', cupo: '', familia: false });
   const [editando, setEditando] = useState(id === null);
   const [abonando, setAbonando] = useState<'abono' | 'correccion' | null>(null);
@@ -98,9 +105,9 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
     setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo), familia: !!x.familia });
     setMovs(await movimientosCliente(db, cid));
     setResumen(await resumenCliente(db, cid, new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 7)));
-    setLasCompras(await comprasCliente(db, cid));
+    setLasCompras(await comprasCliente(db, cid, limite + 1));
   };
-  useEffect(() => { if (id) void leer(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (id) void leer(id); }, [id, limite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function guardar() {
     setError('');
@@ -129,6 +136,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
               <Boton variante="principal" className="flex-1" disabled={c.saldo <= 0} onClick={() => setAbonando('abono')}>Recibir abono</Boton>
               <Boton variante="texto" onClick={() => setEditando(true)}>Editar</Boton>
             </div>
+            {movs.length > 0 && <Boton variante="secundario" ancho onClick={() => setCuenta(true)}>Mandarle su cuenta</Boton>}
           </Tarjeta>
         )}
         {editando && (
@@ -157,7 +165,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
               <dt className="text-suave">Ha comprado</dt><dd className="text-right font-titulo text-[18px] font-bold" data-prueba="comprado">{pesos(resumen.comprado)}</dd>
               <dt className="text-suave">Este mes</dt><dd className="text-right">{pesos(resumen.compradoMes)}</dd>
               <dt className="text-suave">Veces que ha venido</dt><dd className="text-right">{resumen.visitas}</dd>
-              {resumen.ultima && <><dt className="text-suave">Última compra</dt><dd className="text-right">{new Date(resumen.ultima).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })}</dd></>}
+              {resumen.ultima && <><dt className="text-suave">Última compra</dt><dd className="text-right">{fechaConHora(resumen.ultima, hoy)}</dd></>}
             </dl>
             {resumen.masCompra.length > 0 && (
               <>
@@ -182,38 +190,51 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
         {c && pestana === 'compras' && (
           <Tarjeta>
             {lasCompras.length === 0 && <p className="text-[14px] text-suave">Todavía no hay compras a su nombre. En Cobrar se escoge «¿A nombre de quién?».</p>}
-            {lasCompras.map((x) => (
-              <div key={x.id} className="border-b border-linea py-2 text-[14px] last:border-0">
-                <p className="flex justify-between gap-2">
+            {lasCompras.slice(0, limite).map((x) => (
+              <button key={x.id} type="button" onClick={() => setRecibo(x.id)} aria-label={`Ver recibo de la venta ${x.numero}`}
+                className="block w-full border-b border-linea py-2 text-left text-[14px] last:border-0">
+                <span className="flex justify-between gap-2">
                   <span className={x.anulada ? 'text-suave line-through' : 'font-semibold'}>
-                    {new Date(x.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })} · Venta {x.numero}
+                    {fechaConHora(x.fecha, hoy)} · Venta {x.numero}
                   </span>
                   <b className={x.anulada ? 'text-suave line-through' : ''}>{pesos(x.total)}</b>
-                </p>
-                <p className="text-[13px] text-suave">{x.productos}{x.fiado > 0 && !x.anulada && <b className="text-aviso"> · fiado {pesos(x.fiado)}</b>}{x.anulada && <b className="text-error"> · anulada</b>}</p>
-              </div>
+                </span>
+                <span className="block text-[13px] text-suave">{x.productos}{x.fiado > 0 && !x.anulada && <b className="text-aviso"> · fiado {pesos(x.fiado)}</b>}{x.anulada && <b className="text-error"> · anulada</b>}</span>
+              </button>
             ))}
+            {lasCompras.length > limite && <Boton variante="texto" ancho onClick={() => setLimite(limite + 50)}>Ver compras más viejas</Boton>}
+            {lasCompras.length > 0 && <p className="pt-1 text-[12.5px] text-suave">Toque una compra para ver su recibo.</p>}
           </Tarjeta>
         )}
         {c && pestana === 'fiado' && (
           <Tarjeta>
             <TituloSeccion>Fiado y abonos</TituloSeccion>
             {movs.length === 0 && <p className="text-[14px] text-suave">Sin fiados ni abonos.</p>}
-            {movs.map((m, i) => (
-              <p key={i} className="flex justify-between gap-2 border-b border-linea py-2 text-[14px] last:border-0">
-                <span>
-                  <span className={m.tipo === 'ABONO' ? 'font-semibold text-exito' : 'font-semibold text-aviso'}>{m.tipo === 'FIADO' ? 'Fiado' : m.tipo === 'PRESTAMO' ? 'Préstamo' : m.valor < 0 ? 'Corrección' : 'Abono'}</span>
-                  <span className="text-suave"> · {new Date(m.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })} · {m.detalle}</span>
-                </span>
-                <b>{pesos(m.valor)}</b>
-              </p>
-            ))}
+            {movs.length > 0 && <p className="mb-1 text-[12.5px] text-suave">Como un extracto: cada línea dice cuánto quedó debiendo.</p>}
+            {movs.map((m, i) => {
+              const sube = m.tipo !== 'ABONO' || m.valor < 0;
+              return (
+                <div key={i} className="flex justify-between gap-2 border-b border-linea py-2 text-[14px] last:border-0" data-prueba="movimiento">
+                  <span className="min-w-0">
+                    <span className={m.tipo === 'ABONO' && m.valor > 0 ? 'font-semibold text-exito' : 'font-semibold text-aviso'}>{m.tipo === 'FIADO' ? 'Fiado' : m.tipo === 'PRESTAMO' ? 'Préstamo' : m.valor < 0 ? 'Corrección' : 'Abono'}</span>
+                    <span className="text-suave"> · {fechaConHora(m.fecha, hoy)}</span>
+                    <span className="block truncate text-[13px] text-suave">{m.detalle}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <b className="block">{sube ? '+' : '−'}{pesos(Math.abs(m.valor))}</b>
+                    <span className="text-[13px] text-suave" data-prueba="queda">queda {pesos(m.saldo)}</span>
+                  </span>
+                </div>
+              );
+            })}
             {ponerCupo && movs.some((m) => m.tipo === 'ABONO' && m.valor > 0) && (
               <Boton variante="texto" onClick={() => setAbonando('correccion')}>Corregir un abono</Boton>
             )}
           </Tarjeta>
         )}
       </div>
+      {recibo && <HojaComprobante ventaId={recibo} alCerrar={() => setRecibo(null)} />}
+      {cuenta && c && <HojaCuenta clienteId={c.id} alCerrar={() => setCuenta(false)} />}
       {abonando && c && (
         <HojaAbono cliente={c} correccion={abonando === 'correccion'} alCerrar={async (hecho) => {
           setAbonando(null);

@@ -51,7 +51,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
     ] },
     { id: 'caja', texto: 'Caja', icono: 'calendario', ver: true, opciones: [
       { ruta: 'turno', texto: 'Turno y cierre de caja', ver: true },
-      { ruta: 'ventas', texto: 'Ventas del día', ver: true },
+      { ruta: 'ventas', texto: 'Historial de ventas', ver: true },
       { ruta: 'finanzas', texto: 'Finanzas', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'reportes', texto: 'Reportes', ver: true },
       { ruta: 'exportar', texto: 'Exportar a Excel', ver: usuario.rol === 'ADMIN' && admin },

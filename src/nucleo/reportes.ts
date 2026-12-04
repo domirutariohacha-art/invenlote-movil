@@ -4,6 +4,7 @@ import { Permiso, exigir } from './permisos';
 import { exigirCelularAdmin } from './ajustes';
 import type { Medio } from './ventas';
 import type { Usuario } from './usuarios';
+import { normalizar } from './catalogo';
 
 const VALIDAS = `v.borrado = 0 and substr(v.fecha, 1, 10) between ? and ?
   and not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)`;
@@ -84,6 +85,44 @@ export async function ventasDelDia(db: Db, dia: string): Promise<VentaDelDia[]> 
      from ventas v left join usuarios u on u.id = v.usuario_id
      where v.borrado = 0 and substr(v.fecha, 1, 10) = ? order by v.fecha desc, v.creado desc, v.rowid desc`, [dia]);
   return filas.map((f) => ({ ...f, anulada: f.anulada === 1 }));
+}
+
+export interface VentaHistorial extends VentaDelDia {
+  /** A nombre de quién quedó (null si no se escogió cliente). */
+  cliente: string | null;
+  /** Cuánto de la venta quedó fiado. */
+  fiado: number;
+  /** «Arroz x2, Leche x1». */
+  productos: string;
+}
+
+const cantidadCorta = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
+
+/**
+ * Historial de ventas entre dos días (incluidos), la más nueva primero. `buscar` filtra por número de venta,
+ * cliente o producto, sin importar tildes ni mayúsculas.
+ */
+export async function historialVentas(db: Db, desde: string, hasta: string, buscar = '', limite = 300): Promise<{ ventas: VentaHistorial[]; total: number; cantidad: number; hayMas: boolean }> {
+  const filas = await db.consultar<{ id: string; numero: string; fecha: string; total: number; usuario: string; anulada: number;
+    cliente: string | null; fiado: number; productos: string }>(
+    `select v.id, v.numero, v.fecha, v.total, coalesce(u.nombre, '') usuario,
+       exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0) anulada,
+       nullif(coalesce(c.nombre, v.cliente, ''), '') cliente,
+       coalesce((select sum(p.valor) from venta_pagos p where p.venta_id = v.id and p.medio = 'FIADO' and p.borrado = 0), 0) fiado,
+       coalesce((select group_concat(x, char(31)) from (select l.nombre || char(30) || l.cantidad x
+         from venta_lineas l where l.venta_id = v.id and l.borrado = 0 order by l.rowid)), '') productos
+     from ventas v left join usuarios u on u.id = v.usuario_id left join clientes c on c.id = v.cliente_id
+     where v.borrado = 0 and substr(v.fecha, 1, 10) between ? and ?
+     order by v.fecha desc, v.creado desc, v.rowid desc`, [desde, hasta]);
+  const q = normalizar(buscar);
+  const todas: VentaHistorial[] = [];
+  for (const f of filas) {
+    const productos = f.productos ? f.productos.split('\x1f').map((p) => { const [n, c] = p.split('\x1e'); return `${n} x${cantidadCorta(Number(c))}`; }).join(', ') : '';
+    if (q && !normalizar(`${f.numero} ${f.cliente ?? ''} ${productos}`).includes(q)) continue;
+    todas.push({ ...f, anulada: f.anulada === 1, productos });
+  }
+  const validas = todas.filter((v) => !v.anulada);
+  return { ventas: todas.slice(0, limite), total: validas.reduce((s, v) => s + v.total, 0), cantidad: validas.length, hayMas: todas.length > limite };
 }
 
 /** Productos de una venta, para verla antes de anularla. */

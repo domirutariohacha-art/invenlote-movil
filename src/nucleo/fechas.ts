@@ -24,3 +24,26 @@ export function mesSiguiente(mes: string, n = 1): string {
   const d = new Date(Date.UTC(a, m - 1 + n, 1));
   return d.toISOString().slice(0, 7);
 }
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+/** La hora de Colombia de una fecha guardada (sirve con «-05:00» o con «Z»). */
+function enColombia(iso: string): Date {
+  return new Date(Date.parse(iso) - 5 * 3600_000); // se leen los campos UTC
+}
+/** «Hoy», «Ayer», «3 dic» o «3 dic 2025» (el año solo si no es el de `hoy`). */
+export function diaCorto(iso: string, hoy: string): string {
+  const d = iso.length === 10 ? new Date(`${iso}T00:00:00Z`) : enColombia(iso);
+  const dia = d.toISOString().slice(0, 10);
+  if (dia === hoy) return 'Hoy';
+  if (dia === sumarDias(hoy, -1)) return 'Ayer';
+  const t = `${d.getUTCDate()} ${MESES_CORTOS[d.getUTCMonth()]}`;
+  return dia.slice(0, 4) === hoy.slice(0, 4) ? t : `${t} ${dia.slice(0, 4)}`;
+}
+/** «4:20 p. m.». */
+export function horaCorta(iso: string): string {
+  const d = enColombia(iso);
+  const h = d.getUTCHours();
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h >= 12 ? 'p. m.' : 'a. m.'}`;
+}
+/** «Hoy · 4:20 p. m.», «3 dic · 9:05 a. m.», «3 dic 2025 · 9:05 a. m.». */
+export const fechaConHora = (iso: string, hoy: string) => `${diaCorto(iso, hoy)} · ${horaCorta(iso)}`;

@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { Permiso, PERMISOS_QUE_SE_DAN, puede, textoPermiso, type Rol } from '../nucleo/permisos';
 import { pendientes, ultimaSincronizacion } from '../nucleo/sincronizar';
-import { ganancia, lineasDeVenta, masVendidos, ventasDelDia, ventasPorDia, ventasPorMedio, type VentaDelDia } from '../nucleo/reportes';
+import { ganancia, historialVentas, lineasDeVenta, masVendidos, ventasPorDia, ventasPorMedio, type VentaHistorial } from '../nucleo/reportes';
+import { diaCorto, fechaConHora, horaCorta, sumarDias } from '../nucleo/fechas';
+import { IcoBuscar } from '../componentes/iconos';
 import { anularVenta, MEDIOS } from '../nucleo/ventas';
 import { cambiarActivo, cambiarPermisos, cambiarPin, crearUsuario, idDueno, listarUsuarios, type Usuario } from '../nucleo/usuarios';
 import { pesos } from '../nucleo/pesos';
@@ -66,22 +68,43 @@ export function Nube({ alVolver }: { alVolver?: () => void }) {
   );
 }
 
-export function VentasHoy({ alVolver }: { alVolver?: () => void }) {
+type Periodo = 'hoy' | 'ayer' | 'semana' | 'mes' | 'fechas';
+const PERIODOS: [Periodo, string][] = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', '7 días'], ['mes', 'Este mes'], ['fechas', 'Fechas']];
+
+/** Historial de ventas: por periodo, buscando por cliente, número o producto. */
+export function HistorialVentas({ alVolver }: { alVolver?: () => void }) {
   const { db, usuario, tienda, recargarCatalogo, avisar } = useApp();
-  const [fecha, setFecha] = useState(dia(ahora()));
-  const [lista, setLista] = useState<VentaDelDia[]>([]);
+  const hoy = dia(ahora());
+  const [periodo, setPeriodo] = useState<Periodo>('hoy');
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
+  const [buscar, setBuscar] = useState('');
+  const [limite, setLimite] = useState(100);
+  const [res, setRes] = useState<{ ventas: VentaHistorial[]; total: number; cantidad: number; hayMas: boolean } | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [lineas, setLineas] = useState<{ nombre: string; cantidad: number; total: number }[]>([]);
   const [recibo, setRecibo] = useState<string | null>(null);
-  const leer = () => ventasDelDia(db, fecha).then(setLista);
-  useEffect(() => { void leer(); }, [fecha]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rango = (): [string, string] => {
+    if (periodo === 'hoy') return [hoy, hoy];
+    if (periodo === 'ayer') return [sumarDias(hoy, -1), sumarDias(hoy, -1)];
+    if (periodo === 'semana') return [sumarDias(hoy, -6), hoy];
+    if (periodo === 'mes') return [`${hoy.slice(0, 7)}-01`, hoy];
+    return desde <= hasta ? [desde, hasta] : [hasta, desde];
+  };
+  const [d1, d2] = rango();
+  const leer = () => historialVentas(db, d1, d2, buscar, limite).then(setRes);
+  useEffect(() => {
+    const t = setTimeout(() => { void leer(); }, buscar ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [d1, d2, buscar, limite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function abrir(id: string) {
     setAbierta(abierta === id ? null : id);
     setLineas(await lineasDeVenta(db, id));
   }
 
-  async function anular(v: VentaDelDia) {
+  async function anular(v: VentaHistorial) {
     const motivo = window.prompt(`Anular la venta ${v.numero} de ${pesos(v.total)}. ¿Por qué?`);
     if (!motivo) return;
     try {
@@ -94,39 +117,83 @@ export function VentasHoy({ alVolver }: { alVolver?: () => void }) {
     }
   }
 
-  const total = lista.filter((v) => !v.anulada).reduce((s, v) => s + v.total, 0);
+  // agrupadas por día: «Hoy», «Ayer», «3 dic»
+  const grupos: { dia: string; ventas: VentaHistorial[] }[] = [];
+  for (const v of res?.ventas ?? []) {
+    const d = dia(v.fecha);
+    if (grupos.at(-1)?.dia !== d) grupos.push({ dia: d, ventas: [] });
+    grupos.at(-1)!.ventas.push(v);
+  }
+  const unDia = d1 === d2;
+
   return (
-    <Pagina titulo="Ventas" alVolver={alVolver}>
-      <div className="flex items-center gap-2">
-        <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Día"
-          className="h-12 flex-1 rounded-m border border-borde bg-white px-3 text-[16px]" />
-        <span className="font-titulo text-[18px] font-bold">{pesos(total)}</span>
-      </div>
-      <ul className="flex flex-col gap-2">
-        {lista.length === 0 && <li className="py-8 text-center text-[14px] text-suave">No hay ventas ese día.</li>}
-        {lista.map((v) => (
-          <li key={v.id} className="rounded-m bg-white shadow-[0_1px_4px_rgba(0,0,0,.06)]">
-            <button onClick={() => abrir(v.id)} className="flex min-h-14 w-full items-center gap-3 px-3 text-left">
-              <span className="flex-1">
-                <span className="block font-semibold">{v.numero} · {new Date(v.fecha).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })}</span>
-                <span className="text-[13px] text-suave">{v.usuario}{v.anulada && <b className="ml-2 text-error">Anulada</b>}</span>
-              </span>
-              <span className={`font-semibold ${v.anulada ? 'text-suave line-through' : ''}`}>{pesos(v.total)}</span>
-            </button>
-            {abierta === v.id && (
-              <div className="border-t border-linea px-3 pb-3 text-[14px]">
-                {lineas.map((l, i) => (
-                  <p key={i} className="flex justify-between py-1"><span>{l.nombre} x{String(l.cantidad).replace('.', ',')}</span><span>{pesos(l.total)}</span></p>
-                ))}
-                <div className="mt-1 flex flex-wrap gap-1">
-                  <Boton variante="texto" className="px-2" onClick={() => setRecibo(v.id)}>Ver recibo</Boton>
-                  {usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN' && !v.anulada && <Boton variante="peligro" className="px-2" onClick={() => anular(v)}>Anular venta</Boton>}
-                </div>
-              </div>
-            )}
-          </li>
+    <Pagina titulo="Historial de ventas" alVolver={alVolver}>
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="radiogroup" aria-label="Periodo">
+        {PERIODOS.map(([k, t]) => (
+          <button key={k} type="button" role="radio" aria-checked={periodo === k} onClick={() => { setPeriodo(k); setLimite(100); }}
+            className={`min-h-10 shrink-0 rounded-m border px-3 text-[14px] font-semibold ${periodo === k ? 'border-azul bg-azul text-white' : 'border-linea bg-white'}`}>{t}</button>
         ))}
-      </ul>
+      </div>
+      {periodo === 'fechas' && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[13px] font-semibold text-suave">Desde
+            <input type="date" value={desde} max={hoy} onChange={(e) => setDesde(e.target.value)} aria-label="Desde"
+              className="mt-1 h-12 w-full rounded-m border border-borde bg-white px-2 text-[16px] font-normal text-texto" /></label>
+          <label className="text-[13px] font-semibold text-suave">Hasta
+            <input type="date" value={hasta} max={hoy} onChange={(e) => setHasta(e.target.value)} aria-label="Hasta"
+              className="mt-1 h-12 w-full rounded-m border border-borde bg-white px-2 text-[16px] font-normal text-texto" /></label>
+        </div>
+      )}
+      <div className="relative">
+        <span className="pointer-events-none absolute top-3 left-3 text-suave"><IcoBuscar /></span>
+        <input value={buscar} onChange={(e) => { setBuscar(e.target.value); setLimite(100); }} placeholder="Cliente, número o producto" aria-label="Buscar venta"
+          className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+      </div>
+      <Tarjeta className="flex items-end justify-between">
+        <span className="text-[14px] text-suave" data-prueba="cantidad-ventas">{res ? `${res.cantidad} venta${res.cantidad === 1 ? '' : 's'}${buscar ? ` encontrada${res.cantidad === 1 ? '' : 's'}` : ''}` : '…'}</span>
+        <span className="font-titulo text-[22px] font-bold" data-prueba="total-historial">{pesos(res?.total ?? 0)}</span>
+      </Tarjeta>
+      {res && res.ventas.length === 0 && (
+        <p className="py-8 text-center text-[14px] text-suave">{buscar ? 'No hay ventas que coincidan en esas fechas.' : unDia ? 'No hay ventas ese día.' : 'No hay ventas en esas fechas.'}</p>
+      )}
+      {grupos.map((gr) => (
+        <section key={gr.dia} className="flex flex-col gap-2">
+          {!unDia && <h3 className="mt-1 text-[13px] font-semibold text-suave">{diaCorto(gr.dia, hoy)}</h3>}
+          <ul className="flex flex-col gap-2">
+            {gr.ventas.map((v) => (
+              <li key={v.id} className="rounded-m bg-white shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+                <button onClick={() => abrir(v.id)} aria-expanded={abierta === v.id} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{v.numero} · {horaCorta(v.fecha)}</span>
+                    <span className="block truncate text-[13px] text-suave">
+                      {v.cliente && <b className="text-texto">{v.cliente} · </b>}{v.productos || v.usuario}
+                    </span>
+                    {(v.fiado > 0 || v.anulada) && (
+                      <span className="text-[13px] font-semibold">
+                        {v.anulada ? <span className="text-error">Anulada</span> : <span className="text-aviso">Fiado {pesos(v.fiado)}</span>}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`shrink-0 font-semibold ${v.anulada ? 'text-suave line-through' : ''}`}>{pesos(v.total)}</span>
+                </button>
+                {abierta === v.id && (
+                  <div className="border-t border-linea px-3 pb-3 text-[14px]">
+                    <p className="pt-2 text-[13px] text-suave">{fechaConHora(v.fecha, hoy)} · atendió {v.usuario || '—'}</p>
+                    {lineas.map((l, i) => (
+                      <p key={i} className="flex justify-between py-1"><span>{l.nombre} x{String(l.cantidad).replace('.', ',')}</span><span>{pesos(l.total)}</span></p>
+                    ))}
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <Boton variante="texto" className="px-2" onClick={() => setRecibo(v.id)}>Ver recibo</Boton>
+                      {usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN' && !v.anulada && <Boton variante="peligro" className="px-2" onClick={() => anular(v)}>Anular venta</Boton>}
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {res?.hayMas && <Boton variante="secundario" ancho onClick={() => setLimite(limite + 100)}>Ver más ventas</Boton>}
       {recibo && <HojaComprobante ventaId={recibo} alCerrar={() => setRecibo(null)} />}
     </Pagina>
   );

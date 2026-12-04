@@ -114,10 +114,13 @@ export interface MovimientoCliente {
   fecha: string;
   valor: number;
   detalle: string;
+  /** Lo que quedó debiendo después de este movimiento (como un extracto del banco). */
+  saldo: number;
 }
 
+/** Fiados, préstamos y abonos, el más nuevo primero, cada uno con lo que quedó debiendo. */
 export async function movimientosCliente(db: Db, clienteId: string): Promise<MovimientoCliente[]> {
-  return db.consultar<MovimientoCliente>(
+  const filas = await db.consultar<Omit<MovimientoCliente, 'saldo'>>(
     `select 'FIADO' tipo, v.fecha, p.valor, 'Venta ' || v.numero detalle, v.rowid r, 0 orden from venta_pagos p join ventas v on v.id = p.venta_id
        where v.cliente_id = ? and p.medio = 'FIADO' and p.borrado = 0 and ${NO_ANULADA}
      union all
@@ -125,6 +128,15 @@ export async function movimientosCliente(db: Db, clienteId: string): Promise<Mov
      union all
      select 'PRESTAMO', r.fecha, r.valor, 'Plata de la caja: ' || r.motivo, r.rowid, 0 from retiros r where r.persona_id = ? and r.tipo = 'PRESTAMO' and r.borrado = 0
      order by 2 desc, 6 desc, 5 desc`, [clienteId, clienteId, clienteId]);
+  // se suma del más viejo al más nuevo: el fiado y el préstamo suben la deuda, el abono la baja (la corrección es un abono negativo)
+  let saldo = 0;
+  const conSaldo: MovimientoCliente[] = new Array(filas.length);
+  for (let i = filas.length - 1; i >= 0; i--) {
+    const m = filas[i];
+    saldo += m.tipo === 'ABONO' ? -m.valor : m.valor;
+    conSaldo[i] = { tipo: m.tipo, fecha: m.fecha, valor: m.valor, detalle: m.detalle, saldo };
+  }
+  return conSaldo;
 }
 
 // ---------- Lo que compra cada cliente (de contado o fiado) ----------
