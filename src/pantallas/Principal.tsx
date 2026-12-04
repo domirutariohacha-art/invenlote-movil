@@ -1,43 +1,69 @@
 import { useState } from 'react';
-import { IcoCaja, IcoCarrito, IcoMenu, IcoReloj } from '../componentes/iconos';
+import { IcoMenu, IconoDR } from '../componentes/iconos';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
+import { Contexto, useApp, type Ruta } from './contexto';
+import MenuLateral from './MenuLateral';
 import Vender from './Vender';
 import Productos from './Productos';
 import Turno from './Turno';
-import Mas from './Mas';
-import { PRIORIDAD, usarAtras } from '../plataforma/atras';
+import Clientes from './Clientes';
+import Compras, { NuevaCompra, Proveedores } from './Compras';
+import { Categorias, Kardex, Valor } from './Inventario';
+import { Celulares, Nube, Reportes, Usuarios, VentasHoy } from './Mas';
 
-const PESTANAS = [
-  { id: 'vender', texto: 'Vender', Ico: IcoCarrito },
-  { id: 'productos', texto: 'Productos', Ico: IcoCaja },
-  { id: 'turno', texto: 'Turno', Ico: IcoReloj },
-  { id: 'mas', texto: 'Más', Ico: IcoMenu },
-] as const;
+/** Abajo, lo que se usa a cada rato (máximo 4, como pide el manual); lo demás en el menú lateral. */
+const ABAJO: { ruta: Ruta | 'menu'; texto: string }[] = [
+  { ruta: 'vender', texto: 'Vender' },
+  { ruta: 'productos', texto: 'Productos' },
+  { ruta: 'turno', texto: 'Caja' },
+  { ruta: 'menu', texto: 'Menú' },
+];
 
-export type Pestana = (typeof PESTANAS)[number]['id'];
-
-/** Pantalla principal con el menú de abajo (máximo 4 destinos, el activo en azul). */
 export default function Principal() {
-  const [pestana, setPestana] = useState<Pestana>('vender');
-  // desde otra pestaña, volver lleva a Vender; desde Vender, la app se va al fondo
-  usarAtras(PRIORIDAD.pestana, () => setPestana('vender'), pestana !== 'vender');
+  const app = useApp();
+  const [ruta, setRuta] = useState<Ruta>('vender');
+  const [menu, setMenu] = useState(false);
+  // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo
+  usarAtras(PRIORIDAD.pestana, () => setRuta('vender'), ruta !== 'vender');
+
+  const ctx = { ...app, abrirMenu: () => setMenu(true), irA: (r: Ruta) => setRuta(r) };
+  const icono = (r: Ruta | 'menu') => r === 'vender' ? <IconoDR nombre="carrito" />
+    : r === 'productos' ? <IconoDR nombre="bodega" /> : r === 'turno' ? <IconoDR nombre="calendario" /> : <IcoMenu />;
+  const activoAbajo = (r: Ruta | 'menu') => r === 'menu' ? menu
+    : r === 'productos' ? ['productos', 'faltantes'].includes(ruta) && !menu : r === ruta && !menu;
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {pestana === 'vender' && <Vender irA={setPestana} />}
-        {pestana === 'productos' && <Productos />}
-        {pestana === 'turno' && <Turno />}
-        {pestana === 'mas' && <Mas />}
+    <Contexto.Provider value={ctx}>
+      <div className="flex h-full flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto" key={ruta}>
+          {ruta === 'vender' && <Vender irA={setRuta} />}
+          {ruta === 'productos' && <Productos />}
+          {ruta === 'faltantes' && <Productos soloFaltan />}
+          {ruta === 'categorias' && <Categorias />}
+          {ruta === 'kardex' && <Kardex />}
+          {ruta === 'valor' && <Valor />}
+          {ruta === 'compra' && <NuevaCompra alVolver={() => setRuta('compras')} />}
+          {ruta === 'compras' && <Compras />}
+          {ruta === 'proveedores' && <Proveedores />}
+          {ruta === 'clientes' && <Clientes />}
+          {ruta === 'turno' && <Turno />}
+          {ruta === 'ventas' && <VentasHoy />}
+          {ruta === 'reportes' && <Reportes />}
+          {ruta === 'usuarios' && <Usuarios />}
+          {ruta === 'celulares' && <Celulares />}
+          {ruta === 'nube' && <Nube />}
+        </div>
+        <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
+          {ABAJO.map(({ ruta: r, texto }) => (
+            <button key={r} onClick={() => (r === 'menu' ? setMenu(true) : setRuta(r))} aria-current={activoAbajo(r) ? 'page' : undefined}
+              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${activoAbajo(r) ? 'text-azul' : 'text-suave'}`}>
+              {icono(r)}
+              {texto}
+            </button>
+          ))}
+        </nav>
       </div>
-      <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú">
-        {PESTANAS.map(({ id, texto, Ico }) => (
-          <button key={id} onClick={() => setPestana(id)} aria-current={pestana === id ? 'page' : undefined}
-            className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold
-              ${pestana === id ? 'text-azul' : 'text-suave'}`}>
-            <Ico />
-            {texto}
-          </button>
-        ))}
-      </nav>
-    </div>
+      {menu && <MenuLateral ruta={ruta} alCerrar={() => setMenu(false)} />}
+    </Contexto.Provider>
   );
 }

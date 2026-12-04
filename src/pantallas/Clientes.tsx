@@ -7,13 +7,13 @@ import {
 } from '../nucleo/clientes';
 import { normalizar } from '../nucleo/catalogo';
 import { leerPesos, pesos } from '../nucleo/pesos';
-import { MEDIOS, type Medio } from '../nucleo/ventas';
+import { MEDIOS_VISIBLES, type Medio } from '../nucleo/ventas';
 import { turnoAbierto } from '../nucleo/turnos';
 import { textoError, useApp } from './contexto';
 
 /** Más › Clientes: quién debe, cuánto, abonos y cupo. */
-export default function Clientes({ alVolver }: { alVolver: () => void }) {
-  const { db } = useApp();
+export default function Clientes({ alVolver }: { alVolver?: () => void }) {
+  const { db, abrirMenu } = useApp();
   const [lista, setLista] = useState<ClienteConSaldo[]>([]);
   const [texto, setTexto] = useState('');
   const [abierto, setAbierto] = useState<string | 'nuevo' | null>(null);
@@ -27,7 +27,7 @@ export default function Clientes({ alVolver }: { alVolver: () => void }) {
 
   return (
     <div className="min-h-full bg-fondo">
-      <Barra titulo="Clientes" alVolver={alVolver} />
+      <Barra titulo="Cuentas por cobrar" alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">
         <Tarjeta className="flex items-end justify-between">
           <span className="text-[14px] text-suave">Le deben a la tienda</span>
@@ -179,9 +179,12 @@ function HojaAbono({ cliente, correccion, alCerrar }: { cliente: ClienteConSaldo
         {!correccion && (
           <>
             <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Medio">
-              {MEDIOS.filter((m) => m.medio !== 'FIADO').map((m) => (
-                <button key={m.medio} role="radio" aria-checked={medio === m.medio} onClick={() => setMedio(m.medio as Exclude<Medio, 'FIADO'>)}
-                  className={`min-h-12 rounded-m border-2 bg-white text-[14px] font-semibold ${medio === m.medio ? 'border-azul text-azul' : 'border-linea'}`}>{m.texto}</button>
+              {MEDIOS_VISIBLES.filter((m) => m.medio !== 'FIADO').map((m) => (
+                <button key={m.medio} role="radio" aria-checked={medio === m.medio} aria-label={m.texto} onClick={() => setMedio(m.medio as Exclude<Medio, 'FIADO'>)}
+                  className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-m border-2 bg-white px-1 ${medio === m.medio ? 'border-azul' : 'border-linea'}`}>
+                  <img src={m.logo} alt="" className="h-6 w-full object-contain" />
+                  <span className="text-[12px] font-semibold">{m.texto}</span>
+                </button>
               ))}
             </div>
             <Boton variante="texto" onClick={() => setValor(cliente.saldo)}>Pagó todo ({pesos(cliente.saldo)})</Boton>

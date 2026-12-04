@@ -26,6 +26,8 @@ export type ProductoConStock = Producto & { stock: number };
 export interface Categoria {
   id: string;
   nombre: string;
+  /** Cuántos productos tiene (solo al listar). */
+  productos?: number;
 }
 
 interface Fila {
@@ -144,6 +146,9 @@ export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string;
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
   const nombre = c.nombre.trim();
   if (!nombre) throw new Error('Escriba el nombre de la categoría');
+  const [rep] = await db.consultar<{ nombre: string }>(
+    'select nombre from categorias where lower(trim(nombre)) = lower(?) and borrado = 0 and id <> ?', [nombre, c.id ?? '']);
+  if (rep) throw new Error(`Ya existe la categoría «${rep.nombre}»`);
   const t = ahora();
   if (c.id) {
     await db.ejecutar('update categorias set nombre = ?, cambiado = ?, pendiente = 1 where id = ?', [nombre, t, c.id]);
@@ -156,7 +161,9 @@ export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string;
 }
 
 export async function listarCategorias(db: Db): Promise<Categoria[]> {
-  return db.consultar<Categoria>('select id, nombre from categorias where borrado = 0 order by nombre collate nocase');
+  return db.consultar<Categoria>(
+    `select c.id, c.nombre, (select count(*) from productos p where p.categoria_id = c.id and p.borrado = 0) productos
+     from categorias c where c.borrado = 0 order by c.nombre collate nocase`);
 }
 
 /** Conteo físico: deja el stock en lo que se contó con un movimiento AJUSTE por la diferencia. */

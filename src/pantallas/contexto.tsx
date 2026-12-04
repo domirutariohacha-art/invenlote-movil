@@ -13,9 +13,17 @@ export interface Ctx {
   /** Vuelve a leer productos (después de guardar o sincronizar). */
   recargarCatalogo: () => Promise<void>;
   salir: () => void;
+  /** Abre el menú lateral (como la barra azul de DomiRuta). */
+  abrirMenu: () => void;
+  /** Lleva a otra parte de la app. */
+  irA: (r: Ruta) => void;
   /** Pone un aviso corto abajo de la pantalla. */
   avisar: (texto: string, tipo?: 'bien' | 'error') => void;
 }
+
+/** Las partes de la app (las mismas de DomiRuta, sin domicilios). */
+export type Ruta = 'vender' | 'productos' | 'categorias' | 'kardex' | 'faltantes' | 'valor' | 'compra' | 'compras' | 'proveedores'
+  | 'clientes' | 'turno' | 'ventas' | 'reportes' | 'usuarios' | 'celulares' | 'nube';
 
 export const Contexto = createContext<Ctx | null>(null);
 

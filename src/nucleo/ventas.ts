@@ -8,17 +8,31 @@ import { agregarMovimiento } from './productos';
 import { revisarCupo } from './clientes';
 import type { Usuario } from './usuarios';
 
-export type Medio = 'EFECTIVO' | 'NEQUI' | 'DAVIPLATA' | 'BREB' | 'TRANSFERENCIA' | 'TARJETA' | 'FIADO';
+export type Medio = 'EFECTIVO' | 'NEQUI' | 'DAVIPLATA' | 'BREB' | 'TRANSFERENCIA' | 'BANCOLOMBIA' | 'DEBITO' | 'CREDITO'
+  | 'NU' | 'DALE' | 'MERCADOPAGO' | 'FIADO' | 'TARJETA';
 
-export const MEDIOS: { medio: Medio; texto: string }[] = [
-  { medio: 'EFECTIVO', texto: 'Efectivo' },
-  { medio: 'NEQUI', texto: 'Nequi' },
-  { medio: 'DAVIPLATA', texto: 'Daviplata' },
-  { medio: 'BREB', texto: 'Bre-B' },
-  { medio: 'TRANSFERENCIA', texto: 'Transferencia' },
-  { medio: 'TARJETA', texto: 'Tarjeta' },
-  { medio: 'FIADO', texto: 'Fiado' },
+/** Medios de pago con los mismos logos de DomiRuta (TARJETA queda solo para ventas viejas). */
+export const MEDIOS: { medio: Medio; texto: string; logo: string; visible: boolean }[] = [
+  { medio: 'EFECTIVO', texto: 'Efectivo', logo: 'img/pagos/efectivo.png', visible: true },
+  { medio: 'NEQUI', texto: 'Nequi', logo: 'img/pagos/nequi.png', visible: true },
+  { medio: 'DAVIPLATA', texto: 'Daviplata', logo: 'img/pagos/daviplata.png', visible: true },
+  { medio: 'BREB', texto: 'Bre-B', logo: 'img/pagos/breb.png', visible: true },
+  { medio: 'TRANSFERENCIA', texto: 'Transferencia', logo: 'img/pagos/transferencia.png', visible: true },
+  { medio: 'BANCOLOMBIA', texto: 'Bancolombia', logo: 'img/pagos/bancolombia.png', visible: true },
+  { medio: 'DEBITO', texto: 'Débito', logo: 'img/pagos/tarjeta_debito.png', visible: true },
+  { medio: 'CREDITO', texto: 'Crédito', logo: 'img/pagos/tarjeta_credito.png', visible: true },
+  { medio: 'NU', texto: 'Nu', logo: 'img/pagos/nu.png', visible: true },
+  { medio: 'DALE', texto: 'Dale!', logo: 'img/pagos/dale.png', visible: true },
+  { medio: 'MERCADOPAGO', texto: 'Mercado Pago', logo: 'img/pagos/mercado_pago.png', visible: true },
+  { medio: 'FIADO', texto: 'Fiado', logo: 'img/pagos/fiado.png', visible: true },
+  { medio: 'TARJETA', texto: 'Tarjeta', logo: 'img/pagos/tarjeta_debito.png', visible: false },
 ];
+
+export const MEDIOS_VISIBLES = MEDIOS.filter((m) => m.visible);
+
+export function nombreMedio(m: Medio | string): string {
+  return MEDIOS.find((x) => x.medio === m)?.texto ?? m;
+}
 
 export interface Pago {
   medio: Medio;

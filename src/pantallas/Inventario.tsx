@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { IconoDR } from '../componentes/iconos';
+import { borrarCategoria, kardex, valorInventario, type LineaKardex, type ValorInventario } from '../nucleo/inventario';
+import { guardarCategoria, listarCategorias, type Categoria, type TipoMovimiento } from '../nucleo/productos';
+import { pesos } from '../nucleo/pesos';
+import { Pagina } from './Mas';
+import { FotoProducto } from './Productos';
+import { textoError, useApp } from './contexto';
+
+/** Inventario › Categorías: crear, cambiar el nombre y borrar (como Categorías en DomiRuta). */
+export function Categorias() {
+  const { db, usuario, avisar } = useApp();
+  const [lista, setLista] = useState<Categoria[]>([]);
+  const [editando, setEditando] = useState<Categoria | 'nueva' | null>(null);
+  const leer = () => listarCategorias(db).then(setLista);
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function borrar(c: Categoria) {
+    if (!window.confirm(`¿Borrar la categoría «${c.nombre}»?`)) return;
+    try {
+      await borrarCategoria(db, usuario, c.id);
+      avisar('Categoría borrada');
+      await leer();
+    } catch (e) {
+      avisar(textoError(e), 'error');
+    }
+  }
+
+  return (
+    <Pagina titulo="Categorías">
+      <Boton variante="secundario" onClick={() => setEditando('nueva')}><IconoDR nombre="categorias" tam={20} /> Nueva categoría</Boton>
+      <ul className="flex flex-col gap-2">
+        {lista.length === 0 && <li className="py-8 text-center text-[14px] text-suave">Todavía no hay categorías.</li>}
+        {lista.map((c) => (
+          <li key={c.id} className="flex min-h-14 items-center gap-1 rounded-m bg-white pl-4 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <span className="flex-1">
+              <span className="block font-semibold">{c.nombre}</span>
+              <span className="text-[13px] text-suave">{c.productos} producto{c.productos === 1 ? '' : 's'}</span>
+            </span>
+            <button aria-label={`Cambiar el nombre de ${c.nombre}`} onClick={() => setEditando(c)} className="grid h-12 w-12 place-items-center text-azul">
+              <IconoDR nombre="editar" tam={22} />
+            </button>
+            <button aria-label={`Borrar ${c.nombre}`} onClick={() => borrar(c)} className="grid h-12 w-12 place-items-center text-error">
+              <IconoDR nombre="basura" tam={22} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {editando && <HojaCategoria c={editando === 'nueva' ? null : editando} alCerrar={async (ok) => { setEditando(null); if (ok) await leer(); }} />}
+    </Pagina>
+  );
+}
+
+function HojaCategoria({ c, alCerrar }: { c: Categoria | null; alCerrar: (ok?: boolean) => void }) {
+  const { db, usuario, avisar } = useApp();
+  const [nombre, setNombre] = useState(c?.nombre ?? '');
+  const [error, setError] = useState('');
+  async function guardar() {
+    try {
+      await guardarCategoria(db, usuario, { id: c?.id, nombre });
+      avisar(c ? 'Nombre cambiado' : 'Categoría creada');
+      alCerrar(true);
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+  return (
+    <Hoja titulo={c ? 'Cambiar nombre' : 'Nueva categoría'} alCerrar={() => alCerrar()}>
+      <div className="flex flex-col gap-3">
+        <Campo etiqueta="Nombre" value={nombre} autoFocus onChange={(e) => setNombre(e.target.value)} />
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
+      </div>
+    </Hoja>
+  );
+}
+
+const TIPOS: Record<TipoMovimiento, string> = {
+  INICIAL: 'Inventario inicial', ENTRADA: 'Entrada', VENTA: 'Venta', ANULACION: 'Venta anulada', AJUSTE: 'Ajuste por conteo',
+};
+
+/** Inventario › Movimientos (kárdex): todo lo que entró y salió de un producto, con el saldo. */
+export function Kardex() {
+  const { db, catalogo } = useApp();
+  const [texto, setTexto] = useState('');
+  const [prodId, setProdId] = useState<string | null>(null);
+  const [lineas, setLineas] = useState<LineaKardex[]>([]);
+  const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 10) : []), [texto, catalogo]);
+  const prod = prodId ? catalogo.todos().find((p) => p.id === prodId) : undefined;
+  useEffect(() => { if (prodId) kardex(db, prodId).then(setLineas); }, [db, prodId]);
+
+  return (
+    <Pagina titulo="Movimientos (kárdex)">
+      <div className="relative">
+        <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar el producto" aria-label="Buscar producto"
+          className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+      </div>
+      {resultados.map((p) => (
+        <button key={p.id} onClick={() => { setProdId(p.id); setTexto(''); }}
+          className="flex min-h-12 items-center gap-3 rounded-m bg-white px-3 text-left">
+          <FotoProducto foto={p.foto} tam={36} />{p.nombre}
+        </button>
+      ))}
+      {prod ? (
+        <Tarjeta>
+          <div className="mb-2 flex items-center gap-3">
+            <FotoProducto foto={prod.foto} tam={44} />
+            <span className="flex-1 font-titulo text-[16px] font-semibold">{prod.nombre}</span>
+          </div>
+          {lineas.length === 0 && <p className="text-[14px] text-suave">Sin movimientos.</p>}
+          {lineas.map((l, i) => (
+            <div key={i} className="flex items-center justify-between gap-2 border-b border-linea py-2 text-[14px] last:border-0">
+              <span className="min-w-0">
+                <span className="block font-semibold">{TIPOS[l.tipo]}{l.venta && <span className="font-normal text-suave"> · {l.venta}</span>}</span>
+                <span className="block truncate text-[12.5px] text-suave">
+                  {new Date(l.fecha).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bogota' })}
+                  {l.usuario && ` · ${l.usuario}`}{l.motivo && ` · ${l.motivo}`}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className={`block font-semibold ${l.cantidad > 0 ? 'text-exito' : 'text-error'}`}>{l.cantidad > 0 ? '+' : ''}{String(l.cantidad).replace('.', ',')}</span>
+                <span className="block text-[12.5px] text-suave">quedan {String(l.saldo).replace('.', ',')}</span>
+              </span>
+            </div>
+          ))}
+        </Tarjeta>
+      ) : !texto && <p className="py-6 text-center text-[14px] text-suave">Busque un producto para ver sus entradas, ventas y ajustes.</p>}
+    </Pagina>
+  );
+}
+
+/** Inventario › Valor del inventario (solo la administradora): cuánta plata hay en mercancía. */
+export function Valor() {
+  const { db, usuario } = useApp();
+  const [v, setV] = useState<ValorInventario | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { valorInventario(db, usuario).then(setV).catch((e) => setError(textoError(e))); }, [db, usuario]);
+  return (
+    <Pagina titulo="Valor del inventario">
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {v && (
+        <>
+          <Tarjeta>
+            <TituloSeccion>Lo que costó la mercancía</TituloSeccion>
+            <p className="font-titulo text-[30px] font-bold">{pesos(v.costo)}</p>
+            <p className="text-[14px] text-suave">{v.productos} productos con existencias</p>
+          </Tarjeta>
+          <Tarjeta>
+            <TituloSeccion>Si se vendiera toda</TituloSeccion>
+            <p className="font-titulo text-[30px] font-bold">{pesos(v.venta)}</p>
+            <p className="text-[14px]">Ganancia esperada: <b className="text-exito">{pesos(v.venta - v.costo)}</b></p>
+          </Tarjeta>
+          {v.sinCosto > 0 && <Mensaje tipo="aviso">{v.sinCosto} producto{v.sinCosto === 1 ? ' no tiene' : 's no tienen'} precio de compra y no suma{v.sinCosto === 1 ? '' : 'n'} al costo.</Mensaje>}
+        </>
+      )}
+    </Pagina>
+  );
+}

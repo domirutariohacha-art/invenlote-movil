@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
-import { IcoBuscar, IcoEscaner, IcoMas } from '../componentes/iconos';
+import { IcoEscaner, IcoMas, IconoDR } from '../componentes/iconos';
+import { achicarFoto } from '../plataforma/fotos';
 import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
@@ -16,48 +17,67 @@ import { sincronizarAhora } from './sincronizarAhora';
 const UNIDADES: { u: Unidad; texto: string }[] = [{ u: 'UND', texto: 'Unidad' }, { u: 'LB', texto: 'Libra' }, { u: 'KG', texto: 'Kilo' }];
 const stockTexto = (p: ProductoConStock) => `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
 
-export default function Productos() {
+/** Foto del producto (o la caja de DomiRuta si no tiene). */
+export function FotoProducto({ foto, tam = 48 }: { foto: string | null; tam?: number }) {
+  const [mala, setMala] = useState(false);
+  return (
+    <span className="grid shrink-0 place-items-center overflow-hidden rounded-m bg-fondo" style={{ width: tam, height: tam }}>
+      <img src={foto && !mala ? foto : 'img/caja.png'} alt="" onError={() => setMala(true)}
+        className={foto && !mala ? 'h-full w-full object-cover' : 'h-3/4 w-3/4 object-contain opacity-70'} />
+    </span>
+  );
+}
+
+export default function Productos({ soloFaltan: inicial = false }: { soloFaltan?: boolean }) {
   const { db, usuario } = useApp();
   const [lista, setLista] = useState<ProductoConStock[]>([]);
+  const [cats, setCats] = useState<Categoria[]>([]);
+  const [cat, setCat] = useState<string>('');
   const [texto, setTexto] = useState('');
-  const [soloFaltan, setSoloFaltan] = useState(false);
+  const [soloFaltan, setSoloFaltan] = useState(inicial);
   const [abierto, setAbierto] = useState<ProductoConStock | 'nuevo' | null>(null);
   const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
 
-  const leer = () => listarProductos(db, usuario).then(setLista);
+  const leer = async () => { setLista(await listarProductos(db, usuario)); setCats(await listarCategorias(db)); };
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setSoloFaltan(inicial), [inicial]);
 
   const visibles = useMemo(() => {
     const ws = normalizar(texto).split(/\s+/).filter(Boolean);
-    return lista.filter((p) => (!soloFaltan || (p.stockMinimo > 0 && p.stock <= p.stockMinimo))
+    return lista.filter((p) => (!soloFaltan || (p.stockMinimo > 0 && p.stock <= p.stockMinimo)) && (!cat || p.categoriaId === cat)
       && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w)));
-  }, [lista, texto, soloFaltan]);
+  }, [lista, texto, soloFaltan, cat]);
   const faltan = lista.filter((p) => p.activo && p.stockMinimo > 0 && p.stock <= p.stockMinimo).length;
 
   if (abierto) {
     return <FormProducto producto={abierto === 'nuevo' ? null : abierto} alCerrar={async () => { setAbierto(null); await leer(); }} />;
   }
 
+  const chip = (activo: boolean) => `min-h-10 shrink-0 rounded-m border-2 px-3 text-[14px] font-semibold ${activo ? 'border-azul bg-azul text-white' : 'border-linea bg-white text-texto'}`;
   return (
     <>
-      <Cabecera titulo="Productos" />
+      <Cabecera titulo={soloFaltan ? 'Lo que se está acabando' : 'Productos'} />
       <div className="flex flex-col gap-3 p-3">
-        <div className="relative">
-          <span className="pointer-events-none absolute top-3 left-3 text-suave"><IcoBuscar /></span>
-          <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre o código" aria-label="Buscar"
-            className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre o código" aria-label="Buscar"
+              className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+          </div>
+          {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')} aria-label="Nuevo producto"><IcoMas tam={20} /> Nuevo</Boton>}
         </div>
-        <div className="flex items-center justify-between">
-          <label className="flex min-h-12 items-center gap-2 text-[14px]">
-            <input type="checkbox" checked={soloFaltan} onChange={(e) => setSoloFaltan(e.target.checked)} className="h-5 w-5 accent-azul" />
-            Solo los que se están acabando {faltan > 0 && <b className="text-aviso">({faltan})</b>}
-          </label>
-          {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')}><IcoMas tam={20} /> Nuevo</Boton>}
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Filtrar">
+          <button className={chip(soloFaltan)} onClick={() => setSoloFaltan(!soloFaltan)}>
+            Se acaban{faltan > 0 && ` (${faltan})`}
+          </button>
+          <button className={chip(!cat)} onClick={() => setCat('')}>Todas</button>
+          {cats.map((c) => <button key={c.id} className={chip(cat === c.id)} onClick={() => setCat(cat === c.id ? '' : c.id)}>{c.nombre}</button>)}
         </div>
         <ul className="flex flex-col gap-2">
           {visibles.map((p) => (
             <li key={p.id}>
-              <button onClick={() => setAbierto(p)} className="flex min-h-14 w-full items-center gap-3 rounded-m bg-white px-3 py-2 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+              <button onClick={() => setAbierto(p)} className="flex min-h-16 w-full items-center gap-3 rounded-m bg-white p-2 pr-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+                <FotoProducto foto={p.foto} />
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate font-semibold ${p.activo ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
                   <span className={`text-[13px] ${p.stockMinimo > 0 && p.stock <= p.stockMinimo ? 'font-semibold text-aviso' : 'text-suave'}`}>
@@ -86,7 +106,7 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
     nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? '', categoriaId: producto?.categoriaId ?? '',
     unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
-    stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '',
+    stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
   });
   const [error, setError] = useState('');
   useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
@@ -104,7 +124,7 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
       }
       const p = await guardarProducto(db, usuario, {
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
-        costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo,
+        costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo, foto: d.foto || null,
       }, producto ? 0 : num(d.stock));
       if (producto && d.contado.trim() !== '') {
         // el ajuste se calcula contra el stock de este celular: primero se trae lo último de la nube
@@ -140,6 +160,30 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
       <Barra titulo={producto ? (editar ? 'Editar producto' : producto.nombre) : 'Nuevo producto'} alVolver={alCerrar} />
       <fieldset disabled={!editar} className="flex flex-col gap-3 p-3">
         <Tarjeta className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <FotoProducto foto={d.foto || null} tam={88} />
+            {editar && (
+              <div className="flex flex-1 flex-col gap-1">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-azul">
+                  <IconoDR nombre="foto" tam={22} /> {d.foto ? 'Cambiar foto' : 'Tomar o escoger foto'}
+                  <input type="file" accept="image/*" className="sr-only" aria-label="Foto del producto" onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try { setD({ ...d, foto: await achicarFoto(f) }); } catch (er) { setError(textoError(er)); }
+                  }} />
+                </label>
+                <button type="button" className="flex min-h-11 items-center gap-2 text-left font-semibold text-azul" onClick={() => {
+                  const url = window.prompt('Pegue el enlace de la imagen (https://…)', d.foto.startsWith('http') ? d.foto : '');
+                  if (url === null) return;
+                  if (url && !/^https:\/\/\S+$/.test(url.trim())) return setError('El enlace debe empezar por https://');
+                  setD({ ...d, foto: url.trim() });
+                }}>
+                  <IconoDR nombre="subir" tam={22} /> Pegar enlace de imagen
+                </button>
+                {d.foto && <button type="button" className="min-h-9 text-left text-[14px] text-error" onClick={() => setD({ ...d, foto: '' })}>Quitar foto</button>}
+              </div>
+            )}
+          </div>
           <Campo etiqueta="Nombre" value={d.nombre} onChange={poner('nombre')} />
           <div className="flex items-end gap-2">
             <div className="flex-1"><Campo etiqueta="Código de barras (opcional)" value={d.codigo} onChange={poner('codigo')} inputMode="numeric" /></div>

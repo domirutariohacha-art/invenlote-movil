@@ -79,6 +79,8 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     recargarCatalogo: () => recargarCatalogo(fase.usuario),
     salir: () => setFase({ cual: 'pin', tienda: fase.tienda }),
     avisar,
+    abrirMenu: () => undefined, // los pone Principal
+    irA: () => undefined,
   };
   return (
     <Contexto.Provider value={ctx}>

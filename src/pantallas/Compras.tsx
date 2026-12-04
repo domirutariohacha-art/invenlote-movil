@@ -10,8 +10,8 @@ import { ahora, dia } from '../nucleo/tiempo';
 import { textoError, useApp } from './contexto';
 
 /** Más › Compras: lo que se le compra a los proveedores (solo en el celular de la administradora). */
-export default function Compras({ alVolver }: { alVolver: () => void }) {
-  const { db, usuario } = useApp();
+export default function Compras({ alVolver }: { alVolver?: () => void }) {
+  const { db, usuario, abrirMenu } = useApp();
   const [lista, setLista] = useState<CompraEnLista[]>([]);
   const [nueva, setNueva] = useState(false);
   const [error, setError] = useState('');
@@ -22,7 +22,7 @@ export default function Compras({ alVolver }: { alVolver: () => void }) {
   if (nueva) return <NuevaCompra alVolver={async () => { setNueva(false); await leer(); }} />;
   return (
     <div className="min-h-full bg-fondo">
-      <Barra titulo="Compras" alVolver={alVolver} />
+      <Barra titulo="Historial de compras" alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">
         <Boton variante="principal" ancho onClick={() => setNueva(true)}>Registrar compra</Boton>
         {error && <Mensaje tipo="error">{error}</Mensaje>}
@@ -49,7 +49,7 @@ export default function Compras({ alVolver }: { alVolver: () => void }) {
 
 interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string }
 
-function NuevaCompra({ alVolver }: { alVolver: () => void }) {
+export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
   const { db, usuario, catalogo, recargarCatalogo, avisar } = useApp();
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [proveedorId, setProveedorId] = useState('');
@@ -162,6 +162,68 @@ function NuevaCompra({ alVolver }: { alVolver: () => void }) {
         </Tarjeta>
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho disabled={!proveedorId || lineas.length === 0} onClick={guardar}>Guardar compra</Boton>
+      </div>
+    </div>
+  );
+}
+
+/** Compras › Proveedores: lista, crear y editar (nombre, NIT, celular y plazo para pagar). */
+export function Proveedores() {
+  const { db, usuario, abrirMenu, avisar } = useApp();
+  const [lista, setLista] = useState<Proveedor[]>([]);
+  const [editando, setEditando] = useState<Proveedor | 'nuevo' | null>(null);
+  const [d, setD] = useState({ nombre: '', nit: '', celular: '', plazo: '' });
+  const [error, setError] = useState('');
+  const leer = () => listarProveedores(db).then(setLista);
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function abrir(p: Proveedor | 'nuevo') {
+    setEditando(p);
+    setError('');
+    setD(p === 'nuevo' ? { nombre: '', nit: '', celular: '', plazo: '' } : { nombre: p.nombre, nit: p.nit ?? '', celular: p.celular ?? '', plazo: String(p.plazoDias) });
+  }
+  async function guardar() {
+    try {
+      await guardarProveedor(db, usuario, { id: editando === 'nuevo' ? undefined : editando!.id, nombre: d.nombre, nit: d.nit, celular: d.celular,
+        plazoDias: Number(d.plazo) || 0 });
+      avisar('Proveedor guardado');
+      setEditando(null);
+      await leer();
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
+
+  return (
+    <div className="min-h-full bg-fondo">
+      <Barra titulo="Proveedores" alMenu={abrirMenu} alVolver={editando ? () => setEditando(null) : undefined} />
+      <div className="flex flex-col gap-3 p-3">
+        {!editando ? (
+          <>
+            <Boton variante="secundario" onClick={() => abrir('nuevo')}>Nuevo proveedor</Boton>
+            <ul className="flex flex-col gap-2">
+              {lista.length === 0 && <li className="py-8 text-center text-[14px] text-suave">Todavía no hay proveedores.</li>}
+              {lista.map((p) => (
+                <li key={p.id}>
+                  <button onClick={() => abrir(p)} className="flex min-h-14 w-full items-center justify-between rounded-m bg-white px-4 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+                    <span><span className="block font-semibold">{p.nombre}</span>
+                      <span className="text-[13px] text-suave">{[p.nit && `NIT ${p.nit}`, p.celular].filter(Boolean).join(' · ') || 'Sin datos de contacto'}</span></span>
+                    <span className="text-[13px] text-suave">{p.plazoDias > 0 ? `${p.plazoDias} días` : 'De contado'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <Tarjeta className="flex flex-col gap-3">
+            <Campo etiqueta="Nombre" value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} />
+            <Campo etiqueta="NIT (opcional)" value={d.nit} onChange={(e) => setD({ ...d, nit: e.target.value })} />
+            <Campo etiqueta="Celular (opcional)" value={d.celular} inputMode="tel" onChange={(e) => setD({ ...d, celular: e.target.value })} />
+            <Campo etiqueta="Plazo para pagar (días)" value={d.plazo} inputMode="numeric" onChange={(e) => setD({ ...d, plazo: e.target.value })} />
+            {error && <Mensaje tipo="error">{error}</Mensaje>}
+            <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
+          </Tarjeta>
+        )}
       </div>
     </div>
   );

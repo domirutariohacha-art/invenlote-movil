@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Boton, Hoja, Mensaje } from '../componentes/ui';
-import { MEDIOS, cobrar, type Medio, type Pago, type Venta } from '../nucleo/ventas';
+import { MEDIOS_VISIBLES, cobrar, nombreMedio, type Medio, type Pago, type Venta } from '../nucleo/ventas';
 import type { Carrito } from '../nucleo/carrito';
 import { leerPesos, pesos } from '../nucleo/pesos';
 import { compartirTexto } from '../plataforma/compartir';
@@ -9,7 +9,6 @@ import { EscogerCliente } from './Clientes';
 import type { ClienteConSaldo } from '../nucleo/clientes';
 
 const BILLETES = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
-const nombreMedio = (m: Medio) => MEDIOS.find((x) => x.medio === m)!.texto;
 
 /** Cobrar: escoger el medio, lo que entrega el cliente y las vueltas. Se puede pagar con varios medios. */
 export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
@@ -100,11 +99,14 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
         </ul>
       )}
 
+      {/* los mismos logos de pago de DomiRuta */}
       <div className="mb-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Medio de pago">
-        {MEDIOS.map((m) => (
-          <button key={m.medio} role="radio" aria-checked={medio === m.medio} onClick={() => escogerMedio(m.medio)}
-            className={`min-h-12 rounded-m border-2 bg-white text-[14px] font-semibold ${medio === m.medio ? 'border-azul text-azul' : 'border-linea text-texto'}`}>
-            {m.texto}
+        {MEDIOS_VISIBLES.map((m) => (
+          <button key={m.medio} role="radio" aria-checked={medio === m.medio} aria-label={m.texto} onClick={() => escogerMedio(m.medio)}
+            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-m border-2 bg-white px-1 py-1.5
+              ${medio === m.medio ? 'border-azul' : 'border-linea'}`}>
+            <img src={m.logo} alt="" className="h-7 w-full object-contain" />
+            <span className={`text-[12px] font-semibold ${medio === m.medio ? 'text-azul' : 'text-texto'}`}>{m.texto}</span>
           </button>
         ))}
       </div>

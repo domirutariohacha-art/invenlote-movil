@@ -63,16 +63,22 @@ export function Mensaje({ tipo, children }: { tipo: 'error' | 'bien' | 'aviso' |
 }
 
 /** Barra azul de arriba con título, y botón de volver si se da. */
-export function Barra({ titulo, alVolver, derecha }: { titulo: ReactNode; alVolver?: () => void; derecha?: ReactNode }) {
+export function Barra({ titulo, alVolver, alMenu, derecha }:
+  { titulo: ReactNode; alVolver?: () => void; alMenu?: () => void; derecha?: ReactNode }) {
   usarAtras(PRIORIDAD.pantalla, () => alVolver?.(), !!alVolver); // el botón o gesto de volver hace lo mismo que la flecha
   return (
     <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-azul px-2 text-white">
+      {!alVolver && alMenu && (
+        <button aria-label="Abrir el menú" onClick={alMenu} className="grid h-12 w-12 place-items-center rounded-m">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+      )}
       {alVolver && (
         <button aria-label="Volver" onClick={alVolver} className="grid h-12 w-12 place-items-center rounded-m">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
       )}
-      <h1 className={`flex-1 truncate font-titulo text-[18px] font-semibold ${alVolver ? '' : 'pl-2'}`}>{titulo}</h1>
+      <h1 className={`flex-1 truncate font-titulo text-[18px] font-semibold ${alVolver || alMenu ? '' : 'pl-2'}`}>{titulo}</h1>
       {derecha}
     </header>
   );

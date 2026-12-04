@@ -1,7 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
-import { IcoCaja, IcoCelular, IcoChev, IcoNube, IcoRecibo, IcoReporte, IcoUsuarios } from '../componentes/iconos';
 import { Permiso, PERMISOS_QUE_SE_DAN, puede, textoPermiso, type Rol } from '../nucleo/permisos';
 import { pendientes, ultimaSincronizacion } from '../nucleo/sincronizar';
 import { ganancia, lineasDeVenta, masVendidos, ventasDelDia, ventasPorDia, ventasPorMedio, type VentaDelDia } from '../nucleo/reportes';
@@ -12,58 +10,14 @@ import { ahora, dia } from '../nucleo/tiempo';
 import { nubeTienda } from '../plataforma/nube';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
-import Clientes from './Clientes';
-import Compras from './Compras';
 import QRCode from 'qrcode';
 
-type Seccion = 'nube' | 'ventas' | 'reportes' | 'clientes' | 'compras' | 'usuarios' | 'celulares';
-
-export default function Mas() {
-  const { usuario, tienda } = useApp();
-  const [seccion, setSeccion] = useState<Seccion | null>(null);
-  const esAdminCelular = tienda.rol === 'ADMIN' && usuario.rol === 'ADMIN';
-  const volver = () => setSeccion(null);
-
-  if (seccion === 'nube') return <Nube alVolver={volver} />;
-  if (seccion === 'ventas') return <VentasHoy alVolver={volver} />;
-  if (seccion === 'reportes') return <Reportes alVolver={volver} />;
-  if (seccion === 'clientes') return <Clientes alVolver={volver} />;
-  if (seccion === 'compras') return <Compras alVolver={volver} />;
-  if (seccion === 'usuarios') return <Usuarios alVolver={volver} />;
-  if (seccion === 'celulares') return <Celulares alVolver={volver} />;
-
-  const items: { id: Seccion; texto: string; nota: string; Ico: typeof IcoNube; ver: boolean }[] = [
-    { id: 'nube', texto: tienda.rol === 'ADMIN' ? 'Actualizar' : 'Enviar', nota: 'Enviar y recibir con la nube', Ico: IcoNube, ver: true },
-    { id: 'ventas', texto: 'Ventas de hoy', nota: 'Ver y anular ventas', Ico: IcoRecibo, ver: true },
-    { id: 'reportes', texto: 'Reportes', nota: 'Ventas por día, medios y productos', Ico: IcoReporte, ver: true },
-    { id: 'clientes', texto: 'Clientes', nota: 'Fiado, abonos y cupos', Ico: IcoUsuarios, ver: true },
-    { id: 'compras', texto: 'Compras', nota: 'Proveedores y mercancía que llega', Ico: IcoCaja,
-      ver: puede(usuario, Permiso.REGISTRAR_COMPRAS) && tienda.rol === 'ADMIN' },
-    { id: 'usuarios', texto: 'Usuarios', nota: 'Personas, PIN y permisos', Ico: IcoUsuarios, ver: puede(usuario, Permiso.ADMIN_USUARIOS) && tienda.rol === 'ADMIN' },
-    { id: 'celulares', texto: 'Celulares', nota: 'Vincular el celular de una tendera', Ico: IcoCelular, ver: esAdminCelular },
-  ];
-  return (
-    <>
-      <Cabecera titulo="Más" />
-      <div className="flex flex-col gap-2 p-3">
-        {items.filter((i) => i.ver).map(({ id, texto, nota, Ico }) => (
-          <button key={id} onClick={() => setSeccion(id)}
-            className="flex min-h-16 items-center gap-3 rounded-m bg-white px-4 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
-            <span className="text-azul"><Ico /></span>
-            <span className="flex-1"><span className="block font-semibold">{texto}</span><span className="text-[13px] text-suave">{nota}</span></span>
-            <span className="text-suave"><IcoChev tam={20} /></span>
-          </button>
-        ))}
-        <p className="mt-4 text-center text-[12.5px] text-suave">{tienda.tienda} · InvenLote 0.1</p>
-      </div>
-    </>
-  );
-}
-
-function Pagina({ titulo, alVolver, children }: { titulo: string; alVolver: () => void; children: ReactNode }) {
+/** Pantalla con barra azul: con flecha si se abrió desde otra, con menú (☰) si se abrió desde el menú. */
+export function Pagina({ titulo, alVolver, children }: { titulo: string; alVolver?: () => void; children: ReactNode }) {
+  const { abrirMenu } = useApp();
   return (
     <div className="min-h-full bg-fondo">
-      <Barra titulo={titulo} alVolver={alVolver} />
+      <Barra titulo={titulo} alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">{children}</div>
     </div>
   );
@@ -71,7 +25,7 @@ function Pagina({ titulo, alVolver, children }: { titulo: string; alVolver: () =
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' });
 
-function Nube({ alVolver }: { alVolver: () => void }) {
+export function Nube({ alVolver }: { alVolver?: () => void }) {
   const { db, tienda, recargarCatalogo } = useApp();
   const [faltan, setFaltan] = useState<number | null>(null);
   const [ultima, setUltima] = useState<string | null>(null);
@@ -111,7 +65,7 @@ function Nube({ alVolver }: { alVolver: () => void }) {
   );
 }
 
-function VentasHoy({ alVolver }: { alVolver: () => void }) {
+export function VentasHoy({ alVolver }: { alVolver?: () => void }) {
   const { db, usuario, tienda, recargarCatalogo, avisar } = useApp();
   const [fecha, setFecha] = useState(dia(ahora()));
   const [lista, setLista] = useState<VentaDelDia[]>([]);
@@ -172,7 +126,7 @@ function VentasHoy({ alVolver }: { alVolver: () => void }) {
   );
 }
 
-function Reportes({ alVolver }: { alVolver: () => void }) {
+export function Reportes({ alVolver }: { alVolver?: () => void }) {
   const { db, usuario, tienda } = useApp();
   const hoy = dia(ahora());
   const [rango, setRango] = useState<7 | 30>(7);
@@ -237,7 +191,7 @@ function Reportes({ alVolver }: { alVolver: () => void }) {
   );
 }
 
-function Usuarios({ alVolver }: { alVolver: () => void }) {
+export function Usuarios({ alVolver }: { alVolver?: () => void }) {
   const { db, usuario, avisar } = useApp();
   const [lista, setLista] = useState<Usuario[]>([]);
   const [dueno, setDueno] = useState<string | null>(null);
@@ -337,7 +291,7 @@ function FormUsuario({ u, esDueno, alCerrar }: { u: Usuario | null; esDueno: boo
   );
 }
 
-function Celulares({ alVolver }: { alVolver: () => void }) {
+export function Celulares({ alVolver }: { alVolver?: () => void }) {
   const [lista, setLista] = useState<{ uid: string; rol: string; activo: boolean; nombre_celular: string }[]>([]);
   const [codigo, setCodigo] = useState<{ c: string; qr: string } | null>(null);
   const [error, setError] = useState('');

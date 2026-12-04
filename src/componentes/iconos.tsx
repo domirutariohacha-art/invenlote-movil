@@ -32,3 +32,16 @@ export const IcoSalir = (p: P) => <Icono {...p}><path d="M14 4h5a1 1 0 0 1 1 1v1
 export const IcoEspera = (p: P) => <Icono {...p}><path d="M7 4h10M7 20h10M8 4v3l4 5-4 5v3M16 4v3l-4 5 4 5v3" /></Icono>;
 export const IcoOjo = (p: P) => <Icono {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icono>;
 export const IcoOjoTachado = (p: P) => <Icono {...p}><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></Icono>;
+
+/** Íconos de DomiRuta (los PNG de imagenes/iconos), pintados del color del texto como en el programa de escritorio. */
+export type NombreIconoDR = 'basura' | 'bodega' | 'calendario' | 'carrito' | 'categorias' | 'codigo' | 'editar' | 'foto' | 'lote'
+  | 'lupa' | 'notas' | 'subir';
+
+export function IconoDR({ nombre, tam = 24, className = '' }: { nombre: NombreIconoDR; tam?: number; className?: string }) {
+  const url = `url(img/iconos/${nombre}.png)`;
+  return (
+    <span aria-hidden className={`inline-block shrink-0 bg-current ${className}`}
+      style={{ width: tam, height: tam, WebkitMaskImage: url, maskImage: url, WebkitMaskSize: 'contain', maskSize: 'contain',
+        WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
+  );
+}

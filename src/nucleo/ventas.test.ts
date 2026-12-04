@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { tiendaPrueba, type TiendaPrueba } from './pruebas/tienda';
 import { guardarProducto, stockDe, type ProductoConStock } from './productos';
 import { Carrito } from './carrito';
-import { anularVenta, cobrar, guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, retomar, vueltas } from './ventas';
+import { anularVenta, cobrar, guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, MEDIOS_VISIBLES, nombreMedio, retomar, vueltas } from './ventas';
 import { abrirTurno } from './turnos';
 import { guardarAjuste } from './ajustes';
 import { cambiarPermisos, cambiarPin, crearUsuario } from './usuarios';
@@ -157,5 +157,20 @@ describe('en el celular de la tendera', () => {
     await guardarAjuste(t.db, 'rol_celular', 'CAJERO');
     await cambiarPin(t.db, t.cajera, t.cajera.id, '7777');
     await expect(cambiarPin(t.db, t.dueno, t.dueno.id, '7777')).rejects.toThrow('Esto solo se puede hacer en el celular de la administradora');
+  });
+});
+
+describe('medios de pago como en DomiRuta', () => {
+  it('trae los medios de DomiRuta, cada uno con su logo', () => {
+    expect(MEDIOS_VISIBLES.map((m) => m.medio)).toEqual(['EFECTIVO', 'NEQUI', 'DAVIPLATA', 'BREB', 'TRANSFERENCIA', 'BANCOLOMBIA',
+      'DEBITO', 'CREDITO', 'NU', 'DALE', 'MERCADOPAGO', 'FIADO']);
+    for (const m of MEDIOS_VISIBLES) expect(m.logo).toMatch(/^img\/pagos\/.+\.png$/);
+  });
+  it('los nuevos medios tampoco dan vueltas', () => {
+    expect(() => vueltas(5000, [{ medio: 'BANCOLOMBIA', valor: 6000 }])).toThrow('no se pueden dar vueltas');
+  });
+  it('las ventas viejas con tarjeta se siguen nombrando', () => {
+    expect(nombreMedio('TARJETA')).toBe('Tarjeta');
+    expect(nombreMedio('MERCADOPAGO')).toBe('Mercado Pago');
   });
 });

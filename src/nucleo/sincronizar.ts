@@ -40,7 +40,9 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
     // lo creado antes de tener tienda queda con la tienda actual
     await db.ejecutar(`update ${t} set tienda_id = ? where tienda_id = ''`, [tienda]);
     for (;;) {
-      const filas = await db.consultar<Record<string, unknown>>(`select * from ${t} where pendiente = 1 limit ${LOTE}`);
+      // los productos pueden llevar foto (unos 20 KB cada uno): se envían de a pocos
+      const lote = t === 'productos' ? 40 : LOTE;
+      const filas = await db.consultar<Record<string, unknown>>(`select * from ${t} where pendiente = 1 limit ${lote}`);
       if (filas.length === 0) break;
       alAvanzar?.(`Enviando ${t}…`);
       await remoto.subir(t, filas.map(({ pendiente: _p, version: _v, ...resto }) => resto));
@@ -51,7 +53,7 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
         }
       });
       total += filas.length;
-      if (filas.length < LOTE) break;
+      if (filas.length < lote) break;
     }
   }
   return total;

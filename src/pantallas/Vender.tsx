@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
-import { IcoBuscar, IcoEscaner, IcoEspera, IcoMas, IcoMenos } from '../componentes/iconos';
+import { IcoEspera, IcoMas, IcoMenos, IconoDR } from '../componentes/iconos';
+import { FotoProducto } from './Productos';
 import { Carrito } from '../nucleo/carrito';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import type { Producto } from '../nucleo/productos';
@@ -10,12 +11,12 @@ import { turnoAbierto, type Turno } from '../nucleo/turnos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { textoError, useApp } from './contexto';
 import Cobrar from './Cobrar';
-import type { Pestana } from './Principal';
+import type { Ruta } from './contexto';
 
 const UNIDAD: Record<string, string> = { UND: 'und', LB: 'lb', KG: 'kg' };
 const cant = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace('.', ','));
 
-export default function Vender({ irA }: { irA: (p: Pestana) => void }) {
+export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const { db, usuario, catalogo, avisar } = useApp();
   const [carrito, setCarrito] = useState(() => new Carrito());
   const [, setVersion] = useState(0); // para repintar cuando cambia el carrito
@@ -104,21 +105,22 @@ export default function Vender({ irA }: { irA: (p: Pestana) => void }) {
       <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3">
         <div className="flex gap-2">
           <div className="relative flex-1">
-            <span className="pointer-events-none absolute top-3 left-3 text-suave"><IcoBuscar /></span>
+            <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
             <input ref={buscador} value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
               onKeyDown={(e) => e.key === 'Enter' && alEnter()} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
               className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
           </div>
           {hayEscaner() && (
             <button onClick={conCamara} aria-label="Escanear con la cámara"
-              className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IcoEscaner /></button>
+              className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IconoDR nombre="codigo" tam={24} /></button>
           )}
         </div>
         {resultados.length > 0 && (
           <ul className="mt-2 max-h-72 overflow-y-auto rounded-m bg-white shadow-[0_2px_8px_rgba(0,0,0,.12)]">
             {resultados.map((p) => (
               <li key={p.id}>
-                <button onClick={() => escoger(p)} className="flex min-h-12 w-full items-center gap-3 border-b border-linea px-3 py-2 text-left">
+                <button onClick={() => escoger(p)} className="flex min-h-14 w-full items-center gap-3 border-b border-linea px-2 py-1.5 text-left">
+                  <FotoProducto foto={p.foto} tam={40} />
                   <span className="flex-1">{p.nombre}</span>
                   <span className="font-semibold">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[12px] text-suave">/{UNIDAD[p.unidad]}</span>}</span>
                 </button>

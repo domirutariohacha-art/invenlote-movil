@@ -13,6 +13,16 @@ const nueva = async () => {
 };
 const foto = (p, n) => p.screenshot({ path: `pruebas/capturas/${n}.png` });
 const pin = async (p, s) => { for (const d of s) await p.getByRole('button', { name: d, exact: true }).click(); };
+// abre el menú lateral (como la barra de DomiRuta) y entra a una opción
+const ir = async (p, grupo, opcion) => {
+  await p.getByRole('button', { name: 'Menú', exact: true }).click();
+  const menu = p.getByRole('navigation', { name: 'Menú principal' });
+  if (opcion) {
+    const g = menu.getByRole('button', { name: grupo, exact: true });
+    if ((await g.getAttribute('aria-expanded')) !== 'true') await g.click();
+    await menu.getByRole('button', { name: opcion, exact: true }).click();
+  } else await menu.getByRole('button', { name: grupo, exact: true }).click();
+};
 
 // 1. Celular recién instalado
 let p = await nueva();
@@ -46,7 +56,7 @@ await p.getByText('Primero abra su turno').waitFor();
 await p.getByRole('button', { name: 'Ir a abrir el turno' }).click();
 await p.getByLabel('Base').fill('50000');
 await p.getByRole('button', { name: 'Abrir turno' }).click();
-await p.getByRole('button', { name: 'Vender' }).click();
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
 await p.getByLabel('Buscar producto').fill('arr');
 await p.getByRole('button', { name: /Arroz Diana/ }).click();
 await p.getByRole('button', { name: 'Una más de Arroz Diana 500 g' }).click();
@@ -75,8 +85,7 @@ await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await foto(p, '14_fiado');
 await p.getByRole('button', { name: 'Cobrar $ 2.000' }).click();
 await p.getByRole('button', { name: 'Nueva venta' }).click();
-await p.getByRole('button', { name: 'Más' }).click();
-await p.getByRole('button', { name: /Clientes/ }).click();
+await ir(p, 'Cuentas', 'Cuentas por cobrar (fiado)');
 await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await p.getByText('$ 2.000').first().waitFor();
 await p.getByRole('button', { name: 'Recibir abono' }).click();
@@ -85,23 +94,26 @@ await p.getByRole('dialog').getByRole('button', { name: 'Recibir abono' }).click
 await p.getByText('$ 1.500').first().waitFor();
 await foto(p, '15_cliente');
 await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Volver' }).click();
-assert.equal(await p.getByRole('button', { name: /Compras/ }).count(), 0, 'la cajera no debe ver Compras');
-await p.getByRole('button', { name: 'Vender' }).click();
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+const menuCajera = p.getByRole('navigation', { name: 'Menú principal' });
+assert.equal(await menuCajera.getByRole('button', { name: 'Compras', exact: true }).count(), 0, 'la cajera no debe ver Compras');
+assert.equal(await menuCajera.getByRole('button', { name: 'Configuración', exact: true }).count(), 0, 'la cajera no debe ver Configuración');
+await menuCajera.getByRole('button', { name: 'Inventario', exact: true }).click();
+assert.equal(await menuCajera.getByRole('button', { name: 'Valor del inventario' }).count(), 0, 'la cajera no debe ver el valor del inventario');
+await foto(p, '12b_menu_cajera');
+await p.keyboard.press('Escape');
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
 
 // 3. La cajera no ve costos ni usuarios ni ganancias
-await p.getByRole('button', { name: 'Productos' }).click();
+await p.getByRole('button', { name: 'Productos', exact: true }).click();
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 assert.equal(await p.getByText('Precio de compra (costo)').count(), 0, 'la cajera no debe ver el costo');
 await foto(p, '08_producto_cajera');
 await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Más' }).click();
-assert.equal(await p.getByRole('button', { name: /Usuarios/ }).count(), 0, 'la cajera no debe ver Usuarios');
-await p.getByRole('button', { name: /Reportes/ }).click();
+await ir(p, 'Caja', 'Reportes');
 await p.getByText('Lo más vendido').waitFor();
 assert.equal(await p.getByText('Ganancia:').count(), 0, 'la cajera no debe ver la ganancia');
-await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Turno' }).click();
+await p.getByRole('button', { name: 'Caja', exact: true }).click();
 await p.getByText('Efectivo que debe haber').waitFor();
 await foto(p, '09_turno');
 await p.close();
@@ -111,22 +123,22 @@ p = await nueva();
 await p.goto(URL + '?demo');
 await p.getByRole('button', { name: /Temistocle/ }).click();
 await pin(p, '1111');
-await p.getByRole('button', { name: 'Productos' }).click();
-await p.getByText('Solo los que se están acabando').waitFor();
+await p.getByRole('button', { name: 'Productos', exact: true }).click();
+await p.getByRole('button', { name: /Se acaban/ }).waitFor();
 await foto(p, '10_productos');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 assert.equal(await p.getByText('Precio de compra (costo)').count(), 1);
 await foto(p, '11_producto_duena');
 await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Más' }).click();
-await foto(p, '12_mas');
-await p.getByRole('button', { name: /Usuarios/ }).click();
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Inventario', exact: true }).click();
+await foto(p, '12_menu');
+await p.keyboard.press('Escape');
+await ir(p, 'Configuración', 'Usuarios');
 await p.getByRole('button', { name: /Ana/ }).click();
 await foto(p, '13_usuario');
 await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: /Compras/ }).click();
-await p.getByRole('button', { name: 'Registrar compra' }).click();
+await ir(p, 'Compras', 'Nueva compra');
 await p.getByLabel('Proveedor').selectOption({ label: 'Distribuidora La Costa' });
 await p.getByRole('radio', { name: 'A crédito' }).click();
 await p.getByLabel('Buscar producto').fill('leche');
@@ -136,6 +148,22 @@ await foto(p, '16_compra');
 await p.getByRole('button', { name: 'Guardar compra' }).click();
 await p.getByText('A crédito, vence').waitFor();
 await foto(p, '17_compras');
+// inventario: kárdex, valor y categorías
+await ir(p, 'Inventario', 'Movimientos (kárdex)');
+await p.getByLabel('Buscar producto').fill('leche');
+await p.getByRole('button', { name: /Leche Alpina/ }).click();
+await p.getByText('Entrada', { exact: true }).waitFor();
+await p.getByText('quedan 16').waitFor(); // 4 que había + 12 de la compra
+await foto(p, '21_kardex');
+await ir(p, 'Inventario', 'Valor del inventario');
+await p.getByText('Lo que costó la mercancía').waitFor();
+await foto(p, '22_valor');
+await ir(p, 'Inventario', 'Categorías');
+await p.getByRole('button', { name: 'Nueva categoría' }).click();
+await p.getByRole('dialog').getByLabel('Nombre').fill('Granos');
+await p.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+await p.getByText('0 productos').waitFor();
+await foto(p, '23_categorias');
 await p.close();
 
 // 5. Celular con notch y barra de gestos: Capacitor pone estas variables; aquí se imitan
@@ -158,13 +186,13 @@ assert.ok(barra.top >= 32, `la barra de arriba debe quedar debajo de la barra de
 assert.ok(barra.left >= 20, 'la barra respeta el notch de la izquierda');
 const estado = await caja('.barra-estado');
 assert.equal(estado.bottom, 32, 'la franja de la barra de estado mide lo de la zona segura');
-const nav = await p.locator('nav[aria-label="Menú"]').evaluate((e) => ({ abajo: e.getBoundingClientRect().bottom, pad: getComputedStyle(e).paddingBottom }));
+const nav = await p.locator('nav[aria-label="Menú de abajo"]').evaluate((e) => ({ abajo: e.getBoundingClientRect().bottom, pad: getComputedStyle(e).paddingBottom }));
 assert.equal(nav.pad, '24px', 'el menú deja espacio para la barra de gestos');
 assert.equal(nav.abajo, 844, 'el menú llega hasta el borde (pinta detrás de la barra de gestos)');
 await foto(p, '18_bordes_turno');
 await p.getByLabel('Base').fill('10000');
 await p.getByRole('button', { name: 'Abrir turno' }).click();
-await p.getByRole('button', { name: 'Vender' }).click();
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
 await p.getByLabel('Buscar producto').fill('huevo');
 await p.getByRole('button', { name: /Huevo/ }).click();
 await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
@@ -185,14 +213,17 @@ await p.keyboard.press('Escape');
 assert.equal(await p.getByRole('dialog', { name: '¿A quién se le fía?' }).count(), 0);
 assert.equal(await p.getByRole('dialog', { name: 'Cobrar' }).count(), 1, 'la ventana de cobrar sigue abierta');
 await p.keyboard.press('Escape');
-// pantallas una dentro de otra: Más › Clientes › Doña Rosa, y volver de a una
-await p.getByRole('button', { name: 'Más', exact: true }).click();
-await p.getByRole('button', { name: /Clientes/ }).click();
+// el menú lateral se cierra con volver
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+await p.getByRole('navigation', { name: 'Menú principal' }).waitFor();
+await foto(p, '19b_bordes_menu');
+await p.keyboard.press('Escape');
+assert.equal(await p.getByRole('navigation', { name: 'Menú principal' }).count(), 0, 'volver cierra el menú');
+// pantallas una dentro de otra: Cuentas por cobrar › Doña Rosa, y volver de a una
+await ir(p, 'Cuentas', 'Cuentas por cobrar (fiado)');
 await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Nuevo' }).waitFor(); // lista de clientes
-await p.keyboard.press('Escape');
-await p.getByRole('button', { name: /Reportes/ }).waitFor(); // menú Más
 await p.keyboard.press('Escape');
 await p.getByLabel('Buscar producto').waitFor(); // de vuelta en Vender
 await foto(p, '20_bordes_vender');
