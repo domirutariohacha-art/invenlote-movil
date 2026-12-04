@@ -233,7 +233,7 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
 function EscanerCompra({ alLeer, lineas, alCerrar }: { alLeer: (c: string) => { bien: boolean; texto: string }; lineas: number; alCerrar: () => void }) {
   const [ultimo, setUltimo] = useState<{ bien: boolean; texto: string; n: number } | null>(null);
   const [error, setError] = useState('');
-  const lector = useRef(new Lector());
+  const lector = useRef(new Lector(800, hayEscaner() ? 2 : 1));
   const leer = useRef(alLeer);
   leer.current = alLeer;
   usarAtras(PRIORIDAD.ventana, alCerrar);

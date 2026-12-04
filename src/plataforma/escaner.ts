@@ -1,16 +1,66 @@
 // Leer códigos de barras con la cámara (Google ML Kit). Solo en el celular.
 import { Capacitor } from '@capacitor/core';
-import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
+import { BarcodeFormat, BarcodeScanner, GoogleBarcodeScannerModuleInstallState as EstadoModulo, Resolution } from '@capacitor-mlkit/barcode-scanning';
 
 export const hayEscaner = () => Capacitor.isNativePlatform();
+
+// ---------- el escáner de Google (para leer un solo código: es el más rápido, con zoom automático) ----------
+// Necesita un componente de Google que se descarga una vez. La app lo baja sola en segundo plano y,
+// si falla, lo reintenta sola (como la herramienta de fondos), para que el primer uso no sea lento.
+
+let moduloListo = false;
+let instalando: Promise<boolean> | null = null;
+
+/** Deja listo el escáner de Google (lo descarga si falta). Devuelve si quedó listo. */
+export function prepararEscanerGoogle(esperaMaxMs = 3 * 60_000): Promise<boolean> {
+  if (!hayEscaner() || moduloListo) return Promise.resolve(moduloListo);
+  instalando ??= (async () => {
+    try {
+      if ((await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()).available) return (moduloListo = true);
+      const ok = await new Promise<boolean>((fin) => {
+        let hecho = false;
+        const terminar = (si: boolean) => { if (hecho) return; hecho = true; window.clearTimeout(reloj); void oyente.then((h) => h.remove()); fin(si); };
+        const oyente = BarcodeScanner.addListener('googleBarcodeScannerModuleInstallProgress', (ev) => {
+          if (ev.state === EstadoModulo.COMPLETED) terminar(true);
+          else if (ev.state === EstadoModulo.FAILED || ev.state === EstadoModulo.CANCELED) terminar(false);
+        });
+        const reloj = window.setTimeout(() => terminar(false), esperaMaxMs);
+        BarcodeScanner.installGoogleBarcodeScannerModule().catch((e) => terminar(/already installed/i.test(String(e?.message ?? e))));
+      });
+      moduloListo = ok || (await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()).available;
+      return moduloListo;
+    } catch {
+      return false;
+    } finally {
+      instalando = null;
+    }
+  })();
+  return instalando;
+}
+
+/** Lo baja solo apenas se entra y, si falla, lo reintenta a 1, 5, 15, 30 min y luego cada hora (o al volver el internet). */
+export function vigilarEscanerGoogle(esperaReintento: (fallos: number) => number, primeraEspera = 20_000): () => void {
+  if (!hayEscaner()) return () => {};
+  let fallos = 0, vivo = true;
+  let reloj: number | undefined;
+  const intentar = async () => {
+    window.clearTimeout(reloj);
+    if (!vivo || moduloListo || navigator.onLine === false) return;
+    if (await prepararEscanerGoogle()) return;
+    fallos++;
+    if (vivo) reloj = window.setTimeout(() => void intentar(), esperaReintento(fallos));
+  };
+  const conInternet = () => void intentar();
+  reloj = window.setTimeout(() => void intentar(), primeraEspera);
+  window.addEventListener('online', conInternet);
+  return () => { vivo = false; window.clearTimeout(reloj); window.removeEventListener('online', conInternet); };
+}
 
 /** Abre la cámara y devuelve el código leído, o null si la persona cerró sin leer. */
 export async function escanear(qr = false): Promise<string | null> {
   if (!hayEscaner()) return null;
-  const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-  if (!available) {
-    await BarcodeScanner.installGoogleBarcodeScannerModule();
-    throw new Error('Se está instalando el lector de códigos de Google. Intente de nuevo en un minuto.');
+  if (!(await prepararEscanerGoogle(60_000))) {
+    throw new Error('El lector de códigos de Google todavía se está descargando (solo pasa la primera vez). Intente en un momento.');
   }
   const formatos = qr ? [BarcodeFormat.QrCode]
     : [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Code128];
@@ -96,7 +146,10 @@ export function abrirEscaneoSeguido(alLeer: (codigo: string) => void, alVer?: (c
       for (const b of r.barcodes) if (b.rawValue) alLeer(b.rawValue);
     });
     try {
-      await BarcodeScanner.startScan({ formats: FORMATOS });
+      // más resolución: lee códigos pequeños o un poco lejos (si el celular no la tiene, usa la más cercana)
+      await BarcodeScanner.startScan({ formats: FORMATOS, resolution: Resolution['1920x1080'] });
+      // un poco de zoom desde el inicio: el celular se tiene a un palmo, la cámara enfoca bien y lee más rápido
+      await ponerZoom(ZOOM_INICIAL).catch(() => {});
     } catch (e) {
       // la cámara no abrió (ocupada, error de ML Kit): se deja la app como estaba para que no quede en blanco
       document.documentElement.classList.remove('escaneando');
@@ -110,6 +163,18 @@ export function abrirEscaneoSeguido(alLeer: (codigo: string) => void, alVer?: (c
       await BarcodeScanner.stopScan().catch(() => {});
     });
   });
+}
+
+/** El zoom con que abre el escaneo seguido. */
+export const ZOOM_INICIAL = 1.5;
+let zoomMaximo: number | null = null;
+/** Pone el zoom (sin pasarse de lo que permite la cámara). Devuelve el que quedó. */
+export async function ponerZoom(veces: number): Promise<number> {
+  if (!hayEscaner()) return veces;
+  zoomMaximo ??= (await BarcodeScanner.getMaxZoomRatio()).zoomRatio;
+  const z = Math.max(1, Math.min(veces, zoomMaximo || 1));
+  await BarcodeScanner.setZoomRatio({ zoomRatio: z });
+  return z;
 }
 
 export async function linternaDisponible(): Promise<boolean> {

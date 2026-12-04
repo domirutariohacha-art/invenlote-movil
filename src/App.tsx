@@ -17,6 +17,8 @@ import Principal from './pantallas/Principal';
 import { sincronizarAhora } from './pantallas/sincronizarAhora';
 import { usarSincronizacionAutomatica } from './pantallas/sincronizacionAuto';
 import { vigilarHerramienta } from './plataforma/fondo';
+import { vigilarEscanerGoogle } from './plataforma/escaner';
+import { esperaReintento } from './nucleo/fondo';
 import { AvisoVersion } from './pantallas/AvisoVersion';
 import { Permiso, puede } from './nucleo/permisos';
 import { Cubo, Mensaje } from './componentes/ui';
@@ -136,5 +138,7 @@ function SincronizaSola({ db, usuario, alBajarAlgo }: { db: Db; usuario: Usuario
   // la herramienta para quitar fondos de las fotos se descarga sola (una vez), para quien puede editar productos
   // (y si falla, la reintenta sola cada vez más espaciado, sin que nadie tenga que hacer nada)
   useEffect(() => (puede(usuario, Permiso.EDITAR_PRODUCTOS) ? vigilarHerramienta() : undefined), [usuario]);
+  // el escáner de Google (el más rápido para leer un solo código) también se deja descargado de antemano
+  useEffect(() => vigilarEscanerGoogle(esperaReintento), []);
   return null;
 }

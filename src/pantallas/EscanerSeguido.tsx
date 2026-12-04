@@ -7,7 +7,7 @@ import type { Producto } from '../nucleo/productos';
 import { Lector } from '../nucleo/lector';
 import { pesos } from '../nucleo/pesos';
 import { Permiso, puede } from '../nucleo/permisos';
-import { type Recuadro, abrirEscaneoSeguido, recuadroDe, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
+import { type Recuadro, ZOOM_INICIAL, abrirEscaneoSeguido, ponerZoom, recuadroDe, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { textoError, useApp } from './contexto';
 
@@ -37,7 +37,9 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   const [intento, setIntento] = useState(0);
   const [linterna, setLinterna] = useState(false);
   const [hayLinterna, setHayLinterna] = useState(false);
-  const lector = useRef(new Lector());
+  // en el celular cada código se confirma con dos lecturas; en las pruebas del navegador llega una sola
+  const lector = useRef(new Lector(800, hayEscaner() ? 2 : 1));
+  const [zoom, setZoom] = useState(ZOOM_INICIAL);
   const cerrarCamara = useRef<(() => Promise<void>) | null>(null);
   const cuenta = useRef(0);
   // el recuadro que sigue al código: se borra solo si deja de verse un momento
@@ -127,6 +129,16 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
             </button>
           ) : <span className="w-12" />}
         </div>
+        {/* zoom: 1x, 1,5x o 2x (abre en 1,5x para tener el celular a un palmo y que enfoque bien) */}
+        {activa && hayEscaner() && (
+          <div className="flex justify-end px-3">
+            <button onClick={async () => { const sig = zoom < 1.25 ? 1.5 : zoom < 1.75 ? 2 : 1; setZoom(await ponerZoom(sig).catch(() => zoom)); }}
+              aria-label={`Zoom ${String(zoom).replace('.', ',')}x, tocar para cambiar`}
+              className="grid h-11 min-w-11 place-items-center rounded-full bg-black/55 px-2 text-[14px] font-bold text-white">
+              {String(Math.round(zoom * 10) / 10).replace('.', ',')}x
+            </button>
+          </div>
+        )}
         {/* recuadro que persigue el código mientras la cámara lo ve */}
         {caja && (
           <div aria-hidden="true" data-prueba="caja-codigo" data-visible={caja.visible ? 'si' : 'no'}

@@ -9,8 +9,18 @@ import { cobrar } from './ventas';
 import { abrirTurno } from './turnos';
 
 describe('escaneo seguido', () => {
+  it('doble confirmación: cuenta cuando lo ve igual dos veces seguidas', () => {
+    const l = new Lector(800, 2, 600);
+    expect(l.aceptar('770', 0)).toBe(false); // primera vez: todavía no
+    expect(l.aceptar('770', 40)).toBe(true); // el siguiente cuadro lo confirma
+    expect(l.aceptar('770', 80)).toBe(false); // sigue al frente: no vuelve a contar
+    expect(l.aceptar('999', 100)).toBe(false); // una lectura suelta (mal leída) nunca cuenta
+    expect(l.aceptar('770', 1000)).toBe(false); // se retiró 0,9 s: hay que confirmarlo otra vez
+    expect(l.aceptar('770', 1030)).toBe(true);
+  });
+
   it('el mismo código frente a la cámara cuenta una sola vez', () => {
-    const l = new Lector(1200);
+    const l = new Lector(1200, 1);
     expect(l.aceptar('770', 0)).toBe(true);
     expect(l.aceptar('770', 100)).toBe(false);
     expect(l.aceptar('770', 1000)).toBe(false);
@@ -18,7 +28,7 @@ describe('escaneo seguido', () => {
   });
 
   it('cuenta otra vez cuando se retira y se pasa de nuevo; otro código cuenta de una', () => {
-    const l = new Lector(1200);
+    const l = new Lector(1200, 1);
     expect(l.aceptar('770', 0)).toBe(true);
     expect(l.aceptar('771', 300)).toBe(true);
     expect(l.aceptar('770', 1500)).toBe(true); // se fue y volvió
