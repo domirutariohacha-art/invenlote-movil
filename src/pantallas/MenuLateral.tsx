@@ -9,6 +9,7 @@ import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { useApp, type Ruta } from './contexto';
 import { textoEstadoNube, usarEstadoNube } from './sincronizacionAuto';
 import { BotonVersion } from './AvisoVersion';
+import { usarSinLeerSoporte } from '../plataforma/soporte';
 
 interface Opcion { ruta: Ruta; texto: string; ver: boolean }
 interface Grupo { id: string; texto: string; icono?: NombreIconoDR; ruta?: Ruta; opciones?: Opcion[]; ver: boolean }
@@ -59,6 +60,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'exportar', texto: 'Exportar a Excel', ver: usuario.rol === 'ADMIN' && admin },
     ] },
   ];
+  const sinLeerSoporte = usarSinLeerSoporte();
   const ajustes: Grupo[] = [
     { id: 'config', texto: 'Configuración', ver: p(Permiso.ADMIN_USUARIOS) && admin, opciones: [
       { ruta: 'negocio', texto: 'Mi negocio', ver: true },
@@ -66,6 +68,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'celulares', texto: 'Celulares', ver: true },
     ] },
     { id: 'nube', texto: admin ? 'Actualizar' : 'Enviar', ruta: 'nube', ver: true },
+    { id: 'soporte', texto: sinLeerSoporte ? `Ayuda y soporte (${sinLeerSoporte} nuevo${sinLeerSoporte === 1 ? '' : 's'})` : 'Ayuda y soporte', ruta: 'soporte', ver: true },
   ];
 
   const grupoDe = (r: Ruta) => [...tiendaGrupos, ...ajustes].find((g) => g.opciones?.some((o) => o.ruta === r))?.id;
@@ -78,7 +81,9 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
     if (g.opciones && opciones.length === 0) return null;
     const activo = g.ruta === ruta;
     const icono = g.icono ? <IconoDR nombre={g.icono} tam={22} />
-      : g.id === 'nube' ? <IcoNube tam={22} /> : <IcoUsuarios tam={22} />;
+      : g.id === 'nube' ? <IcoNube tam={22} />
+      : g.id === 'soporte' ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14" /><path d="M12 17h.01" /></svg>
+      : <IcoUsuarios tam={22} />;
     if (g.ruta) {
       return (
         <li key={g.id}>

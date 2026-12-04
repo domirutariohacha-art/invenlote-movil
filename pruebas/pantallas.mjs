@@ -551,6 +551,22 @@ await p.getByRole('button', { name: 'Nuevo' }).waitFor(); // lista de clientes
 await p.keyboard.press('Escape');
 await p.getByLabel('Buscar producto').waitFor(); // de vuelta en Vender
 await foto(p, '20_bordes_vender');
+// soporte: la tienda le escribe al proveedor (texto y foto)
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: /^Ayuda y soporte/ }).click();
+await p.getByRole('log', { name: 'Mensajes' }).waitFor();
+await p.getByLabel('Escribir mensaje').fill('El escáner no lee la Pony Malta');
+await p.getByRole('button', { name: 'Enviar mensaje' }).click();
+await p.getByText('El escáner no lee la Pony Malta').waitFor();
+const png = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40;
+  const g = c.getContext('2d'); g.fillStyle = '#F28C1B'; g.fillRect(0, 0, 60, 40); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+await p.getByRole('button', { name: 'Adjuntar foto' }).click();
+const [elegirFoto] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Galería o captura de pantalla' }).click()]);
+await elegirFoto.setFiles({ name: 'falla.png', mimeType: 'image/png', buffer: png });
+await p.locator('[data-prueba=foto-por-enviar]').waitFor();
+await p.getByRole('button', { name: 'Enviar mensaje' }).click();
+await p.getByText(/se borra en 2[34] h/).waitFor();
+await foto(p, '22_soporte_tienda');
 // panel del proveedor: cuenta aparte (en la tienda de ejemplo, con datos de muestra)
 await p.getByRole('button', { name: 'Menú', exact: true }).click();
 await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Panel de proveedor' }).click();
@@ -563,6 +579,16 @@ assert.equal(await p.locator('[data-prueba=uso-nube]').textContent(), '74 %');
 assert.equal(await p.locator('[data-prueba=tienda-sistema]').count(), 2);
 await p.getByText(/La base va en 74 %/).waitFor();
 await foto(p, '21b_proveedor_panel');
+// el proveedor ve el mensaje de la tienda (con los datos del celular) y responde
+await p.locator('[data-prueba=conversacion-soporte]').first().click();
+await p.getByRole('dialog', { name: 'Soporte de Tienda La Florida' }).getByText('El escáner no lee la Pony Malta').waitFor();
+await p.getByText('Datos del celular').first().click();
+await p.getByText(/Escribió: /).first().waitFor();
+await p.getByLabel('Escribir mensaje').fill('Ya lo reviso. Pruebe con el zoom en 2x.');
+await p.getByRole('button', { name: 'Enviar mensaje' }).click();
+await p.getByText('Ya lo reviso. Pruebe con el zoom en 2x.').waitFor();
+await foto(p, '21c_proveedor_chat');
+await p.getByRole('button', { name: 'Cerrar la conversación' }).click();
 await p.getByRole('button', { name: 'Reactivar tienda' }).click();
 await p.getByRole('button', { name: 'Suspender tienda' }).nth(1).waitFor();
 await p.getByRole('button', { name: 'Suspender tienda' }).first().click();

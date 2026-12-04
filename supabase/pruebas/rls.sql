@@ -324,5 +324,44 @@ select public.proveedor_max_tiendas(8);
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 select pg_temp.igual(public.crear_tienda('Tienda nueva') is not null, true, 'con cupo sí se crea');
 
+-- 19. Soporte: la tienda escribe (también la tendera y aunque esté suspendida), el proveedor lee y responde;
+--     otra tienda no ve la conversación; las fotos se borran a las 24 horas
+select pg_temp.como('00000000-0000-0000-0000-00000000000c'); -- la tendera de la tienda A
+select public.soporte_enviar('Nelly', 'El escáner no lee la Pony Malta', 'data:image/jpeg;base64,AAAA', '{"version": 25}'::jsonb);
+select public.soporte_enviar('Nelly', '', 'data:image/jpeg;base64,BBBB'); -- solo foto, sin texto
+select pg_temp.debe_fallar($$select public.soporte_enviar('Nelly', '', null)$$, 'soporte_mensajes');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(jsonb_array_length(public.soporte_mios()), 2, 'la administradora ve los mensajes de la tendera');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d'); -- otra tienda
+select pg_temp.igual(jsonb_array_length(public.soporte_mios()), 0, 'otra tienda no ve la conversación');
+select pg_temp.debe_fallar($$select public.proveedor_soporte_lista()$$, 'Solo el proveedor');
+select pg_temp.debe_fallar($$select public.proveedor_soporte_responder(gen_random_uuid(), 'hola')$$, 'Solo el proveedor');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee'); -- el proveedor
+select pg_temp.igual(public.proveedor_soporte_sin_leer(), 2, 'al proveedor le llegan dos sin leer');
+select pg_temp.igual((public.proveedor_soporte_lista() -> 0 ->> 'sin_leer')::int, 2, 'la lista dice cuántos sin leer');
+select pg_temp.igual((public.proveedor_soporte_mensajes(:'tienda_a') -> 0 -> 'datos' ->> 'version')::int, 25, 'con los datos del celular');
+select pg_temp.igual(public.proveedor_soporte_sin_leer(), 0, 'al abrirla quedan leídos');
+select public.proveedor_soporte_responder(:'tienda_a', 'Ya lo reviso, gracias');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.soporte_sin_leer(), 1, 'a la tienda le llega la respuesta');
+select pg_temp.igual((public.soporte_mios() -> 2 ->> 'autor'), 'Soporte InvenLote', 'la respuesta es del soporte');
+select pg_temp.igual(public.soporte_sin_leer(), 0, 'al abrir el chat queda leída');
+-- suspendida: igual puede escribirle al proveedor
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_suspender(:'tienda_a', true, 'prueba');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((public.soporte_enviar('Ana', '¿Por qué no sincroniza?') ->> 'texto'), '¿Por qué no sincroniza?', 'suspendida igual escribe');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_suspender(:'tienda_a', false);
+-- la foto se borra a las 24 horas; el texto queda
+reset role;
+update public.soporte_mensajes set foto_vence = now() - interval '1 minute' where foto is not null;
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select count(*) from jsonb_array_elements(public.soporte_mios()) m where m ->> 'foto' is not null)::int, 0, 'la foto vencida se borró');
+select pg_temp.igual((public.soporte_mios() -> 0 ->> 'texto'), 'El escáner no lee la Pony Malta', 'el texto queda');
+select pg_temp.igual((public.soporte_mios() -> 0 ->> 'tenia_foto')::boolean, true, 'y se sabe que tenía foto');
+select pg_temp.igual((public.soporte_mios() -> 1 ->> 'tenia_foto')::boolean, true, 'el mensaje de solo foto sigue, sin la foto');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

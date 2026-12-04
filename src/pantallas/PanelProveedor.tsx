@@ -4,8 +4,16 @@ import { useEffect, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { MB, avisosSistema, diasSinUso, nivel, porcentaje, tamano, topesRepartidos, type ResumenSistema, type TiendaDelSistema } from '../nucleo/proveedor';
 import {
-  correoProveedor, crearCuentaProveedor, entrarProveedor, esProveedor, ponerMaxTiendas, ponerTope, resumenSistema, salirProveedor, suspenderTienda,
+  conversacionesSoporte, correoProveedor, crearCuentaProveedor, entrarProveedor, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
+  responderSoporte, resumenSistema, salirProveedor, suspenderTienda, type ConversacionSoporte,
 } from '../plataforma/proveedor';
+import { Conversacion } from '../componentes/Conversacion';
+import { IcoX } from '../componentes/iconos';
+import { juntar, ultimoCreado, type MensajeSoporte } from '../nucleo/soporte';
+import { fotoParaSoporte } from '../plataforma/soporte';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
+import { fechaConHora } from '../nucleo/fechas';
+import { ahora as ahoraIso, dia } from '../nucleo/tiempo';
 import { Pagina } from './Mas';
 import { textoError, useApp } from './contexto';
 
@@ -86,6 +94,8 @@ export default function PanelProveedor() {
             <Barra pct={pct} etiqueta="Espacio usado de la nube" />
             <p className="text-[13px] text-suave">Aviso al 70 % y al 85 %. Incluye lo que ocupa Supabase por dentro (unos 20 a 30 MB).</p>
           </Tarjeta>
+
+          <MensajesSoporte />
 
           {avisos.length > 0 && (
             <Tarjeta className="flex flex-col gap-1.5">
@@ -199,5 +209,85 @@ function EntrarProveedor({ alEntrar }: { alEntrar: () => void }) {
       <Boton variante="principal" ancho disabled={ocupado || !correo.trim() || !clave} onClick={() => void hacer(false)}>Entrar</Boton>
       <Boton variante="texto" ancho disabled={ocupado || !correo.trim() || !clave} onClick={() => void hacer(true)}>Crear mi cuenta de proveedor</Boton>
     </Tarjeta>
+  );
+}
+
+/** Los mensajes de las tiendas: cada conversación con cuántos sin leer. */
+function MensajesSoporte() {
+  const [lista, setLista] = useState<ConversacionSoporte[] | null>(null);
+  const [abierta, setAbierta] = useState<ConversacionSoporte | null>(null);
+  const [error, setError] = useState('');
+  const leer = () => conversacionesSoporte().then((l) => { setLista(l); setError(''); }).catch((e) => setError(textoError(e)));
+  useEffect(() => {
+    void leer();
+    const reloj = window.setInterval(() => void leer(), 60_000);
+    return () => window.clearInterval(reloj);
+  }, []);
+  const hoy = dia(ahoraIso());
+  const conMensajes = (lista ?? []).filter((c) => c.ultimo);
+  const nuevos = conMensajes.reduce((s, c) => s + c.sin_leer, 0);
+  return (
+    <Tarjeta className="flex flex-col gap-2">
+      <TituloSeccion>Mensajes de soporte{nuevos ? ` (${nuevos} nuevo${nuevos === 1 ? '' : 's'})` : ''}</TituloSeccion>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {lista && conMensajes.length === 0 && <p className="text-[14px] text-suave">Ninguna tienda ha escrito todavía.</p>}
+      {conMensajes.map((c) => (
+        <button key={c.tienda_id} type="button" onClick={() => setAbierta(c)} data-prueba="conversacion-soporte"
+          className="flex min-h-14 w-full items-center gap-3 border-b border-linea py-1.5 text-left last:border-0">
+          <span className="min-w-0 flex-1">
+            <span className="flex justify-between gap-2">
+              <b className="truncate">{c.tienda}</b>
+              <span className={`shrink-0 text-[12px] ${c.sin_leer ? 'font-semibold text-azul' : 'text-suave'}`}>{c.ultimo ? fechaConHora(c.ultimo, hoy) : ''}</span>
+            </span>
+            <span className="flex items-center justify-between gap-2">
+              <span className="truncate text-[13px] text-suave">{c.ultimo_texto}</span>
+              {c.sin_leer > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-azul px-1.5 text-[11px] font-bold text-white">{c.sin_leer}</span>}
+            </span>
+          </span>
+        </button>
+      ))}
+      {abierta && <ChatConTienda c={abierta} alCerrar={() => { setAbierta(null); void leer(); }} />}
+    </Tarjeta>
+  );
+}
+
+/** La conversación con una tienda, en pantalla completa. */
+function ChatConTienda({ c, alCerrar }: { c: ConversacionSoporte; alCerrar: () => void }) {
+  usarAtras(PRIORIDAD.ventana, alCerrar);
+  const [lista, setLista] = useState<MensajeSoporte[]>([]);
+  const [problema, setProblema] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    let actual: MensajeSoporte[] = [];
+    const traer = async () => {
+      try {
+        const nuevos = await mensajesSoporte(c.tienda_id, ultimoCreado(actual));
+        if (!vivo) return;
+        actual = juntar(actual, nuevos);
+        setLista(actual);
+        setProblema('');
+      } catch (e) { if (vivo) setProblema(textoError(e)); }
+    };
+    void traer();
+    const reloj = window.setInterval(() => void traer(), 15_000);
+    return () => { vivo = false; window.clearInterval(reloj); };
+  }, [c.tienda_id]);
+
+  async function enviar(texto: string, foto: string | null) {
+    const m = await responderSoporte(c.tienda_id, texto, foto);
+    setLista((l) => juntar(l, [m]));
+  }
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-fondo" role="dialog" aria-label={`Soporte de ${c.tienda}`} style={{ paddingTop: 'var(--sat)' }}>
+      <div className="flex min-h-14 items-center gap-2 bg-azul px-2 text-white">
+        <button type="button" onClick={alCerrar} aria-label="Cerrar la conversación" className="grid h-11 w-11 place-items-center"><IcoX /></button>
+        <div className="min-w-0">
+          <p className="truncate font-titulo text-[17px] font-semibold">{c.tienda}</p>
+          <p className="text-[12px] text-white/75">Soporte · las fotos se borran a las 24 horas</p>
+        </div>
+      </div>
+      {problema && <p className="bg-aviso-fondo px-3 py-1.5 text-[13px] font-semibold text-aviso">{problema}</p>}
+      <Conversacion mensajes={lista} soyProveedor alEnviar={enviar} alElegirFoto={fotoParaSoporte} verDatos vacio="Cargando la conversación…" />
+    </div>
   );
 }

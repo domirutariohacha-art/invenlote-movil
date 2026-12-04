@@ -4,6 +4,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config } from '../config';
 import { mensajeNube } from './nube';
 import type { ResumenSistema } from '../nucleo/proveedor';
+import type { MensajeSoporte } from '../nucleo/soporte';
+import { demoEnviar, demoLeer, demoLista, demoSinLeer } from './soporteDemo';
 
 let cliente: SupabaseClient | null = null;
 function nubeProveedor(): SupabaseClient {
@@ -28,6 +30,10 @@ const demo = {
 };
 function rpcDemo(nombre: string, args: Record<string, unknown>): unknown {
   if (nombre === 'es_proveedor') return true;
+  if (nombre === 'proveedor_soporte_lista') return demoLista();
+  if (nombre === 'proveedor_soporte_mensajes') return demoLeer(true, (args.p_desde as string) ?? null);
+  if (nombre === 'proveedor_soporte_responder') return demoEnviar(true, 'Soporte InvenLote', String(args.p_texto ?? ''), (args.p_foto as string) ?? null, null);
+  if (nombre === 'proveedor_soporte_sin_leer') return demoSinLeer(true);
   if (nombre === 'proveedor_resumen') return structuredClone(demo.r);
   const t = demo.r.tiendas.find((x) => x.id === args.p_tienda);
   if (nombre === 'proveedor_suspender' && t) { t.suspendida = !!args.p_suspender; t.motivo = args.p_suspender ? String(args.p_motivo ?? '') || null : null; }
@@ -79,25 +85,46 @@ export const suspenderTienda = (tienda: string, suspender: boolean, motivo?: str
 export const ponerTope = (tienda: string, mb: number) => rpc<void>('proveedor_tope', { p_tienda: tienda, p_mb: mb });
 export const ponerMaxTiendas = (n: number) => rpc<void>('proveedor_max_tiendas', { p_max: n });
 
+// ---------- soporte (lado del proveedor) ----------
+export interface ConversacionSoporte { tienda_id: string; tienda: string; sin_leer: number; ultimo: string | null; ultimo_texto: string | null }
+export const conversacionesSoporte = () => rpc<ConversacionSoporte[]>('proveedor_soporte_lista');
+export const mensajesSoporte = (tienda: string, desde: string | null) => rpc<MensajeSoporte[]>('proveedor_soporte_mensajes', { p_tienda: tienda, p_desde: desde });
+export const responderSoporte = (tienda: string, texto: string, foto: string | null) =>
+  rpc<MensajeSoporte>('proveedor_soporte_responder', { p_tienda: tienda, p_texto: texto, p_foto: foto });
+export const soporteSinLeerProveedor = () => rpc<number>('proveedor_soporte_sin_leer');
+
 /**
  * En el teléfono del proveedor (si entró al panel): revisa cada 6 horas el espacio y avisa con una notificación
  * al llegar al 70 % y al 85 % (una vez por nivel al día), para nunca pasarse del plan gratis.
  */
-export function vigilarUsoProveedor(avisar: (textos: string[]) => Promise<void>): () => void {
+export function vigilarUsoProveedor(avisar: (textos: string[], titulo?: string) => Promise<void>): () => void {
   let vivo = true;
   const revisar = async () => {
     try {
       if (!vivo || !(await correoProveedor()) || !(await esProveedor())) return;
+      await revisarSoporteProveedor(avisar);
       const { avisosSistema, nivel, porcentaje, MB } = await import('../nucleo/proveedor');
       const r = await resumenSistema();
       const n = nivel(porcentaje(r.usado, r.limite_mb * MB));
       const clave = `aviso_nube:${new Date().toISOString().slice(0, 10)}:${n}`;
       if (n === 'bien') return;
       try { if (localStorage.getItem(clave)) return; localStorage.setItem(clave, '1'); } catch { /* sin almacenamiento */ }
-      await avisar(avisosSistema(r, Date.now()).slice(0, 3));
+      await avisar(avisosSistema(r, Date.now()).slice(0, 3), 'InvenLote: espacio en la nube');
     } catch { /* sin internet o sin panel: se revisa otro rato */ }
   };
   const primera = window.setTimeout(() => void revisar(), 30_000);
   const reloj = window.setInterval(() => void revisar(), 6 * 3600_000);
-  return () => { vivo = false; window.clearTimeout(primera); window.clearInterval(reloj); };
+  // los mensajes de soporte se revisan más seguido (cada 3 minutos, con la app abierta)
+  const soporte = window.setInterval(() => { void (async () => {
+    try { if (vivo && (await correoProveedor()) && (await esProveedor())) await revisarSoporteProveedor(avisar); } catch { /* otro rato */ }
+  })(); }, 3 * 60_000);
+  return () => { vivo = false; window.clearTimeout(primera); window.clearInterval(reloj); window.clearInterval(soporte); };
+}
+
+let avisadosProveedor = 0;
+/** Notifica al proveedor cuando hay mensajes de soporte nuevos (una vez por cada cantidad nueva). */
+async function revisarSoporteProveedor(avisar: (textos: string[], titulo?: string) => Promise<void>) {
+  const n = await soporteSinLeerProveedor();
+  if (n > avisadosProveedor) await avisar([n === 1 ? 'Una tienda le escribió.' : `Tiene ${n} mensajes de tiendas sin leer.`], 'InvenLote: mensaje de soporte');
+  avisadosProveedor = n;
 }
