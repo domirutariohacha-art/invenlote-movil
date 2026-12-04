@@ -107,6 +107,8 @@ function HojaSinFondo({ imagen, alCerrar, alUsar }: { imagen: Imagen; alCerrar: 
       .catch((e) => { if (vivo) setProblema(textoError(e)); });
     return () => { vivo = false; };
   }, [imagen.grande, intento]);
+  // si falló mientras la hoja está abierta y la herramienta termina de descargarse sola, se intenta otra vez solo
+  useEffect(() => { if (problema && herramienta.cual === 'lista') setIntento((n) => n + 1); }, [herramienta.cual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cuadro = 'h-36 w-36 rounded-m border border-linea object-cover';
   return (

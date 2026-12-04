@@ -82,3 +82,12 @@ export function sobreBlanco(rgba: Uint8ClampedArray, alfa: Float32Array): Uint8C
   }
   return r;
 }
+
+/**
+ * Cuánto esperar antes de volver a intentar descargar la herramienta después de `fallos` intentos fallidos:
+ * 1 min, 5 min, 15 min, 30 min y después cada hora. Así se reintenta sola sin gastar batería ni datos.
+ */
+export function esperaReintento(fallos: number): number {
+  const minutos = [1, 5, 15, 30][fallos - 1] ?? 60;
+  return minutos * 60_000;
+}

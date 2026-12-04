@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { GoogleSubjectSegmentationModuleInstallState as Estado, SubjectSegmentation } from '@capacitor-mlkit/subject-segmentation';
-import { cajaDelObjeto, cuadradoCentrado, mascaraPorDiferencia, sobreBlanco, suavizar } from '../nucleo/fondo';
+import { cajaDelObjeto, cuadradoCentrado, esperaReintento, mascaraPorDiferencia, sobreBlanco, suavizar } from '../nucleo/fondo';
 
 const LADO_TRABAJO = 720; // la foto se analiza a este tamaño (suficiente y rápido)
 const LADO_FINAL = 320; // como todas las fotos de productos
@@ -79,6 +79,38 @@ export function prepararHerramienta(otraVez = false): Promise<boolean> {
     }
   })();
   return preparando;
+}
+
+/**
+ * Deja la herramienta descargándose sola, sin que nadie tenga que hacer nada: el primer intento a los pocos segundos
+ * y, si falla, otra vez a 1, 5, 15 y 30 minutos y luego cada hora. También apenas vuelve el internet o se vuelve
+ * a la app. Para cuando ya quedó lista. Devuelve cómo detenerlo.
+ */
+export function vigilarHerramienta(primeraEspera = 15_000): () => void {
+  if (!puedeQuitarFondo()) return () => {};
+  let fallos = 0;
+  let reloj: number | undefined;
+  let vivo = true;
+  const intentar = async () => {
+    window.clearTimeout(reloj);
+    if (!vivo || estado.cual === 'lista') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return; // se intenta cuando vuelva el internet
+    const listo = await prepararHerramienta(true);
+    if (!vivo || listo) return;
+    fallos++;
+    reloj = window.setTimeout(() => void intentar(), esperaReintento(fallos));
+  };
+  const conInternet = () => void intentar();
+  const alVolver = () => { if (document.visibilityState === 'visible' && estado.cual === 'fallo') void intentar(); };
+  reloj = window.setTimeout(() => void intentar(), primeraEspera);
+  window.addEventListener('online', conInternet);
+  document.addEventListener('visibilitychange', alVolver);
+  return () => {
+    vivo = false;
+    window.clearTimeout(reloj);
+    window.removeEventListener('online', conInternet);
+    document.removeEventListener('visibilitychange', alVolver);
+  };
 }
 
 // ---------- quitar el fondo ----------

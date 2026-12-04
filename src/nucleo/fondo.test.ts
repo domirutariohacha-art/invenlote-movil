@@ -50,3 +50,10 @@ describe('quitar el fondo', () => {
     expect([...blanco.slice(i, i + 4)]).toEqual([200, 30, 30, 255]);
   });
 });
+
+describe('la herramienta se reintenta sola', () => {
+  it('cada vez espera más: 1, 5, 15, 30 minutos y luego cada hora', async () => {
+    const { esperaReintento } = await import('./fondo');
+    expect([1, 2, 3, 4, 5, 9].map((n) => esperaReintento(n) / 60_000)).toEqual([1, 5, 15, 30, 60, 60]);
+  });
+});
