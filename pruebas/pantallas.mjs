@@ -73,6 +73,13 @@ await foto(p, '06_cobrar');
 await p.getByRole('button', { name: 'Cobrar $ 7.000' }).click();
 assert.equal(await p.locator('[data-prueba=vueltas]').textContent(), '$ 3.000');
 await foto(p, '07_vueltas');
+// el recibo como imagen, con el diseño de DomiRuta
+await p.getByRole('button', { name: 'Ver y mandar el recibo' }).click();
+await p.locator('[data-prueba=recibo]').waitFor();
+assert.ok(await p.locator('[data-prueba=recibo]').evaluate((i) => i.naturalWidth === 640 && i.naturalHeight > 600), 'el recibo es una imagen');
+await p.locator('[data-prueba=recibo]').screenshot({ path: 'pruebas/capturas/07b_recibo.png' });
+await foto(p, '07c_hoja_recibo');
+await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Nueva venta' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
 
@@ -185,7 +192,7 @@ await p.getByText('Anulado').first().waitFor();
 assert.equal(await p.locator('[data-prueba=total-gastos]').textContent(), '$ 195.000', 'lo anulado no cuenta');
 await ir(p, 'Gastos', 'Gastos fijos');
 await p.getByText('Arriendo del local').waitFor();
-await p.getByText('Vence en 2 días').waitFor();
+await p.getByText(/vence en 2 días/).waitFor();
 await foto(p, '26_fijos');
 await ir(p, 'Gastos', 'Presupuesto');
 await p.getByText('92% usado').waitFor(); // servicios: 85.000 + 98.000 de 200.000
@@ -204,6 +211,29 @@ await foto(p, '29_flujo');
 await ir(p, 'Caja', 'Turno y cierre de caja');
 await p.getByText('Hay un gasto fijo por pagar').waitFor();
 await foto(p, '30_aviso_fijos');
+// tanda 3b: mi negocio, exportar e importar
+await ir(p, 'Configuración', 'Mi negocio');
+assert.equal(await p.getByLabel('Nombre del negocio').inputValue(), 'Tienda La Florida');
+await p.getByLabel('Nota al final (opcional)').fill('Cambios con la factura dentro de 8 días');
+await foto(p, '31_mi_negocio');
+await p.getByRole('button', { name: 'Guardar', exact: true }).click();
+await p.getByText('Datos del negocio guardados').waitFor();
+await ir(p, 'Caja', 'Exportar a Excel');
+await foto(p, '32_exportar');
+const [bajado] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /Sacar el Excel/ }).click()]);
+assert.match(bajado.suggestedFilename(), /^Tienda-La-Florida_.*\.xlsx$/);
+const bytesXlsx = await (await import('node:fs/promises')).readFile(await bajado.path());
+assert.equal(bytesXlsx[0], 0x50, 'es un zip (xlsx)');
+await ir(p, 'Inventario', 'Importar desde Excel');
+await foto(p, '33_importar');
+const [selector] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: /Escoger archivo/ }).click()]);
+await selector.setFiles({ name: 'lista.csv', mimeType: 'text/csv',
+  buffer: Buffer.from('Nombre;Código;Categoría;Unidad;Precio de venta;Costo;Cantidad;Mínimo\nGaseosa 400 ml;;Bebidas;und;2.500;1.800;24;6\nQueso costeño;;Lácteos;lb;14.000;;5;1\nSin precio;;;;;;;\n') });
+await p.getByText('Fila 4:').waitFor();
+assert.equal(await p.locator('[data-prueba=nuevos]').textContent(), '2');
+await foto(p, '34_importar_revision');
+await p.getByRole('button', { name: 'Cargar 2 producto(s)' }).click();
+await p.getByText('Gaseosa 400 ml').waitFor();
 await p.close();
 
 // 5. Celular con notch y barra de gestos: Capacitor pone estas variables; aquí se imitan

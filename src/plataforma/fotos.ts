@@ -20,3 +20,34 @@ export async function achicarFoto(archivo: File, lado = 320): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+/** Logo del negocio: se conserva la forma (sin recortar) y queda de máximo 360 x 180 px en PNG. */
+export async function achicarLogo(archivo: File): Promise<string> {
+  if (!archivo.type.startsWith('image/')) throw new Error('Escoja una imagen');
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, mal) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => mal(new Error('No se pudo leer la imagen'));
+      i.src = url;
+    });
+    const k = Math.min(1, 360 / img.width, 180 / img.height);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    // un logo sencillo queda liviano en PNG; si es una foto, en JPEG sobre blanco para que viaje rápido a la nube
+    let url = c.toDataURL('image/png');
+    if (url.length > 120_000) {
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      url = c.toDataURL('image/jpeg', 0.85);
+    }
+    return url;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

@@ -55,6 +55,8 @@ export async function pagar(db: Db, quien: Usuario, turnoId: string | null, tipo
   await exigirCartera(db, quien);
   valor = Math.round(valor);
   if (!(valor > 0)) throw new Error('El valor debe ser mayor que cero');
+  const tienda = await tiendaId(db);
+  return db.transaccion(async (db) => {
   const [d] = await db.consultar<{ total: number; pagado: number }>(
     tipo === 'COMPRA'
       ? `select total, coalesce((select sum(valor) from pagos where tipo = 'COMPRA' and documento_id = c.id and borrado = 0), 0) pagado from compras c where id = ? and forma = 'CREDITO'`
@@ -67,7 +69,8 @@ export async function pagar(db: Db, quien: Usuario, turnoId: string | null, tipo
   await db.ejecutar(
     `insert into pagos (id, tienda_id, creado, cambiado, tipo, documento_id, valor, medio, turno_id, usuario_id, nota, fecha)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [nuevoId(), await tiendaId(db), t, t, tipo, documentoId, valor, medio, medio === 'EFECTIVO' ? turnoId : null, quien.id, nota?.trim() || null, t]);
+    [nuevoId(), tienda, t, t, tipo, documentoId, valor, medio, medio === 'EFECTIVO' ? turnoId : null, quien.id, nota?.trim() || null, t]);
+  });
 }
 
 export async function pagosDe(db: Db, documentoId: string) {
@@ -89,6 +92,10 @@ export interface Presupuesto {
 }
 
 const exigirGastos = (u: Usuario) => exigir(u, Permiso.REGISTRAR_GASTOS, 'No tiene permiso para registrar gastos');
+async function exigirAdminGastos(db: Db, u: Usuario) {
+  if (u.rol !== 'ADMIN') throw new Error('Solo un administrador puede cambiar el presupuesto');
+  await exigirCelularAdmin(db);
+}
 
 /** Cada categoría con lo presupuestado y lo gastado del mes ('AAAA-MM'); primero las más pasadas. */
 export async function presupuesto(db: Db, quien: Usuario, mes: string): Promise<Presupuesto[]> {
@@ -117,14 +124,17 @@ async function ponerPresupuesto(db: Db, categoriaId: string, mes: string, valor:
 
 /** Pone el presupuesto de una categoría: solo para ese mes, o para todos los meses. */
 export async function asignarPresupuesto(db: Db, quien: Usuario, categoriaId: string, mes: string, valor: number, todosLosMeses: boolean): Promise<void> {
-  exigirGastos(quien);
+  await exigirAdminGastos(db, quien);
   if (valor < 0) throw new Error('El presupuesto no puede ser negativo');
   await ponerPresupuesto(db, categoriaId, todosLosMeses ? '*' : mes, Math.round(valor));
+  // si ahora vale para todos los meses, el valor propio de este mes ya no debe taparlo
+  if (todosLosMeses) await db.ejecutar(`update presupuestos set borrado = 1, cambiado = ?, pendiente = 1 where categoria_id = ? and mes = ? and borrado = 0`,
+    [ahora(), categoriaId, mes]);
 }
 
 /** Copia a este mes los valores del mes anterior que eran solo de ese mes. Devuelve cuántos copió. */
 export async function copiarMesAnterior(db: Db, quien: Usuario, mes: string): Promise<number> {
-  exigirGastos(quien);
+  await exigirAdminGastos(db, quien);
   const antes = await db.consultar<{ categoria_id: string; valor: number }>(
     `select categoria_id, valor from presupuestos p where mes = ? and borrado = 0
        and not exists (select 1 from presupuestos q where q.categoria_id = p.categoria_id and q.mes = ? and q.borrado = 0)`,

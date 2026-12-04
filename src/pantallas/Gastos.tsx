@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
-import { CampoPesos, EscogerForma, EscogerMedio, SelectorMes, fechaCorta, textoVence } from '../componentes/formularios';
+import { CampoPesos, EscogerForma, EscogerMedio, SelectorMes, fechaCorta, nombreMes, textoVence } from '../componentes/formularios';
 import {
   anularGasto, guardarCategoriaGasto, guardarFijo, listarCategoriasGasto, listarFijos, listarGastos, pagarFijo, registrarGasto,
   type CategoriaGasto, type FijoConFecha, type FormaGasto, type GastoEnLista,
@@ -35,13 +35,16 @@ function useCategorias() {
 
 /** Cuando todavía no hay categorías: explica y ofrece crear las básicas. */
 function SinCategorias({ alCrear }: { alCrear: () => void }) {
-  const { db, usuario, irA } = useApp();
+  const { db, usuario, tienda, irA } = useApp();
   const [error, setError] = useState('');
   async function crear() {
     try {
       for (const c of BASICAS) await guardarCategoriaGasto(db, usuario, c);
       alCrear();
     } catch (e) { setError(textoError(e)); }
+  }
+  if (!(usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN')) {
+    return <Tarjeta><p className="text-[15px]">Todavía no hay categorías de gastos. La administradora las crea en su celular; después toque Actualizar.</p></Tarjeta>;
   }
   return (
     <Tarjeta className="flex flex-col gap-2">
@@ -102,7 +105,7 @@ export default function Gastos() {
                   <span className={`block truncate font-semibold ${g.anulado ? 'text-suave line-through' : ''}`}>{g.descripcion}</span>
                   <span className="text-[13px] text-suave">
                     {fechaCorta(g.fecha)} · {g.categoria} · {g.anulado ? <b className="text-error">Anulado</b>
-                      : debe > 0 ? <b className="text-aviso">Se deben {pesos(debe)}</b> : nombreMedio(g.medio)}
+                      : debe > 0 ? <b className="text-aviso">{tienda.rol === 'ADMIN' ? `Se deben ${pesos(debe)}` : 'A crédito'}</b> : nombreMedio(g.medio)}
                   </span>
                 </span>
                 <b className={g.anulado ? 'text-suave line-through' : ''}>{pesos(g.valor)}</b>
@@ -234,7 +237,9 @@ function VerGasto({ gasto: g, puedeAnular, alCerrar, alAnular }: { gasto: GastoE
 
 /** Menú › Gastos › Gastos fijos: lo que se paga cada mes (arriendo, servicios), con aviso cuando se acerca. */
 export function GastosFijos() {
-  const { db, usuario, avisar } = useApp();
+  const { db, usuario, tienda, avisar } = useApp();
+  const arma = usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN'; // solo la administradora agrega o cambia fijos
+  const [pagandoAhora, setPagandoAhora] = useState(false);
   const [lista, setLista] = useState<FijoConFecha[]>([]);
   const [cats, leerCats] = useCategorias();
   const [editar, setEditar] = useState<Partial<FijoConFecha> | null>(null);
@@ -244,20 +249,22 @@ export function GastosFijos() {
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pagar(f: FijoConFecha) {
+    if (pagandoAhora) return;
     setError('');
+    setPagandoAhora(true);
     try {
       const t = await turnoAbierto(db, usuario);
       await pagarFijo(db, usuario, f.id, t?.id ?? null);
-      avisar(`${f.nombre} quedó pagado este mes.`);
+      avisar(`${f.nombre} de ${nombreMes(f.periodo).split(' ')[0]} quedó pagado.`);
       setPagando(null);
       await leer();
-    } catch (e) { setError(textoError(e)); }
+    } catch (e) { setError(textoError(e)); } finally { setPagandoAhora(false); }
   }
 
   const nombreCat = (id?: string) => cats?.find((c) => c.id === id)?.nombre ?? '';
   return (
     <Pagina titulo="Gastos fijos">
-      {cats?.length === 0 ? <SinCategorias alCrear={leerCats} /> : (
+      {cats?.length === 0 ? <SinCategorias alCrear={leerCats} /> : arma && (
         <Boton variante="principal" ancho onClick={() => setEditar({ medio: 'EFECTIVO' })}>Agregar gasto fijo</Boton>
       )}
       <p className="text-[13px] text-suave">Lo que se paga todos los meses. Cuando falten 5 días o menos, sale el aviso en la Caja.</p>
@@ -267,11 +274,11 @@ export function GastosFijos() {
           const v = textoVence(f.diasPara);
           return (
             <li key={f.id} className={`${fila} ${f.activo ? '' : 'opacity-60'}`}>
-              <button className="min-w-0 flex-1 text-left" onClick={() => setEditar(f)} aria-label={`Editar ${f.nombre}`}>
+              <button className="min-w-0 flex-1 text-left" onClick={() => arma && setEditar(f)} aria-label={arma ? `Editar ${f.nombre}` : f.nombre}>
                 <span className="block truncate font-semibold">{f.nombre}</span>
                 <span className="text-[13px] text-suave">
                   {pesos(f.valor)} · día {f.dia} · {!f.activo ? 'Pausado' : f.pagadoEsteMes
-                    ? <b className="text-exito">Pagado este mes</b> : <b className={v.clase}>{v.texto}</b>}
+                    ? <b className="text-exito">Al día</b> : <b className={v.clase}>{nombreMes(f.periodo).split(' ')[0]}: {v.texto.toLowerCase()}</b>}
                 </span>
               </button>
               {f.activo && !f.pagadoEsteMes && <Boton variante="texto" className="px-3" onClick={() => setPagando(f)}>Pagar</Boton>}
@@ -281,10 +288,10 @@ export function GastosFijos() {
       </ul>
       {pagando && (
         <Hoja titulo={`Pagar ${pagando.nombre}`} alCerrar={() => setPagando(null)}>
-          <p className="text-[15px]">Se anota un gasto de <b>{pesos(pagando.valor)}</b> en «{nombreCat(pagando.categoriaId)}», pagado con {nombreMedio(pagando.medio)}.</p>
+          <p className="text-[15px]">Se anota el pago de <b>{nombreMes(pagando.periodo)}</b>: <b>{pesos(pagando.valor)}</b> en «{nombreCat(pagando.categoriaId)}», pagado con {nombreMedio(pagando.medio)}.</p>
           {pagando.medio === 'EFECTIVO' && <p className="mt-1 text-[13px] text-suave">Si tiene turno abierto, sale de la caja.</p>}
           {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
-          <Boton variante="secundario" ancho className="mt-3" onClick={() => pagar(pagando)}>Sí, ya lo pagué</Boton>
+          <Boton variante="secundario" ancho className="mt-3" disabled={pagandoAhora} onClick={() => pagar(pagando)}>{pagandoAhora ? 'Guardando…' : 'Sí, ya lo pagué'}</Boton>
         </Hoja>
       )}
       {editar && cats && <EditarFijo fijo={editar} categorias={cats} alCerrar={() => setEditar(null)} alGuardar={async () => { setEditar(null); await leer(); }} />}

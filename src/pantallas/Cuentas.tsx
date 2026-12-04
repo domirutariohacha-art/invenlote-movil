@@ -75,13 +75,16 @@ function HojaPago({ doc, alCerrar, alPagar }: { doc: Documento; alCerrar: () => 
     turnoAbierto(db, usuario).then((t) => setTurno(t?.id ?? null));
   }, [db, usuario, doc.id]);
 
+  const [guardando, setGuardando] = useState(false);
   async function guardar() {
+    if (guardando) return;
     setError('');
+    setGuardando(true);
     try {
       await pagar(db, usuario, turno, doc.tipo, doc.id, valor, medio as Exclude<Medio, 'FIADO'>, nota);
       avisar(valor === doc.saldo ? 'Cuenta pagada completa.' : `Abono de ${pesos(valor)} guardado.`);
       alPagar();
-    } catch (e) { setError(textoError(e)); }
+    } catch (e) { setError(textoError(e)); } finally { setGuardando(false); }
   }
 
   return (
@@ -99,7 +102,7 @@ function HojaPago({ doc, alCerrar, alPagar }: { doc: Documento; alCerrar: () => 
         {medio === 'EFECTIVO' && <Mensaje tipo="info">{turno ? 'Sale de la caja de su turno.' : 'No tiene turno abierto: no se descuenta de la caja.'}</Mensaje>}
         <Campo etiqueta="Nota (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} />
         {error && <Mensaje tipo="error">{error}</Mensaje>}
-        <Boton variante="principal" ancho onClick={guardar}>Guardar pago</Boton>
+        <Boton variante="principal" ancho disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar pago'}</Boton>
         {historial.length > 0 && (
           <div>
             <TituloSeccion>Pagos anteriores</TituloSeccion>

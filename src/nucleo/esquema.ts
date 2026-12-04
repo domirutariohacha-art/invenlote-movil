@@ -10,7 +10,7 @@ const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
 export const TABLAS_SYNC = [
   'usuarios', 'categorias', 'productos', 'clientes', 'proveedores', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos',
   'anulaciones', 'abonos', 'compras', 'compra_lineas', 'movimientos',
-  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos',
+  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos', 'negocio',
 ] as const;
 
 /** Todas las tablas locales. */
@@ -82,6 +82,13 @@ const MIGRACIONES: string[] = [
     medio TEXT NOT NULL, turno_id TEXT, usuario_id TEXT NOT NULL, nota TEXT, fecha TEXT NOT NULL);
   CREATE INDEX gastos_fecha ON gastos(fecha);
   CREATE INDEX pagos_documento ON pagos(documento_id);
+  `,
+  // Tanda 3b: datos del negocio para el comprobante (una sola fila, id = tienda)
+  `
+  CREATE TABLE negocio (${COMUNES}, nombre TEXT NOT NULL, nit TEXT NOT NULL DEFAULT '', direccion TEXT NOT NULL DEFAULT '',
+    telefono TEXT NOT NULL DEFAULT '', ciudad TEXT NOT NULL DEFAULT '', regimen TEXT NOT NULL DEFAULT '',
+    gracias TEXT NOT NULL DEFAULT '', pie TEXT NOT NULL DEFAULT '', logo TEXT);
+  ALTER TABLE gastos ADD COLUMN periodo TEXT;
   `,
 ];
 

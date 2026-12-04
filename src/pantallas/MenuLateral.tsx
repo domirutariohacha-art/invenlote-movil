@@ -26,6 +26,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'faltantes', texto: 'Lo que se está acabando', ver: true },
       { ruta: 'kardex', texto: 'Movimientos (kárdex)', ver: true },
       { ruta: 'valor', texto: 'Valor del inventario', ver: p(Permiso.VER_COSTOS) && admin },
+      { ruta: 'importar', texto: 'Importar desde Excel', ver: p(Permiso.EDITAR_PRODUCTOS) },
     ] },
     { id: 'compras', texto: 'Compras', icono: 'lote', ver: p(Permiso.REGISTRAR_COMPRAS) && admin, opciones: [
       { ruta: 'compra', texto: 'Nueva compra', ver: true },
@@ -35,8 +36,8 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
     { id: 'gastos', texto: 'Gastos', icono: 'subir', ver: p(Permiso.REGISTRAR_GASTOS), opciones: [
       { ruta: 'gastos', texto: 'Gastos del mes', ver: true },
       { ruta: 'gastosFijos', texto: 'Gastos fijos', ver: true },
-      { ruta: 'presupuesto', texto: 'Presupuesto', ver: true },
-      { ruta: 'gastoCategorias', texto: 'Categorías de gastos', ver: true },
+      { ruta: 'presupuesto', texto: 'Presupuesto', ver: usuario.rol === 'ADMIN' && admin },
+      { ruta: 'gastoCategorias', texto: 'Categorías de gastos', ver: usuario.rol === 'ADMIN' && admin },
     ] },
     { id: 'cuentas', texto: 'Cuentas', icono: 'notas', ver: true, opciones: [
       { ruta: 'clientes', texto: 'Cuentas por cobrar (fiado)', ver: true },
@@ -47,10 +48,12 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'turno', texto: 'Turno y cierre de caja', ver: true },
       { ruta: 'ventas', texto: 'Ventas del día', ver: true },
       { ruta: 'reportes', texto: 'Reportes', ver: true },
+      { ruta: 'exportar', texto: 'Exportar a Excel', ver: usuario.rol === 'ADMIN' && admin },
     ] },
   ];
   const ajustes: Grupo[] = [
     { id: 'config', texto: 'Configuración', ver: p(Permiso.ADMIN_USUARIOS) && admin, opciones: [
+      { ruta: 'negocio', texto: 'Mi negocio', ver: true },
       { ruta: 'usuarios', texto: 'Usuarios', ver: true },
       { ruta: 'celulares', texto: 'Celulares', ver: true },
     ] },

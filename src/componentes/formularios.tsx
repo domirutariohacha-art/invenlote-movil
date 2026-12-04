@@ -1,7 +1,8 @@
 // Piezas de formulario que se repiten en gastos y cuentas.
 import { MEDIOS_VISIBLES, type Medio } from '../nucleo/ventas';
 import { leerPesos, pesos } from '../nucleo/pesos';
-import { mesSiguiente } from '../nucleo/fechas';
+import { mesSiguiente, nombreMes } from '../nucleo/fechas';
+export { nombreMes };
 
 /** Los logos de pago de DomiRuta para escoger con qué se paga (sin fiado). */
 export function EscogerMedio({ valor, alCambiar, etiqueta = 'Medio de pago' }:
@@ -49,8 +50,6 @@ export function EscogerForma({ valor, alCambiar }: { valor: 'CONTADO' | 'CREDITO
   );
 }
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-export const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
 
 /** ‹ diciembre 2026 › para moverse de mes. */
 export function SelectorMes({ mes, alCambiar }: { mes: string; alCambiar: (m: string) => void }) {

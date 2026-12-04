@@ -3,7 +3,7 @@ import { Boton, Hoja, Mensaje } from '../componentes/ui';
 import { MEDIOS_VISIBLES, cobrar, nombreMedio, type Medio, type Pago, type Venta } from '../nucleo/ventas';
 import type { Carrito } from '../nucleo/carrito';
 import { leerPesos, pesos } from '../nucleo/pesos';
-import { compartirTexto } from '../plataforma/compartir';
+import { HojaComprobante } from './Documentos';
 import { textoError, useApp } from './contexto';
 import { EscogerCliente } from './Clientes';
 import type { ClienteConSaldo } from '../nucleo/clientes';
@@ -13,7 +13,7 @@ const BILLETES = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
 /** Cobrar: escoger el medio, lo que entrega el cliente y las vueltas. Se puede pagar con varios medios. */
 export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
   { carrito: Carrito; turnoId: string; alCerrar: () => void; alTerminar: () => void }) {
-  const { db, usuario, tienda, recargarCatalogo } = useApp();
+  const { db, usuario, recargarCatalogo } = useApp();
   const total = carrito.total();
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [medio, setMedio] = useState<Medio>('EFECTIVO');
@@ -23,6 +23,7 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
   const [ocupado, setOcupado] = useState(false);
   const [cliente, setCliente] = useState<ClienteConSaldo | null>(null);
   const [escogiendo, setEscogiendo] = useState(false);
+  const [recibo, setRecibo] = useState(false);
 
   const yaPagado = pagos.reduce((s, p) => s + p.valor, 0);
   const falta = total - yaPagado;
@@ -52,11 +53,6 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
   }
 
   if (venta) {
-    const lineas = carrito.lineas.map((l) => `${l.nombre} x${String(l.cantidad).replace('.', ',')}  ${pesos(l.total)}`);
-    const comprobante = [tienda.tienda, `Venta ${venta.numero}`, new Date().toLocaleString('es-CO'), '', ...lineas, '',
-      `Total: ${pesos(venta.total)}`, ...todos.map((p) => `${nombreMedio(p.medio)}: ${pesos(p.valor)}`),
-      venta.vueltas > 0 ? `Vueltas: ${pesos(venta.vueltas)}` : '', '', 'Comprobante de venta. No es factura electrónica.']
-      .filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
     return (
       <Hoja titulo="Venta guardada" alCerrar={alTerminar}>
         <div className="flex flex-col items-center gap-1 py-2 text-center">
@@ -70,10 +66,9 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
         </div>
         <div className="mt-3 flex flex-col gap-2">
           <Boton variante="principal" ancho onClick={alTerminar}>Nueva venta</Boton>
-          <Boton variante="texto" ancho onClick={() => compartirTexto(`Venta ${venta.numero}`, comprobante).catch(() => {})}>
-            Compartir comprobante
-          </Boton>
+          <Boton variante="texto" ancho onClick={() => setRecibo(true)}>Ver y mandar el recibo</Boton>
         </div>
+        {recibo && <HojaComprobante ventaId={venta.id} alCerrar={() => setRecibo(false)} />}
       </Hoja>
     );
   }

@@ -8,6 +8,7 @@ import { cambiarActivo, cambiarPermisos, cambiarPin, crearUsuario, idDueno, list
 import { pesos } from '../nucleo/pesos';
 import { ahora, dia } from '../nucleo/tiempo';
 import { nubeTienda } from '../plataforma/nube';
+import { HojaComprobante } from './Documentos';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
 import QRCode from 'qrcode';
@@ -71,6 +72,7 @@ export function VentasHoy({ alVolver }: { alVolver?: () => void }) {
   const [lista, setLista] = useState<VentaDelDia[]>([]);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [lineas, setLineas] = useState<{ nombre: string; cantidad: number; total: number }[]>([]);
+  const [recibo, setRecibo] = useState<string | null>(null);
   const leer = () => ventasDelDia(db, fecha).then(setLista);
   useEffect(() => { void leer(); }, [fecha]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -116,12 +118,16 @@ export function VentasHoy({ alVolver }: { alVolver?: () => void }) {
                 {lineas.map((l, i) => (
                   <p key={i} className="flex justify-between py-1"><span>{l.nombre} x{String(l.cantidad).replace('.', ',')}</span><span>{pesos(l.total)}</span></p>
                 ))}
-                {usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN' && !v.anulada && <Boton variante="peligro" onClick={() => anular(v)}>Anular venta</Boton>}
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <Boton variante="texto" className="px-2" onClick={() => setRecibo(v.id)}>Ver recibo</Boton>
+                  {usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN' && !v.anulada && <Boton variante="peligro" className="px-2" onClick={() => anular(v)}>Anular venta</Boton>}
+                </div>
               </div>
             )}
           </li>
         ))}
       </ul>
+      {recibo && <HojaComprobante ventaId={recibo} alCerrar={() => setRecibo(null)} />}
     </Pagina>
   );
 }

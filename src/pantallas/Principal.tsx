@@ -11,6 +11,7 @@ import Compras, { NuevaCompra, Proveedores } from './Compras';
 import { Categorias, Kardex, Valor } from './Inventario';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
+import { ExportarExcel, ImportarProductos, MiNegocio } from './Documentos';
 import { Celulares, Nube, Reportes, Usuarios, VentasHoy } from './Mas';
 
 /** Abajo, lo que se usa a cada rato (máximo 4, como pide el manual); lo demás en el menú lateral. */
@@ -60,6 +61,9 @@ export default function Principal() {
           {ruta === 'usuarios' && <Usuarios />}
           {ruta === 'celulares' && <Celulares />}
           {ruta === 'nube' && <Nube />}
+          {ruta === 'negocio' && <MiNegocio />}
+          {ruta === 'exportar' && <ExportarExcel />}
+          {ruta === 'importar' && <ImportarProductos />}
         </div>
         <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
           {ABAJO.map(({ ruta: r, texto }) => (

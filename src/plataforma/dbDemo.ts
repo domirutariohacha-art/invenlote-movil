@@ -10,6 +10,7 @@ import { guardarCliente } from '../nucleo/clientes';
 import { guardarProveedor, registrarCompra } from '../nucleo/compras';
 import { guardarCategoriaGasto, guardarFijo, registrarGasto } from '../nucleo/gastos';
 import { asignarPresupuesto } from '../nucleo/cartera';
+import { guardarNegocio } from '../nucleo/negocio';
 import { listarProductos } from '../nucleo/productos';
 import { ahora, dia } from '../nucleo/tiempo';
 import { sumarDias } from '../nucleo/fechas';
@@ -59,5 +60,7 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   await guardarFijo(db, duena, { nombre: 'Arriendo del local', categoriaId: arriendo.id, valor: 600000, dia: Number(sumarDias(hoy, 2).slice(8, 10)), medio: 'TRANSFERENCIA' });
   await asignarPresupuesto(db, duena, servicios.id, hoy.slice(0, 7), 200000, true);
   await asignarPresupuesto(db, duena, bolsas.id, hoy.slice(0, 7), 15000, true);
+  await guardarNegocio(db, duena, { nombre: 'Tienda La Florida', nit: '1.118.555.222-3', direccion: 'Calle 15 # 8-20', telefono: '300 123 4567',
+    ciudad: 'Riohacha, La Guajira', regimen: 'No responsable de IVA', gracias: 'GRACIAS POR SU COMPRA', pie: '' });
   return db;
 }

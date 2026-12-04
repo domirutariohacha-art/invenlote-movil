@@ -1,0 +1,151 @@
+// Cargar muchos productos de una vez desde Excel o CSV. Primero se revisa (sin tocar nada) y luego se aplica.
+import type { Db } from './db';
+import type { Celda } from './excel';
+import { Permiso, exigir } from './permisos';
+import { normalizar } from './catalogo';
+import { guardarCategoria, guardarProducto, listarCategorias, listarProductos, puedeVerCostos, type Unidad } from './productos';
+import type { Usuario } from './usuarios';
+
+export const ENCABEZADOS = ['Nombre', 'Código', 'Categoría', 'Unidad', 'Precio de venta', 'Costo', 'Cantidad', 'Mínimo'];
+
+/** Filas de la plantilla: encabezados y dos ejemplos. */
+export function plantillaProductos(): Celda[][] {
+  return [ENCABEZADOS, ['Arroz Diana 500 g', '7702511000014', 'Granos', 'und', 2500, 2000, 24, 6], ['Azúcar', '', 'Granos', 'lb', 3000, 2400, 50, 10]];
+}
+
+type Campo = 'nombre' | 'codigo' | 'categoria' | 'unidad' | 'precio' | 'costo' | 'cantidad' | 'minimo';
+/** Palabras con que puede venir cada columna (sin tildes, en minúscula). */
+const SINONIMOS: Record<Campo, string[]> = {
+  nombre: ['nombre', 'producto', 'descripcion', 'articulo'],
+  codigo: ['codigo', 'codigo de barras', 'cod', 'barras', 'referencia', 'ref'],
+  categoria: ['categoria', 'grupo', 'linea', 'familia'],
+  unidad: ['unidad', 'und', 'medida', 'unidad de medida'],
+  precio: ['precio de venta', 'precio', 'venta', 'pvp', 'precio venta'],
+  costo: ['costo', 'precio de compra', 'compra', 'costo unitario'],
+  cantidad: ['cantidad', 'stock', 'existencias', 'inventario', 'stock inicial', 'cantidad inicial'],
+  minimo: ['minimo', 'stock minimo', 'cantidad minima'],
+};
+
+export interface FilaProducto {
+  fila: number;
+  id?: string;
+  nombre: string;
+  codigo: string | null;
+  categoria: string | null;
+  /** null = no vino en el archivo. */
+  unidad: Unidad | null;
+  precioVenta: number;
+  costo: number | null;
+  cantidad: number;
+  stockMinimo: number;
+}
+export interface Analisis {
+  nuevos: FilaProducto[];
+  actualizar: FilaProducto[];
+  errores: { fila: number; mensaje: string }[];
+}
+
+const texto = (c: Celda | undefined) => (c === null || c === undefined ? '' : String(c).trim());
+/** «$ 2.500», «2500», 2500 → 2500. «3,5» → 3.5 (cantidades). */
+function numero(c: Celda | undefined, entero: boolean): number | null {
+  if (typeof c === 'number') return entero ? Math.round(c) : c;
+  let s = texto(c).replace(/[$\s]/g, '');
+  if (!s) return null;
+  if (entero) s = s.replace(/[.,](\d{3})(?!\d)/g, '$1').replace(/,\d{1,2}$/, '').replace(/\.\d{1,2}$/, '');
+  // cantidades: con coma, la coma es el decimal («1.250,5»); solo con punto, el punto es el decimal («0.250» kg)
+  else s = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+  const n = Number(s);
+  return Number.isFinite(n) ? (entero ? Math.round(n) : n) : NaN;
+}
+/** null = la celda está vacía (al crear queda en unidad; al actualizar se deja la que tenía). */
+function unidad(c: Celda | undefined): Unidad | null | undefined {
+  const u = normalizar(texto(c)).replace(/\./g, '');
+  if (!u) return null;
+  if (['und', 'un', 'unidad', 'unidades', 'u'].includes(u)) return 'UND';
+  if (['lb', 'libra', 'libras'].includes(u)) return 'LB';
+  if (['kg', 'kilo', 'kilos', 'kilogramo', 'kilogramos'].includes(u)) return 'KG';
+  return undefined;
+}
+
+export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[][]): Promise<Analisis> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  const r: Analisis = { nuevos: [], actualizar: [], errores: [] };
+  if (filas.length === 0) return r;
+  // qué columna es cada cosa (por el encabezado); si no se reconoce, el orden de la plantilla
+  const enc = filas[0].map((c) => normalizar(texto(c)));
+  const col = {} as Record<Campo, number>;
+  (Object.keys(SINONIMOS) as Campo[]).forEach((campo, i) => {
+    const k = SINONIMOS[campo].map((s) => enc.indexOf(s)).find((x) => x >= 0);
+    col[campo] = k ?? (enc.some((e) => Object.values(SINONIMOS).flat().includes(e)) ? -1 : i);
+  });
+  if (col.nombre < 0 || col.precio < 0) {
+    r.errores.push({ fila: 1, mensaje: 'No se encontraron las columnas «Nombre» y «Precio de venta». Use la plantilla.' });
+    return r;
+  }
+  const verCostos = await puedeVerCostos(db, quien);
+  const existentes = await listarProductos(db, quien);
+  const porCodigo = new Map(existentes.filter((p) => p.codigo).map((p) => [p.codigo!, p]));
+  const porNombre = new Map(existentes.map((p) => [normalizar(p.nombre), p]));
+  const vistos = new Set<string>();
+  const celda = (f: Celda[], c: Campo) => (col[c] >= 0 ? f[col[c]] : undefined);
+
+  filas.slice(1).forEach((f, i) => {
+    const n = i + 2; // número de fila como se ve en Excel
+    if (f.every((c) => texto(c) === '')) return;
+    const nombre = texto(celda(f, 'nombre'));
+    const error = (mensaje: string) => r.errores.push({ fila: n, mensaje });
+    if (!nombre) return error('Falta el nombre');
+    const precio = numero(celda(f, 'precio'), true);
+    if (precio === null) return error('Falta el precio de venta');
+    if (Number.isNaN(precio) || precio <= 0) return error(`El precio «${texto(celda(f, 'precio'))}» no es válido`);
+    const u = unidad(celda(f, 'unidad'));
+    if (u === undefined) return error(`Unidad «${texto(celda(f, 'unidad'))}» no se conoce (use und, lb o kg)`);
+    const costo = numero(celda(f, 'costo'), true);
+    const cantidad = numero(celda(f, 'cantidad'), false);
+    const minimo = numero(celda(f, 'minimo'), false);
+    if ([costo, cantidad, minimo].some((x) => Number.isNaN(x) || (x !== null && x < 0))) return error('Hay un costo o una cantidad que no es un número válido');
+    const codigoCelda = celda(f, 'codigo');
+    const codigo = (typeof codigoCelda === 'number' ? codigoCelda.toFixed(0) : texto(codigoCelda).replace(/\.0$/, '')) || null;
+    if (codigo && /\d[.,]\d+e\+?\d+/i.test(codigo)) {
+      return error(`El código «${codigo}» lo dañó Excel. Ponga la columna de códigos como Texto y vuelva a guardar`);
+    }
+    const clave = codigo ?? normalizar(nombre);
+    if (vistos.has(clave) || vistos.has(normalizar(nombre))) return error(`${nombre} está repetido en el archivo`);
+    vistos.add(clave);
+    vistos.add(normalizar(nombre));
+    const ya = (codigo && porCodigo.get(codigo)) || porNombre.get(normalizar(nombre));
+    const p: FilaProducto = { fila: n, id: ya ? ya.id : undefined, nombre, codigo, categoria: texto(celda(f, 'categoria')) || null, unidad: u,
+      precioVenta: precio, costo: verCostos ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0 };
+    (ya ? r.actualizar : r.nuevos).push(p);
+  });
+  return r;
+}
+
+/** Guarda lo revisado: crea categorías que falten y productos nuevos con su cantidad; a los que ya existen les pone los datos nuevos (el stock no se toca). */
+export async function aplicarImportacion(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: number; actualizados: number }> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  // todo o nada: si una fila falla no queda la mitad cargada (y al reintentar no se duplica)
+  return db.transaccion((db) => aplicar(db, quien, a));
+}
+
+async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: number; actualizados: number }> {
+  const cats = new Map((await listarCategorias(db)).map((c) => [normalizar(c.nombre), c.id]));
+  const categoria = async (nombre: string | null) => {
+    if (!nombre) return undefined;
+    const k = normalizar(nombre);
+    if (!cats.has(k)) cats.set(k, (await guardarCategoria(db, quien, { nombre })).id);
+    return cats.get(k);
+  };
+  const actuales = new Map((await listarProductos(db, quien)).map((p) => [p.id, p]));
+  for (const p of a.nuevos) {
+    await guardarProducto(db, quien, { nombre: p.nombre, codigo: p.codigo ?? undefined, categoriaId: await categoria(p.categoria), unidad: p.unidad ?? 'UND',
+      precioVenta: p.precioVenta, costo: p.costo ?? undefined, stockMinimo: p.stockMinimo }, p.cantidad);
+  }
+  for (const p of a.actualizar) {
+    const ya = actuales.get(p.id!);
+    if (!ya) continue;
+    await guardarProducto(db, quien, { ...ya, nombre: p.nombre, codigo: p.codigo ?? ya.codigo, unidad: p.unidad ?? ya.unidad, precioVenta: p.precioVenta,
+      categoriaId: (await categoria(p.categoria)) ?? ya.categoriaId, costo: p.costo ?? ya.costo, stockMinimo: p.stockMinimo || ya.stockMinimo });
+  }
+  return { creados: a.nuevos.length, actualizados: a.actualizar.length };
+}

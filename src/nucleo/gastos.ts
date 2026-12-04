@@ -4,7 +4,7 @@ import type { Db } from './db';
 import { nuevoId } from './ids';
 import { Permiso, exigir } from './permisos';
 import { ahora, dia } from './tiempo';
-import { diaEnMes, diasEntre, mesSiguiente, sumarDias } from './fechas';
+import { diaEnMes, diasEntre, mesSiguiente, nombreMes, sumarDias } from './fechas';
 import { exigirCelularAdmin, tiendaId } from './ajustes';
 import { MonticuloMin } from './estructuras/MonticuloMin';
 import type { Medio } from './ventas';
@@ -15,9 +15,14 @@ export const PLAZO = 30; // días de plazo de un gasto a crédito si no se dice 
 export interface CategoriaGasto { id: string; nombre: string; inversion: boolean; activo: boolean }
 
 const exigirGastos = (u: Usuario) => exigir(u, Permiso.REGISTRAR_GASTOS, 'No tiene permiso para registrar gastos');
+/** Categorías y gastos fijos los arma la administradora en su celular (la tendera solo anota y paga). */
+async function exigirAdminGastos(db: Db, u: Usuario, que: string) {
+  if (u.rol !== 'ADMIN') throw new Error(`Solo un administrador puede ${que}`);
+  await exigirCelularAdmin(db);
+}
 
 export async function guardarCategoriaGasto(db: Db, quien: Usuario, c: { id?: string; nombre: string; inversion?: boolean; activo?: boolean }): Promise<CategoriaGasto> {
-  exigirGastos(quien);
+  await exigirAdminGastos(db, quien, 'cambiar las categorías de gastos');
   const nombre = c.nombre.trim();
   if (!nombre) throw new Error('Escriba el nombre de la categoría');
   const [rep] = await db.consultar<{ nombre: string }>(
@@ -55,6 +60,8 @@ export interface NuevoGasto {
   /** De contado en efectivo: el turno de cuya caja sale la plata (null = no sale de la caja). */
   turnoId?: string | null;
   fijoId?: string | null;
+  /** Pago de un fijo: el mes que paga ('AAAA-MM'). */
+  periodo?: string | null;
   fecha?: string;
 }
 
@@ -78,9 +85,9 @@ export async function registrarGasto(db: Db, quien: Usuario, g: NuevoGasto): Pro
   const id = nuevoId();
   await db.ejecutar(
     `insert into gastos (id, tienda_id, creado, cambiado, categoria_id, proveedor_id, descripcion, valor, medio, forma, vence, fecha,
-     turno_id, usuario_id, fijo_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     turno_id, usuario_id, fijo_id, periodo) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, await tiendaId(db), ahora(), ahora(), g.categoriaId, g.proveedorId ?? null, descripcion, valor, g.medio, g.forma, vence, t,
-      turno, quien.id, g.fijoId ?? null]);
+      turno, quien.id, g.fijoId ?? null, g.fijoId ? (g.periodo ?? dia(t).slice(0, 7)) : null]);
   return { id, categoriaId: g.categoriaId, descripcion, valor, medio: g.medio, forma: g.forma, vence, fecha: t };
 }
 
@@ -118,13 +125,16 @@ export interface Fijo { id: string; nombre: string; categoriaId: string; valor: 
 export interface FijoConFecha extends Fijo {
   /** La próxima vez que toca pagarlo. */
   proximo: string;
+  /** Mes que toca pagar ('AAAA-MM'). */
+  periodo: string;
   /** Días que faltan (negativo = vencido). */
   diasPara: number;
+  /** true = no debe nada (ni del mes pasado ni de este). */
   pagadoEsteMes: boolean;
 }
 
 export async function guardarFijo(db: Db, quien: Usuario, f: Partial<Fijo> & { nombre: string; categoriaId: string; valor: number; dia: number; medio: Medio }): Promise<Fijo> {
-  exigirGastos(quien);
+  await exigirAdminGastos(db, quien, 'cambiar los gastos fijos');
   if (!f.nombre.trim()) throw new Error('Escriba el nombre del gasto fijo');
   if (!(f.valor > 0)) throw new Error('El valor debe ser mayor que cero');
   if (!(f.dia >= 1 && f.dia <= 31)) throw new Error('El día debe ser de 1 a 31');
@@ -141,31 +151,44 @@ export async function guardarFijo(db: Db, quien: Usuario, f: Partial<Fijo> & { n
   return x;
 }
 
-/** Los fijos activos con su próxima fecha, el más cercano primero (ordenados con el montículo). */
+/**
+ * Los fijos activos con el mes que toca pagar, el más cercano primero (ordenados con el montículo).
+ * Si el mes pasado quedó sin pagar, sale ese primero (vencido); si ya está al día, sale el del mes siguiente.
+ */
 export async function listarFijos(db: Db, hoy: string): Promise<FijoConFecha[]> {
   const mes = hoy.slice(0, 7);
-  const f = await db.consultar<{ id: string; nombre: string; categoria_id: string; valor: number; medio: Medio; dia: number; activo: number; pagado: number }>(
-    `select f.*, exists (select 1 from gastos g where g.fijo_id = f.id and g.borrado = 0 and substr(g.fecha, 1, 7) = ?
-       and not exists (select 1 from gasto_anulaciones a where a.gasto_id = g.id and a.borrado = 0)) pagado
-     from gastos_fijos f where f.borrado = 0 and f.activo = 1`, [mes]);
+  const f = await db.consultar<{ id: string; nombre: string; categoria_id: string; valor: number; medio: Medio; dia: number; creado: string; pagados: string | null }>(
+    `select f.*, (select group_concat(distinct coalesce(g.periodo, substr(g.fecha, 1, 7))) from gastos g where g.fijo_id = f.id and g.borrado = 0
+       and not exists (select 1 from gasto_anulaciones a where a.gasto_id = g.id and a.borrado = 0)) pagados
+     from gastos_fijos f where f.borrado = 0 and f.activo = 1`);
   const conFecha = f.map((x) => {
-    const pagado = x.pagado === 1;
-    const proximo = diaEnMes(pagado ? mesSiguiente(mes) : mes, x.dia);
+    const pagados = new Set((x.pagados ?? '').split(',').filter(Boolean));
+    // desde qué mes cuenta: si se creó después del día de pago, empieza el mes siguiente
+    const creado = dia(x.creado);
+    const inicio = Number(creado.slice(8, 10)) > x.dia ? mesSiguiente(creado.slice(0, 7)) : creado.slice(0, 7);
+    const debe = [mesSiguiente(mes, -1), mes].find((m) => m >= inicio && !pagados.has(m));
+    let periodo = debe ?? mesSiguiente(mes);
+    while (!debe && pagados.has(periodo)) periodo = mesSiguiente(periodo); // pagado por adelantado
+    if (periodo < inicio) periodo = inicio;
+    const proximo = diaEnMes(periodo, x.dia);
     return { id: x.id, nombre: x.nombre, categoriaId: x.categoria_id, valor: x.valor, medio: x.medio, dia: x.dia, activo: true,
-      proximo, diasPara: diasEntre(hoy, proximo), pagadoEsteMes: pagado };
+      proximo, periodo, diasPara: diasEntre(hoy, proximo), pagadoEsteMes: !debe };
   });
   return MonticuloMin.ordenar(conFecha, (a, b) => a.proximo.localeCompare(b.proximo));
 }
 
-/** Los que no se han pagado este mes y vencen en los próximos días (o ya vencieron). */
+/** Los que se deben (mes pasado o este) y vencen en los próximos días o ya vencieron. */
 export async function fijosPorVencer(db: Db, hoy: string, dias = 5): Promise<FijoConFecha[]> {
   return (await listarFijos(db, hoy)).filter((f) => !f.pagadoEsteMes && f.diasPara <= dias);
 }
 
+/** Paga el mes que toca de un gasto fijo (el vencido primero). */
 export async function pagarFijo(db: Db, quien: Usuario, fijoId: string, turnoId: string | null, fecha?: string): Promise<Gasto> {
-  const [f] = await db.consultar<{ nombre: string; categoria_id: string; valor: number; medio: Medio }>(
-    'select * from gastos_fijos where id = ? and borrado = 0', [fijoId]);
-  if (!f) throw new Error('Ese gasto fijo ya no existe');
-  return registrarGasto(db, quien, { categoriaId: f.categoria_id, descripcion: f.nombre, valor: f.valor, medio: f.medio, forma: 'CONTADO',
-    turnoId, fijoId, fecha });
+  exigirGastos(quien);
+  return db.transaccion(async (db) => {
+    const f = (await listarFijos(db, dia(fecha ?? ahora()))).find((x) => x.id === fijoId);
+    if (!f) throw new Error('Ese gasto fijo ya no existe o está pausado');
+    return registrarGasto(db, quien, { categoriaId: f.categoriaId, descripcion: `${f.nombre} (${nombreMes(f.periodo).split(' ')[0]})`, valor: f.valor,
+      medio: f.medio, forma: 'CONTADO', turnoId, fijoId, periodo: f.periodo, fecha });
+  });
 }

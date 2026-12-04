@@ -15,6 +15,10 @@ export function diaEnMes(mes: string, dia: number): string {
   return `${mes}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
 }
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** «diciembre 2026». */
+export const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
+
 export function mesSiguiente(mes: string, n = 1): string {
   const [a, m] = mes.split('-').map(Number);
   const d = new Date(Date.UTC(a, m - 1 + n, 1));

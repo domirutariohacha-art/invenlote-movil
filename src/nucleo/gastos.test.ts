@@ -77,6 +77,21 @@ describe('gastos', () => {
 });
 
 describe('gastos fijos', () => {
+  it('el mes pasado sin pagar sale primero y vencido; pagarlo tarde no tapa el mes actual', async () => {
+    const f = await guardarFijo(t.db, t.dueno, { nombre: 'Arriendo', categoriaId: servicios.id, valor: 500000, dia: 1, medio: 'NEQUI' });
+    await t.db.ejecutar("update gastos_fijos set creado = '2026-10-15T08:00:00.000-05:00' where id = ?", [f.id]); // empezó en noviembre
+    let [x] = await listarFijos(t.db, '2026-12-02');
+    expect(x).toMatchObject({ periodo: '2026-11', proximo: '2026-11-01', pagadoEsteMes: false });
+    const g = await pagarFijo(t.db, t.dueno, f.id, null, '2026-12-02T09:00:00.000-05:00');
+    expect(g.descripcion).toBe('Arriendo (noviembre)');
+    [x] = await listarFijos(t.db, '2026-12-02');
+    expect(x).toMatchObject({ periodo: '2026-12', proximo: '2026-12-01', diasPara: -1, pagadoEsteMes: false });
+    await pagarFijo(t.db, t.dueno, f.id, null, '2026-12-02T09:01:00.000-05:00');
+    [x] = await listarFijos(t.db, '2026-12-02');
+    expect(x).toMatchObject({ periodo: '2027-01', pagadoEsteMes: true });
+  });
+
+
   it('dice cuándo toca pagar y avisa los que están por vencer', async () => {
     await guardarFijo(t.db, t.dueno, { nombre: 'Arriendo', categoriaId: servicios.id, valor: 800000, dia: 12, medio: 'NEQUI' });
     await guardarFijo(t.db, t.dueno, { nombre: 'Internet', categoriaId: servicios.id, valor: 60000, dia: 28, medio: 'NEQUI' });
@@ -91,12 +106,14 @@ describe('gastos fijos', () => {
     const [x] = await listarFijos(t.db, HOY);
     expect(x.pagadoEsteMes).toBe(true);
     expect(x.proximo).toBe('2027-01-31');
-    expect((await listarGastos(t.db, t.dueno, '2026-12-01', '2026-12-31')).map((g) => [g.descripcion, g.valor])).toEqual([['Arriendo', 800000]]);
+    expect((await listarGastos(t.db, t.dueno, '2026-12-01', '2026-12-31')).map((g) => [g.descripcion, g.valor])).toEqual([['Arriendo (diciembre)', 800000]]);
     expect(await fijosPorVencer(t.db, HOY, 5)).toEqual([]);
   });
 
   it('el día 31 en febrero cae el último día del mes', async () => {
-    await guardarFijo(t.db, t.dueno, { nombre: 'Arriendo', categoriaId: servicios.id, valor: 1, dia: 31, medio: 'EFECTIVO' });
+    const f = await guardarFijo(t.db, t.dueno, { nombre: 'Arriendo', categoriaId: servicios.id, valor: 1, dia: 31, medio: 'EFECTIVO' });
+    await pagarFijo(t.db, t.dueno, f.id, null, '2027-01-31T09:00:00.000-05:00'); // paga diciembre (vencido)
+    await pagarFijo(t.db, t.dueno, f.id, null, '2027-01-31T09:05:00.000-05:00'); // y enero
     expect((await listarFijos(t.db, '2027-02-03'))[0].proximo).toBe('2027-02-28');
   });
 
