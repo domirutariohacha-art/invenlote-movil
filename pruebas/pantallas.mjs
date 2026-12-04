@@ -93,6 +93,21 @@ await leer('7702511000014'); // se pasó otra vez
 await p.getByText('Arroz Diana 500 g · $ 2.500').waitFor();
 assert.equal(await p.locator('[data-prueba=unidades]').textContent(), '3 productos');
 assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 9.200');
+// cambio de escaneo: la cantidad del último producto se pone de una, sin cerrar la cámara
+const cant = p.locator('[data-prueba=cantidad-ultimo]');
+assert.equal(await p.locator('[data-prueba=cantidad-ultima]').textContent(), '2');
+await cant.getByRole('button', { name: '6', exact: true }).click();
+assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 19.200');
+await cant.getByRole('button', { name: 'Uno menos' }).click();
+assert.equal(await p.locator('[data-prueba=cantidad-ultima]').textContent(), '5');
+assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 16.700');
+// el recuadro persigue el código que la cámara está viendo
+await p.evaluate(() => window.__ver?.([{ codigo: '7702511000014', esquinas: [[90, 260], [300, 250], [305, 330], [95, 340]] }]));
+await p.locator('[data-prueba=caja-codigo]').waitFor();
+await foto(p, '07d0_caja_y_cantidad');
+await p.locator('[data-prueba=caja-codigo]').waitFor({ state: 'detached' });
+await cant.getByRole('button', { name: '2', exact: true }).click();
+assert.equal(await p.locator('[data-prueba=total-escaner]').textContent(), '$ 9.200');
 await leer('999123');
 await p.getByText('No hay ningún producto con el código 999123').waitFor();
 await foto(p, '07d_escaneo_seguido');

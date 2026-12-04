@@ -262,6 +262,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         <EscanerSeguido carrito={carrito} alCerrar={() => setCamara(false)}
           alAgregar={(p) => void cambio((c) => c.agregar(p))}
           alAgregarPaca={(p) => void cambio((c) => c.agregarPaca(p))}
+          alCambiar={(f) => void cambio(f)}
           alGranel={(p) => { setCamara(false); setGranel(p); }}
           alCobrar={() => { setCamara(false); setCobrando(true); }} />
       )}

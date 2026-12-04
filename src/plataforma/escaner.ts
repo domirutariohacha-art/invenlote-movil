@@ -39,12 +39,26 @@ let fila: Promise<unknown> = Promise.resolve();
 let turnoCamara = 0;
 const enFila = <T,>(f: () => Promise<T>): Promise<T> => { const r = fila.then(f, f); fila = r.catch(() => {}); return r; };
 
-export function abrirEscaneoSeguido(alLeer: (codigo: string) => void): Promise<() => Promise<void>> {
+/** Dónde está el código en la pantalla: las 4 esquinas en píxeles de la página (arriba-izq, arriba-der, abajo-der, abajo-izq). */
+export type Esquinas = [number, number][];
+
+/** Pasa las esquinas que da ML Kit (píxeles del celular) a píxeles de la página. */
+export function esquinasEnPantalla(puntos: [number, number][] | undefined, densidad: number): Esquinas | null {
+  if (!puntos || puntos.length !== 4 || !(densidad > 0)) return null;
+  return puntos.map(([x, y]) => [x / densidad, y / densidad] as [number, number]);
+}
+
+/**
+ * Abre la cámara y la deja abierta. `alLeer` recibe cada código leído; `alVer` (opcional) recibe en cada cuadro
+ * dónde están los códigos, para dibujar el recuadro que los sigue.
+ */
+export function abrirEscaneoSeguido(alLeer: (codigo: string) => void, alVer?: (codigos: { codigo: string; esquinas: Esquinas }[]) => void): Promise<() => Promise<void>> {
   return enFila(async () => {
     if (!hayEscaner()) {
-      const w = window as unknown as { __codigo?: (c: string) => void };
+      const w = window as unknown as { __codigo?: (c: string) => void; __ver?: typeof alVer };
       w.__codigo = alLeer;
-      return () => enFila(async () => { if (w.__codigo === alLeer) delete w.__codigo; });
+      w.__ver = alVer;
+      return () => enFila(async () => { if (w.__codigo === alLeer) { delete w.__codigo; delete w.__ver; } });
     }
     let { camera } = await BarcodeScanner.checkPermissions();
     if (camera !== 'granted') ({ camera } = await BarcodeScanner.requestPermissions());
@@ -53,6 +67,13 @@ export function abrirEscaneoSeguido(alLeer: (codigo: string) => void): Promise<(
     document.documentElement.classList.add('escaneando');
     await BarcodeScanner.removeAllListeners();
     await BarcodeScanner.addListener('barcodesScanned', (r) => {
+      if (alVer) {
+        const d = window.devicePixelRatio || 1;
+        alVer(r.barcodes.flatMap((b) => {
+          const esquinas = esquinasEnPantalla(b.cornerPoints as [number, number][] | undefined, d);
+          return esquinas && b.rawValue ? [{ codigo: b.rawValue, esquinas }] : [];
+        }));
+      }
       for (const b of r.barcodes) if (b.rawValue) alLeer(b.rawValue);
     });
     try {

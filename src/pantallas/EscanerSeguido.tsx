@@ -7,14 +7,19 @@ import type { Producto } from '../nucleo/productos';
 import { Lector } from '../nucleo/lector';
 import { pesos } from '../nucleo/pesos';
 import { Permiso, puede } from '../nucleo/permisos';
-import { abrirEscaneoSeguido, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
+import { type Esquinas, abrirEscaneoSeguido, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { textoError, useApp } from './contexto';
 
-type Ultimo = { bien: true; texto: string; n: number } | { bien: false; texto: string; codigo: string; n: number };
+type Ultimo = { bien: true; texto: string; n: number; productoId?: string } | { bien: false; texto: string; codigo: string; n: number };
 
-export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, alCobrar, alCerrar }: {
+/** Cantidades rápidas para el último producto (se ponen de una, no se suman). */
+const RAPIDAS = [2, 3, 6, 12];
+
+export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, alCambiar, alCobrar, alCerrar }: {
   carrito: Carrito;
+  /** Cambiar el carrito (la cantidad del último producto) sin cerrar la cámara. */
+  alCambiar: (f: (c: Carrito) => void) => void;
   alAgregar: (p: Producto) => void;
   /** Se escaneó el código de la paca completa. */
   alAgregarPaca: (p: Producto) => void;
@@ -34,6 +39,10 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   const lector = useRef(new Lector());
   const cerrarCamara = useRef<(() => Promise<void>) | null>(null);
   const cuenta = useRef(0);
+  // el recuadro que sigue al código: se borra solo si deja de verse un momento
+  const [caja, setCaja] = useState<{ esquinas: Esquinas; bien: boolean | null } | null>(null);
+  const borrarCaja = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resultado = useRef(new Map<string, boolean>()); // código → se encontró o no (para el color)
   // lo que cambia entre lecturas, a mano para que la cámara no tenga que reiniciarse
   const manos = useRef({ alAgregar, alAgregarPaca, alGranel, catalogo });
   manos.current = { alAgregar, alAgregarPaca, alGranel, catalogo };
@@ -46,6 +55,7 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
       const leido = manos.current.catalogo.leerCodigo(codigo);
       const p = leido?.producto;
       cuenta.current++;
+      resultado.current.set(codigo, !!p);
       if (!p) {
         avisarLectura(false);
         setUltimo({ bien: false, texto: `No hay ningún producto con el código ${codigo}`, codigo, n: cuenta.current });
@@ -59,8 +69,14 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
       } else {
         avisarLectura(true);
         manos.current.alAgregar(p);
-        setUltimo({ bien: true, texto: `${p.nombre} · ${pesos(p.precioVenta)}`, n: cuenta.current });
+        setUltimo({ bien: true, texto: `${p.nombre} · ${pesos(p.precioVenta)}`, n: cuenta.current, productoId: p.id });
       }
+    }, (vistos) => {
+      const v = vistos[0];
+      if (!v) return;
+      setCaja({ esquinas: v.esquinas, bien: resultado.current.get(v.codigo) ?? null });
+      if (borrarCaja.current) clearTimeout(borrarCaja.current);
+      borrarCaja.current = setTimeout(() => setCaja(null), 400);
     }).then(async (cerrar) => {
       if (!vivo) return void cerrar();
       cerrarCamara.current = cerrar;
@@ -69,7 +85,7 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
       setSinPermiso(false);
       setHayLinterna(await linternaDisponible().catch(() => false));
     }).catch((e) => { setSinPermiso(e instanceof SinPermisoCamara); setError(textoError(e)); });
-    return () => { vivo = false; void cerrarCamara.current?.(); cerrarCamara.current = null; setActiva(false); };
+    return () => { vivo = false; if (borrarCaja.current) clearTimeout(borrarCaja.current); void cerrarCamara.current?.(); cerrarCamara.current = null; setActiva(false); };
   }, [intento]);
 
   // volvió de la pantalla de permisos: se intenta abrir la cámara otra vez
@@ -81,7 +97,12 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   }, [sinPermiso]);
 
   const unidades = carrito.lineas.reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
-  const recientes = [...carrito.lineas].reverse().slice(0, 4);
+  // la línea del último producto leído (no las pacas ni lo vendido por valor): a esa se le cambia la cantidad
+  const iUltima = ultimo?.bien && ultimo.productoId ? carrito.lineas.findIndex((l) => l.productoId === ultimo.productoId && !l.porValor && !l.descuento) : -1;
+  const lineaUltima = iUltima >= 0 ? carrito.lineas[iUltima] : null;
+  const ponerCantidad = (n: number) => { if (iUltima >= 0 && n > 0) alCambiar((c) => c.cambiarCantidad(iUltima, n)); };
+  const recientes = [...carrito.lineas].reverse().slice(0, lineaUltima ? 3 : 4);
+  const colorCaja = caja?.bien === false ? '#D64545' : caja?.bien ? '#2E9E5B' : '#F28C1B';
   return (
     <div className="escaner-panel fixed inset-0 z-50 flex flex-col" role="dialog" aria-label="Escaneo seguido">
       {/* arriba: la cámara se ve a través (en el navegador, fondo oscuro de muestra) */}
@@ -96,8 +117,14 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
             </button>
           ) : <span className="w-12" />}
         </div>
-        {/* marco para apuntar el código */}
-        <div className="relative mx-auto my-auto aspect-[2.2/1] w-[78%] max-w-sm">
+        {/* recuadro que persigue el código mientras la cámara lo ve */}
+        {caja && (
+          <svg className="pointer-events-none fixed inset-0 h-full w-full" aria-hidden="true" data-prueba="caja-codigo">
+            <polygon points={caja.esquinas.map(([x, y]) => `${x},${y}`).join(' ')} fill={`${colorCaja}33`} stroke={colorCaja} strokeWidth={4} strokeLinejoin="round" />
+          </svg>
+        )}
+        {/* marco para apuntar el código (se apaga cuando ya hay un código a la vista) */}
+        <div className={`relative mx-auto my-auto aspect-[2.2/1] w-[78%] max-w-sm transition-opacity ${caja ? 'opacity-25' : ''}`}>
           {['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4', 'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'].map((c) => (
             <span key={c} className={`absolute h-8 w-8 rounded-[3px] border-white ${c}`} />
           ))}
@@ -128,6 +155,25 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
       </div>
       {/* abajo: la venta que se va armando */}
       <div className="rounded-t-[12px] bg-white px-3 pt-3 shadow-[0_-4px_16px_rgba(0,0,0,.2)]" style={{ paddingBottom: 'calc(var(--sab) + 12px)' }}>
+        {lineaUltima && (
+          <div className="mb-2 rounded-m bg-fondo p-2" data-prueba="cantidad-ultimo">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{lineaUltima.nombre}</span>
+              <button type="button" aria-label="Uno menos" disabled={lineaUltima.cantidad <= 1} onClick={() => ponerCantidad(lineaUltima.cantidad - 1)}
+                className="grid h-11 w-11 place-items-center rounded-m border border-borde bg-white text-[22px] font-bold text-azul disabled:opacity-40">−</button>
+              <span className="w-9 text-center font-titulo text-[22px] font-bold" aria-live="polite" data-prueba="cantidad-ultima">{lineaUltima.cantidad}</span>
+              <button type="button" aria-label="Uno más" onClick={() => ponerCantidad(lineaUltima.cantidad + 1)}
+                className="grid h-11 w-11 place-items-center rounded-m border border-borde bg-white text-[22px] font-bold text-azul">+</button>
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5" aria-label="Cantidades rápidas">
+              <span className="text-[13px] text-suave">Llevan:</span>
+              {RAPIDAS.map((n) => (
+                <button key={n} type="button" onClick={() => ponerCantidad(n)} aria-pressed={lineaUltima.cantidad === n}
+                  className={`min-h-10 flex-1 rounded-m border text-[15px] font-semibold ${lineaUltima.cantidad === n ? 'border-azul bg-azul text-white' : 'border-linea bg-white'}`}>{n}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <ul className="mb-2 flex flex-col gap-1 text-[14px]">
           {recientes.length === 0 && <li className="py-2 text-center text-suave">Todavía no ha pasado ningún producto.</li>}
           {recientes.map((l, i) => (
@@ -136,7 +182,7 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
               <span className="shrink-0">{pesos(l.total)}</span>
             </li>
           ))}
-          {carrito.lineas.length > 4 && <li className="text-[13px] text-suave">y {carrito.lineas.length - 4} más…</li>}
+          {carrito.lineas.length > recientes.length && <li className="text-[13px] text-suave">y {carrito.lineas.length - recientes.length} más…</li>}
         </ul>
         <div className="mb-2 flex items-end justify-between border-t border-linea pt-2">
           <span className="text-[14px] text-suave" data-prueba="unidades">{unidades} producto{unidades === 1 ? '' : 's'}</span>
