@@ -279,5 +279,50 @@ select pg_temp.debe_fallar($$select public.desvincular('00000000-0000-0000-0000-
 select pg_temp.como('00000000-0000-0000-0000-00000000000b');
 select pg_temp.debe_fallar($$select * from public.bajar('productos', 0, 10)$$, 'no está vinculado');
 
+-- 18. Panel del proveedor: solo él ve el resumen (sin datos de las tiendas), suspende, topes y máximo de tiendas
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select public.proveedor_resumen()$$, 'Solo el proveedor');
+select pg_temp.debe_fallar($$select public.proveedor_suspender(gen_random_uuid(), true)$$, 'Solo el proveedor');
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000ee', 'proveedor@invenlote.co');
+update auth.users set email = 'florida@tienda.co' where id = '00000000-0000-0000-0000-00000000000a';
+insert into public.proveedor_invenlote (uid) values ('00000000-0000-0000-0000-0000000000ee');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_resumen() as resumen \gset
+select pg_temp.igual(jsonb_array_length((:'resumen')::jsonb -> 'tiendas'), 2, 'el proveedor ve las dos tiendas');
+select pg_temp.igual(((:'resumen')::jsonb -> 'tiendas' -> 0 ->> 'correo'), 'florida@tienda.co', 'con el correo de la dueña');
+select pg_temp.igual(((:'resumen')::jsonb -> 'tiendas' -> 0 ->> 'bytes')::bigint > 0, true, 'cuánto ocupa');
+select pg_temp.igual(((:'resumen')::jsonb ->> 'max_tiendas')::int, 8, 'máximo de tiendas');
+select pg_temp.igual(((:'resumen')::jsonb -> 'tiendas' -> 0) ? 'productos', false, 'no trae datos de la tienda');
+-- el proveedor no es de ninguna tienda: no baja nada
+select pg_temp.debe_fallar($$select * from public.bajar('productos', 0, 10)$$, 'no está vinculado');
+-- suspender: la tienda no sincroniza (y dice por qué); reactivar: vuelve a sincronizar
+select public.proveedor_suspender(:'tienda_a', true, 'falta el pago de diciembre');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select * from public.bajar('productos', 0, 10)$$, 'TIENDA_SUSPENDIDA');
+select pg_temp.debe_fallar($$select public.subir('productos', '[]'::jsonb)$$, 'falta el pago de diciembre');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual((select count(*) from public.bajar('productos', 0, 10)) >= 0, true, 'la otra tienda sigue normal');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_suspender(:'tienda_a', false);
+select public.proveedor_tope(:'tienda_a', 60);
+select pg_temp.debe_fallar($$select public.proveedor_tope(gen_random_uuid(), 60)$$, 'no existe');
+select pg_temp.igual(((public.proveedor_resumen() -> 'tiendas' -> 0 ->> 'tope_mb'))::int, 60, 'tope cambiado');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select count(*) from public.bajar('productos', 0, 500)) > 0, true, 'reactivada: sincroniza otra vez');
+-- máximo de tiendas: con 2 tiendas y máximo 2, no se crea otra
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_max_tiendas(2);
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000ff', null);
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+select pg_temp.debe_fallar($$select public.crear_tienda('Tienda nueva')$$, 'no se pueden crear más tiendas');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_max_tiendas(8);
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+select pg_temp.igual(public.crear_tienda('Tienda nueva') is not null, true, 'con cupo sí se crea');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

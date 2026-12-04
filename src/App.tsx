@@ -18,6 +18,8 @@ import { sincronizarAhora } from './pantallas/sincronizarAhora';
 import { usarSincronizacionAutomatica } from './pantallas/sincronizacionAuto';
 import { vigilarHerramienta } from './plataforma/fondo';
 import { vigilarEscanerGoogle } from './plataforma/escaner';
+import { vigilarUsoProveedor } from './plataforma/proveedor';
+import { notificar } from './plataforma/notificaciones';
 import { esperaReintento } from './nucleo/fondo';
 import { AvisoVersion } from './pantallas/AvisoVersion';
 import { Permiso, puede } from './nucleo/permisos';
@@ -140,5 +142,7 @@ function SincronizaSola({ db, usuario, alBajarAlgo }: { db: Db; usuario: Usuario
   useEffect(() => (puede(usuario, Permiso.EDITAR_PRODUCTOS) ? vigilarHerramienta() : undefined), [usuario]);
   // el escáner de Google (el más rápido para leer un solo código) también se deja descargado de antemano
   useEffect(() => vigilarEscanerGoogle(esperaReintento), []);
+  // en el teléfono del proveedor: aviso cuando la nube llegue al 70 % y al 85 % del plan gratis
+  useEffect(() => vigilarUsoProveedor((t) => notificar(t, 'InvenLote: espacio en la nube')), []);
   return null;
 }

@@ -16,6 +16,7 @@ import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
 import { ExportarExcel, ImportarProductos, MiNegocio } from './Documentos';
 import { Celulares, Nube, Reportes, Usuarios, HistorialVentas } from './Mas';
+import PanelProveedor from './PanelProveedor';
 
 /** Quién puede entrar a cada parte (lo mismo que muestra el menú). */
 function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
@@ -99,6 +100,7 @@ export default function Principal() {
           {ruta === 'importar' && <ImportarProductos />}
           {ruta === 'vencer' && <PorVencer />}
           {ruta === 'finanzas' && <Finanzas />}
+          {ruta === 'proveedor' && <PanelProveedor />}
           {ruta === 'calculadora' && <CalculadoraPrecios />}
         </div>
         <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">

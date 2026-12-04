@@ -15,6 +15,7 @@ export function nube(): SupabaseClient {
 /** Traduce los errores de la nube a algo que la persona entienda. */
 export function mensajeNube(e: unknown): string {
   const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+  if (/TIENDA_SUSPENDIDA:/.test(m)) return m.replace(/^.*TIENDA_SUSPENDIDA:\s*/, '');
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'No hay internet. Lo vendido queda guardado en el celular.';
   if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos';
   if (/Email not confirmed/i.test(m)) return 'Falta confirmar el correo: abra el mensaje que le llegó';

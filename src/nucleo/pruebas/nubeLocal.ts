@@ -20,9 +20,11 @@ export function hayNubeLocal(): boolean {
 export async function nuevaNube(nombre: string) {
   const psql = `psql -h ${HOST} -p ${PORT} -U postgres -v ON_ERROR_STOP=1 -q`;
   execSync(`${psql} -d postgres -c "drop database if exists ${nombre}" -c "create database ${nombre}"`, { stdio: 'ignore' });
-  execSync(`${psql} -d ${nombre} -f supabase/pruebas/simular_supabase.sql -f supabase/001_esquema.sql -f supabase/002_fase2.sql -f supabase/003_tanda3.sql -f supabase/004_tanda3b.sql -f supabase/005_categorias_lotes.sql -f supabase/006_pacas.sql`, { stdio: 'ignore' });
+  execSync(`${psql} -d ${nombre} -f supabase/pruebas/simular_supabase.sql -f supabase/001_esquema.sql -f supabase/002_fase2.sql -f supabase/003_tanda3.sql -f supabase/004_tanda3b.sql -f supabase/005_categorias_lotes.sql -f supabase/006_pacas.sql -f supabase/007_panel_proveedor.sql`, { stdio: 'ignore' });
   const cliente = new pg.Client({ host: HOST, port: PORT, user: 'postgres', database: nombre });
   await cliente.connect();
+  // las pruebas crean muchas tiendas de mentira en la misma base
+  await cliente.query('update public.ajustes_sistema set max_tiendas = 1000');
 
   /** Llama una función de la nube como si fuera el celular "uid". */
   async function rpc<T = unknown>(uid: string, sql: string, params: unknown[]): Promise<T[]> {

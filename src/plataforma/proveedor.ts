@@ -1,0 +1,103 @@
+// La sesión del proveedor (el dueño del sistema) es APARTE de la de la tienda: su teléfono puede estar unido a una
+// tienda (por ejemplo, para ayudar con las fotos) y además abrir el panel con su correo, sin que se estorben.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { config } from '../config';
+import { mensajeNube } from './nube';
+import type { ResumenSistema } from '../nucleo/proveedor';
+
+let cliente: SupabaseClient | null = null;
+function nubeProveedor(): SupabaseClient {
+  cliente ??= createClient(config.SUPABASE_URL, config.SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'invenlote-proveedor' },
+  });
+  return cliente;
+}
+
+// ---- tienda de ejemplo (solo en desarrollo, para probar la pantalla sin nube) ----
+const esDemo = () => import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
+const demo = {
+  correo: null as string | null,
+  r: {
+    usado: 372 * 1_048_576, limite_mb: 500, max_tiendas: 8, tiendas: [
+      { id: 't1', nombre: 'Tienda La Florida', creado: '2026-11-01', suspendida: false, motivo: null, tope_mb: 40, correo: 'florida@tienda.co',
+        celulares: 2, bytes: 18.6 * 1_048_576, ultimo_uso: new Date().toISOString() },
+      { id: 't2', nombre: 'Tienda Doña Carmen', creado: '2026-12-01', suspendida: true, motivo: 'falta el pago de diciembre', tope_mb: 40,
+        correo: 'carmen@tienda.co', celulares: 1, bytes: 2.1 * 1_048_576, ultimo_uso: '2026-11-20T10:00:00-05:00' },
+    ],
+  },
+};
+function rpcDemo(nombre: string, args: Record<string, unknown>): unknown {
+  if (nombre === 'es_proveedor') return true;
+  if (nombre === 'proveedor_resumen') return structuredClone(demo.r);
+  const t = demo.r.tiendas.find((x) => x.id === args.p_tienda);
+  if (nombre === 'proveedor_suspender' && t) { t.suspendida = !!args.p_suspender; t.motivo = args.p_suspender ? String(args.p_motivo ?? '') || null : null; }
+  if (nombre === 'proveedor_tope' && t) t.tope_mb = Number(args.p_mb);
+  if (nombre === 'proveedor_max_tiendas') demo.r.max_tiendas = Number(args.p_max);
+  return null;
+}
+
+async function rpc<T>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (esDemo()) return rpcDemo(nombre, args) as T;
+  const { data, error } = await nubeProveedor().rpc(nombre, args);
+  if (error) throw new Error(mensajeNube(error));
+  return data as T;
+}
+
+/** El correo con que entró el proveedor en este teléfono (null si no ha entrado). */
+export async function correoProveedor(): Promise<string | null> {
+  if (esDemo()) return demo.correo;
+  const { data } = await nubeProveedor().auth.getSession();
+  return data.session?.user.email ?? null;
+}
+
+/** Entrar con el correo y la contraseña del proveedor (los escribe él). */
+export async function entrarProveedor(correo: string, clave: string): Promise<void> {
+  if (esDemo()) { demo.correo = correo.trim(); return; }
+  const { error } = await nubeProveedor().auth.signInWithPassword({ email: correo.trim(), password: clave });
+  if (error) throw new Error(mensajeNube(error));
+}
+
+/**
+ * Crear la cuenta del proveedor. Crear la cuenta no lo hace proveedor: eso se marca una sola vez en Supabase.
+ * Devuelve 'confirmar' si Supabase mandó un correo para confirmar.
+ */
+export async function crearCuentaProveedor(correo: string, clave: string): Promise<'lista' | 'confirmar'> {
+  const r = await nubeProveedor().auth.signUp({ email: correo.trim(), password: clave });
+  if (r.error) throw new Error(mensajeNube(r.error));
+  return r.data.session ? 'lista' : 'confirmar';
+}
+
+export async function salirProveedor(): Promise<void> {
+  if (esDemo()) { demo.correo = null; return; }
+  await nubeProveedor().auth.signOut();
+}
+
+export const esProveedor = () => rpc<boolean>('es_proveedor');
+export const resumenSistema = () => rpc<ResumenSistema>('proveedor_resumen');
+export const suspenderTienda = (tienda: string, suspender: boolean, motivo?: string) =>
+  rpc<void>('proveedor_suspender', { p_tienda: tienda, p_suspender: suspender, p_motivo: motivo ?? null });
+export const ponerTope = (tienda: string, mb: number) => rpc<void>('proveedor_tope', { p_tienda: tienda, p_mb: mb });
+export const ponerMaxTiendas = (n: number) => rpc<void>('proveedor_max_tiendas', { p_max: n });
+
+/**
+ * En el teléfono del proveedor (si entró al panel): revisa cada 6 horas el espacio y avisa con una notificación
+ * al llegar al 70 % y al 85 % (una vez por nivel al día), para nunca pasarse del plan gratis.
+ */
+export function vigilarUsoProveedor(avisar: (textos: string[]) => Promise<void>): () => void {
+  let vivo = true;
+  const revisar = async () => {
+    try {
+      if (!vivo || !(await correoProveedor()) || !(await esProveedor())) return;
+      const { avisosSistema, nivel, porcentaje, MB } = await import('../nucleo/proveedor');
+      const r = await resumenSistema();
+      const n = nivel(porcentaje(r.usado, r.limite_mb * MB));
+      const clave = `aviso_nube:${new Date().toISOString().slice(0, 10)}:${n}`;
+      if (n === 'bien') return;
+      try { if (localStorage.getItem(clave)) return; localStorage.setItem(clave, '1'); } catch { /* sin almacenamiento */ }
+      await avisar(avisosSistema(r, Date.now()).slice(0, 3));
+    } catch { /* sin internet o sin panel: se revisa otro rato */ }
+  };
+  const primera = window.setTimeout(() => void revisar(), 30_000);
+  const reloj = window.setInterval(() => void revisar(), 6 * 3600_000);
+  return () => { vivo = false; window.clearTimeout(primera); window.clearInterval(reloj); };
+}

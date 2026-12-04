@@ -132,6 +132,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
             <IcoSalir tam={20} /> Cambiar de persona
           </button>
           <BotonVersion />
+          <button onClick={() => ir('proveedor')} className="mt-1 min-h-9 text-left text-[12px] text-white/60 underline">Panel de proveedor</button>
         </div>
       </nav>
       <div className="flex-1 bg-black/40" />

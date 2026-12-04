@@ -1,0 +1,203 @@
+// Panel del proveedor (el dueño del sistema): uso de la nube, las tiendas, suspender, topes y máximo de tiendas.
+// Entra con su propio correo, aparte de la tienda. No muestra ventas ni datos de las tiendas.
+import { useEffect, useState } from 'react';
+import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { MB, avisosSistema, diasSinUso, nivel, porcentaje, tamano, topesRepartidos, type ResumenSistema, type TiendaDelSistema } from '../nucleo/proveedor';
+import {
+  correoProveedor, crearCuentaProveedor, entrarProveedor, esProveedor, ponerMaxTiendas, ponerTope, resumenSistema, salirProveedor, suspenderTienda,
+} from '../plataforma/proveedor';
+import { Pagina } from './Mas';
+import { textoError, useApp } from './contexto';
+
+const COLOR = { bien: 'bg-exito', aviso: 'bg-aviso', peligro: 'bg-error' } as const;
+const TEXTO = { bien: 'text-exito', aviso: 'text-aviso', peligro: 'text-error' } as const;
+
+function Barra({ pct, etiqueta }: { pct: number; etiqueta: string }) {
+  const n = nivel(pct);
+  return (
+    <div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-fondo" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={etiqueta}>
+        <div className={`h-full ${COLOR[n]}`} style={{ width: `${Math.max(2, pct)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export default function PanelProveedor() {
+  const [correo, setCorreo] = useState<string | null | undefined>(undefined);
+  const [soy, setSoy] = useState<boolean | null>(null);
+  const [r, setR] = useState<ResumenSistema | null>(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  async function leer() {
+    setError('');
+    const c = await correoProveedor();
+    setCorreo(c);
+    if (!c) return;
+    try {
+      const es = await esProveedor();
+      setSoy(es);
+      if (es) setR(await resumenSistema());
+    } catch (e) { setError(textoError(e)); }
+  }
+  useEffect(() => { void leer(); }, []);
+
+  if (correo === undefined) return <Pagina titulo="Panel de proveedor"><p className="text-suave">Cargando…</p></Pagina>;
+  if (!correo) return <Pagina titulo="Panel de proveedor"><EntrarProveedor alEntrar={leer} /></Pagina>;
+
+  const salir = async () => { await salirProveedor(); setR(null); setSoy(null); setCorreo(null); };
+  if (soy === false) {
+    return (
+      <Pagina titulo="Panel de proveedor">
+        <Tarjeta className="flex flex-col gap-2">
+          <p className="text-[15px]">Entró como <b>{correo}</b>, pero esta cuenta todavía no está marcada como proveedor de InvenLote.</p>
+          <p className="text-[14px] text-suave">Eso se marca una sola vez en Supabase, para esta cuenta. Después vuelva a abrir el panel.</p>
+          {error && <Mensaje tipo="error">{error}</Mensaje>}
+          <Boton variante="secundario" ancho onClick={() => void leer()}>Revisar otra vez</Boton>
+          <Boton variante="texto" ancho onClick={salir}>Salir del panel</Boton>
+        </Tarjeta>
+      </Pagina>
+    );
+  }
+
+  const ahora = Date.now();
+  const pct = r ? porcentaje(r.usado, r.limite_mb * MB) : 0;
+  const avisos = r ? avisosSistema(r, ahora) : [];
+  const topes = r ? topesRepartidos(r) : null;
+  async function hacer(f: () => Promise<void>) {
+    setOcupado(true);
+    setError('');
+    try { await f(); setR(await resumenSistema()); } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
+  }
+
+  return (
+    <Pagina titulo="Panel de proveedor">
+      <p className="text-[13px] text-suave">Proveedor: {correo}</p>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {!r ? <p className="text-suave">Cargando…</p> : (
+        <>
+          <Tarjeta className="flex flex-col gap-2">
+            <TituloSeccion>Espacio en la nube</TituloSeccion>
+            <div className="flex items-end justify-between">
+              <span className={`font-titulo text-[26px] font-bold ${TEXTO[nivel(pct)]}`} data-prueba="uso-nube">{pct} %</span>
+              <span className="text-[14px] text-suave">{tamano(r.usado)} de {r.limite_mb} MB (plan gratis)</span>
+            </div>
+            <Barra pct={pct} etiqueta="Espacio usado de la nube" />
+            <p className="text-[13px] text-suave">Aviso al 70 % y al 85 %. Incluye lo que ocupa Supabase por dentro (unos 20 a 30 MB).</p>
+          </Tarjeta>
+
+          {avisos.length > 0 && (
+            <Tarjeta className="flex flex-col gap-1.5">
+              <TituloSeccion>Avisos</TituloSeccion>
+              {avisos.map((a, i) => <p key={i} className="text-[14px] font-semibold text-aviso">⚠ {a}</p>)}
+            </Tarjeta>
+          )}
+
+          <Tarjeta className="flex flex-col gap-2">
+            <TituloSeccion>Tiendas ({r.tiendas.length} de {r.max_tiendas})</TituloSeccion>
+            <MaxTiendas actual={r.max_tiendas} hay={r.tiendas.length} ocupado={ocupado} alGuardar={(n) => hacer(() => ponerMaxTiendas(n))} />
+            {topes && <p className="text-[13px] text-suave">Los topes suman {topes.suma} MB de {r.limite_mb} MB{topes.libre < 0 ? ' — se repartió más de lo que hay' : ''}.</p>}
+          </Tarjeta>
+
+          {r.tiendas.map((t) => <FichaTienda key={t.id} t={t} ahora={ahora} ocupado={ocupado} hacer={hacer} />)}
+
+          <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void hacer(async () => {})}>Actualizar</Boton>
+          <Boton variante="texto" ancho onClick={salir}>Salir del panel</Boton>
+        </>
+      )}
+    </Pagina>
+  );
+}
+
+function FichaTienda({ t, ahora, ocupado, hacer }: { t: TiendaDelSistema; ahora: number; ocupado: boolean; hacer: (f: () => Promise<void>) => Promise<void> }) {
+  const [suspendiendo, setSuspendiendo] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [tope, setTope] = useState(String(t.tope_mb));
+  const pct = porcentaje(t.bytes, t.tope_mb * MB);
+  const dias = diasSinUso(t.ultimo_uso, ahora);
+  return (
+    <Tarjeta className="flex flex-col gap-2" >
+      <div className="flex items-start justify-between gap-2" data-prueba="tienda-sistema">
+        <div className="min-w-0">
+          <p className="truncate font-titulo text-[17px] font-bold">{t.nombre}</p>
+          <p className="truncate text-[13px] text-suave">{t.correo ?? 'sin correo'} · {t.celulares} celular{t.celulares === 1 ? '' : 'es'}</p>
+        </div>
+        <span className={`shrink-0 text-[13px] font-semibold ${t.suspendida ? 'text-error' : 'text-exito'}`}>{t.suspendida ? 'Suspendida' : 'Activa'}</span>
+      </div>
+      {t.suspendida && t.motivo && <p className="text-[13px] text-error">Motivo: {t.motivo}</p>}
+      <p className="text-[13px]">Último uso: <b>{dias === null ? 'todavía no' : dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`}</b></p>
+      <div className="flex items-end justify-between text-[13px]"><span>Espacio: <b>{tamano(t.bytes)}</b> de {t.tope_mb} MB</span><span className={TEXTO[nivel(pct)]}>{pct} %</span></div>
+      <Barra pct={pct} etiqueta={`Espacio de ${t.nombre}`} />
+      <div className="flex items-end gap-2">
+        <label className="flex-1 text-[13px] font-semibold text-suave">Tope (MB)
+          <input value={tope} onChange={(e) => setTope(e.target.value.replace(/\D/g, ''))} inputMode="numeric" aria-label={`Tope de ${t.nombre} en MB`}
+            className="mt-1 h-11 w-full rounded-m border border-borde bg-white px-3 text-[16px] font-normal text-texto" />
+        </label>
+        <Boton variante="secundario" disabled={ocupado || !tope || Number(tope) === t.tope_mb} onClick={() => void hacer(() => ponerTope(t.id, Number(tope)))}>Guardar tope</Boton>
+      </div>
+      {t.suspendida
+        ? <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void hacer(() => suspenderTienda(t.id, false))}>Reactivar tienda</Boton>
+        : <Boton variante="texto" ancho className="text-error" disabled={ocupado} onClick={() => setSuspendiendo(true)}>Suspender tienda</Boton>}
+      {suspendiendo && (
+        <Hoja titulo={`¿Suspender ${t.nombre}?`} alCerrar={() => setSuspendiendo(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-[14px]">Sus celulares dejan de sincronizar con la nube. Siguen vendiendo sin internet y todo queda guardado; se envía cuando la reactive. A la tienda le sale el motivo.</p>
+            <Campo etiqueta="Motivo (lo ve la tienda)" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: falta el pago de diciembre" />
+            <Boton variante="peligro" ancho onClick={() => { setSuspendiendo(false); void hacer(() => suspenderTienda(t.id, true, motivo)); }}>Sí, suspender</Boton>
+            <Boton variante="texto" ancho onClick={() => setSuspendiendo(false)}>No</Boton>
+          </div>
+        </Hoja>
+      )}
+    </Tarjeta>
+  );
+}
+
+function MaxTiendas({ actual, hay, ocupado, alGuardar }: { actual: number; hay: number; ocupado: boolean; alGuardar: (n: number) => void }) {
+  const [n, setN] = useState(String(actual));
+  useEffect(() => setN(String(actual)), [actual]);
+  return (
+    <div className="flex items-end gap-2">
+      <label className="flex-1 text-[13px] font-semibold text-suave">Máximo de tiendas
+        <input value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} inputMode="numeric" aria-label="Máximo de tiendas"
+          className="mt-1 h-11 w-full rounded-m border border-borde bg-white px-3 text-[16px] font-normal text-texto" />
+      </label>
+      <Boton variante="secundario" disabled={ocupado || !n || Number(n) === actual || Number(n) < 1} onClick={() => alGuardar(Number(n))}>Guardar</Boton>
+      {Number(n) > 0 && Number(n) < hay && <span className="sr-only">Ya hay más tiendas que ese máximo: las que existen siguen, pero no se crean nuevas.</span>}
+    </div>
+  );
+}
+
+function EntrarProveedor({ alEntrar }: { alEntrar: () => void }) {
+  const { avisar } = useApp();
+  const [correo, setCorreo] = useState('');
+  const [clave, setClave] = useState('');
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  async function hacer(crear: boolean) {
+    setError(''); setAviso(''); setOcupado(true);
+    try {
+      if (crear) {
+        if (clave.length < 8) throw new Error('La contraseña debe tener mínimo 8 letras o números');
+        const r = await crearCuentaProveedor(correo, clave);
+        if (r === 'confirmar') { setAviso('Le llegó un correo para confirmar la cuenta. Ábralo, confirme y vuelva aquí a «Entrar».'); return; }
+      } else {
+        await entrarProveedor(correo, clave);
+      }
+      avisar('Entró al panel de proveedor');
+      alEntrar();
+    } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
+  }
+  return (
+    <Tarjeta className="flex flex-col gap-3">
+      <p className="text-[14px] text-suave">Solo para el dueño del sistema InvenLote. Es una cuenta aparte de la tienda: entrar aquí no cambia nada de la tienda de este celular.</p>
+      <Campo etiqueta="Correo del proveedor" value={correo} onChange={(e) => setCorreo(e.target.value)} inputMode="email" autoComplete="username" />
+      <Campo etiqueta="Contraseña" type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" />
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {aviso && <Mensaje tipo="bien">{aviso}</Mensaje>}
+      <Boton variante="principal" ancho disabled={ocupado || !correo.trim() || !clave} onClick={() => void hacer(false)}>Entrar</Boton>
+      <Boton variante="texto" ancho disabled={ocupado || !correo.trim() || !clave} onClick={() => void hacer(true)}>Crear mi cuenta de proveedor</Boton>
+    </Tarjeta>
+  );
+}

@@ -551,6 +551,26 @@ await p.getByRole('button', { name: 'Nuevo' }).waitFor(); // lista de clientes
 await p.keyboard.press('Escape');
 await p.getByLabel('Buscar producto').waitFor(); // de vuelta en Vender
 await foto(p, '20_bordes_vender');
+// panel del proveedor: cuenta aparte (en la tienda de ejemplo, con datos de muestra)
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Panel de proveedor' }).click();
+await p.getByLabel('Correo del proveedor').fill('proveedor@invenlote.co');
+await p.locator('input[autocomplete=current-password]').fill('una-clave-larga');
+await foto(p, '21_proveedor_entrar');
+await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+await p.locator('[data-prueba=uso-nube]').waitFor();
+assert.equal(await p.locator('[data-prueba=uso-nube]').textContent(), '74 %');
+assert.equal(await p.locator('[data-prueba=tienda-sistema]').count(), 2);
+await p.getByText(/La base va en 74 %/).waitFor();
+await foto(p, '21b_proveedor_panel');
+await p.getByRole('button', { name: 'Reactivar tienda' }).click();
+await p.getByRole('button', { name: 'Suspender tienda' }).nth(1).waitFor();
+await p.getByRole('button', { name: 'Suspender tienda' }).first().click();
+await p.getByLabel('Motivo (lo ve la tienda)').fill('prueba');
+await p.getByRole('button', { name: 'Sí, suspender' }).click();
+await p.getByText('Motivo: prueba').waitFor();
+await p.getByRole('button', { name: 'Salir del panel' }).click();
+await p.getByLabel('Correo del proveedor').waitFor();
 await p.close();
 
 await navegador.close();
