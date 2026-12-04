@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { MB, avisosSistema, diasSinUso, nivel, porcentaje, tamano, topesRepartidos, type ResumenSistema, type TiendaDelSistema } from '../nucleo/proveedor';
 import {
-  conversacionesSoporte, correoProveedor, crearCuentaProveedor, entrarProveedor, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
+  conversacionesSoporte, correoProveedor, crearCuentaProveedor, entrarProveedor, entrarProveedorConGoogle, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
   responderSoporte, resumenSistema, salirProveedor, suspenderTienda, type ConversacionSoporte,
 } from '../plataforma/proveedor';
 import { Conversacion } from '../componentes/Conversacion';
+import { BotonGoogle } from '../componentes/BotonGoogle';
+import { GoogleCancelado, hayGoogle } from '../plataforma/google';
 import { IcoX } from '../componentes/iconos';
 import { juntar, ultimoCreado, type MensajeSoporte } from '../nucleo/soporte';
 import { fotoParaSoporte } from '../plataforma/soporte';
@@ -202,6 +204,16 @@ function EntrarProveedor({ alEntrar }: { alEntrar: () => void }) {
   return (
     <Tarjeta className="flex flex-col gap-3">
       <p className="text-[14px] text-suave">Solo para el dueño del sistema InvenLote. Es una cuenta aparte de la tienda: entrar aquí no cambia nada de la tienda de este celular.</p>
+      {hayGoogle() && (
+        <>
+          <BotonGoogle ocupado={ocupado} onClick={async () => {
+            setError(''); setOcupado(true);
+            try { await entrarProveedorConGoogle(); avisar('Entró al panel de proveedor'); alEntrar(); }
+            catch (e) { if (!(e instanceof GoogleCancelado)) setError(textoError(e)); } finally { setOcupado(false); }
+          }}>Entrar con Google</BotonGoogle>
+          <p className="text-center text-[13px] text-suave">— o con correo y contraseña —</p>
+        </>
+      )}
       <Campo etiqueta="Correo del proveedor" value={correo} onChange={(e) => setCorreo(e.target.value)} inputMode="email" autoComplete="username" />
       <Campo etiqueta="Contraseña" type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" />
       {error && <Mensaje tipo="error">{error}</Mensaje>}

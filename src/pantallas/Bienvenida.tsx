@@ -15,7 +15,7 @@ export default function Bienvenida({ alEscoger }: { alEscoger: (c: Camino) => vo
       <div className="flex flex-col gap-3">
         <Boton variante="principal" ancho onClick={() => alEscoger('crear')}>Soy la administradora: crear mi tienda</Boton>
         <Boton variante="secundario" ancho onClick={() => alEscoger('codigo')}>Me dieron un código</Boton>
-        <Boton variante="texto" ancho onClick={() => alEscoger('cuenta')}>Ya tengo mi tienda: entrar con mi correo</Boton>
+        <Boton variante="texto" ancho onClick={() => alEscoger('cuenta')}>Ya tengo mi tienda: entrar con Google o con mi correo</Boton>
       </div>
     </main>
   );

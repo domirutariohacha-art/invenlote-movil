@@ -1,0 +1,3 @@
+# Páginas públicas de InvenLote (GitHub Pages). Solo se publican las páginas de la app, no las notas internas.
+exclude:
+  - superpowers

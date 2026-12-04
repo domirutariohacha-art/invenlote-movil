@@ -73,6 +73,13 @@ export async function crearCuentaProveedor(correo: string, clave: string): Promi
   return r.data.session ? 'lista' : 'confirmar';
 }
 
+/** Entrar al panel con la cuenta de Google del teléfono. */
+export async function entrarProveedorConGoogle(): Promise<void> {
+  if (esDemo()) { demo.correo = 'proveedor@gmail.com'; return; }
+  const { entrarConGoogle } = await import('./google');
+  await entrarConGoogle(nubeProveedor());
+}
+
 export async function salirProveedor(): Promise<void> {
   if (esDemo()) { demo.correo = null; return; }
   await nubeProveedor().auth.signOut();

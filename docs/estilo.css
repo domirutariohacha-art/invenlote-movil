@@ -1,0 +1,21 @@
+:root { --azul: #005198; --azul-profundo: #003A73; --naranja: #F28C1B; --fondo: #F2F4F7; --texto: #1F2933; --suave: #5B6670; --linea: #E3E7EC; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { background: var(--azul); color: #fff; }
+header .caja { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+header img { width: 34px; height: 34px; }
+header a { color: #fff; text-decoration: none; font: 700 20px Poppins, system-ui, sans-serif; }
+nav { background: var(--azul-profundo); }
+nav .caja { display: flex; gap: 18px; padding: 8px 16px; flex-wrap: wrap; }
+nav a { color: #fff; opacity: .9; font-size: 14px; }
+.caja { max-width: 760px; margin: 0 auto; }
+main .caja { padding: 24px 16px 48px; }
+h1, h2 { font-family: Poppins, system-ui, sans-serif; line-height: 1.25; }
+h1 { font-size: 28px; margin: 0 0 8px; }
+h2 { font-size: 19px; margin: 28px 0 8px; }
+.tarjeta { background: #fff; border-radius: 5px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin: 16px 0; }
+.suave { color: var(--suave); font-size: 14px; }
+ul { padding-left: 22px; }
+a { color: var(--azul); }
+footer { border-top: 1px solid var(--linea); }
+footer .caja { padding: 16px; color: var(--suave); font-size: 13px; }

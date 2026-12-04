@@ -25,6 +25,7 @@
     "@capacitor/share": "^8.0.3",
     "@capawesome-team/capacitor-file-opener": "^8.1.1",
     "@capgo/capacitor-native-biometric": "^8.9.3",
+    "@capgo/capacitor-social-login": "8.7.13",
     "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",
     "jeep-sqlite": "^2.8.0",
