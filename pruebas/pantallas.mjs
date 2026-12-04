@@ -129,9 +129,15 @@ await foto(p, '07e0_no_alcanza');
 await p.getByRole('button', { name: 'Entendido' }).click();
 await p.getByRole('button', { name: 'Una más de Aceite Gourmet 1 L' }).click();
 await p.getByText(/^Solo quedan \d+ de Aceite Gourmet 1 L\.$/).first().waitFor();
-await p.getByRole('button', { name: /^Aceite Gourmet 1 L/ }).last().click();
-await p.getByRole('button', { name: 'Quitar de la venta' }).click();
+// cancelar la venta completa de una vez (pregunta antes)
+await p.getByRole('button', { name: 'Cancelar venta' }).click();
+await p.getByRole('button', { name: 'No, seguir vendiendo' }).click();
+assert.notEqual(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+await p.getByRole('button', { name: 'Cancelar venta' }).click();
+await foto(p, '07e1_cancelar_venta');
+await p.getByRole('button', { name: 'Sí, cancelar la venta' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+assert.equal(await p.getByRole('button', { name: 'Cancelar venta' }).count(), 0);
 // botones rápidos de lo que no tiene código
 await p.getByRole('group', { name: 'Productos sin código' }).getByRole('button', { name: /Huevo/ }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 600');

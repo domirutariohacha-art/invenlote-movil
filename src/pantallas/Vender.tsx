@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
-import { IcoEspera, IcoMas, IcoMenos, IconoDR } from '../componentes/iconos';
+import { IcoEspera, IcoMas, IcoMenos, IcoX, IconoDR } from '../componentes/iconos';
 import { FotoProducto, FormProducto } from './Productos';
 import { usarPresion } from '../componentes/presion';
 import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock } from '../nucleo/productos';
@@ -32,6 +32,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const [editando, setEditando] = useState<number | null>(null);
   const [cobrando, setCobrando] = useState(false);
   const [espera, setEspera] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [cancelando, setCancelando] = useState(false);
   const [error, setError] = useState('');
   const buscador = useRef<HTMLInputElement>(null);
   const [camara, setCamara] = useState(false);
@@ -208,6 +209,14 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
       </div>
 
       <ul className="flex flex-1 flex-col gap-2 p-3">
+        {/* cancelar la venta que se está armando: pequeño y a un lado, para no tocarlo por error */}
+        {!carrito.vacio() && (
+          <li className="-mb-1 flex justify-end">
+            <button onClick={() => setCancelando(true)} className="flex min-h-9 items-center gap-1 px-1 text-[13px] font-semibold text-error">
+              <IcoX tam={16} /> Cancelar venta
+            </button>
+          </li>
+        )}
         {carrito.lineas.length === 0 && (
           <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
         )}
@@ -335,6 +344,19 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
             if (a.length) avisar(a.join(' · '), 'error');
           }} />
       )}
+
+      {cancelando && (() => {
+        const unidades = carrito.lineas.reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
+        return (
+          <Hoja titulo="¿Cancelar esta venta?" alCerrar={() => setCancelando(false)}>
+            <p className="text-[15px]">Se quita{unidades === 1 ? '' : 'n'} {cant(unidades)} producto{unidades === 1 ? '' : 's'} ({pesos(carrito.total())}). No se cobra nada y el inventario no cambia.</p>
+            <div className="mt-3 flex flex-col gap-2">
+              <Boton variante="peligro" ancho onClick={() => { void cambio((c) => c.vaciar()); setCancelando(false); avisar('Venta cancelada'); }}>Sí, cancelar la venta</Boton>
+              <Boton variante="texto" ancho onClick={() => setCancelando(false)}>No, seguir vendiendo</Boton>
+            </div>
+          </Hoja>
+        );
+      })()}
 
       {espera && (
         <Hoja titulo="Ventas en espera" alCerrar={() => setEspera(null)}>
