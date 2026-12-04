@@ -109,7 +109,24 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
     stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
   });
   const [error, setError] = useState('');
+  const [nuevaCat, setNuevaCat] = useState('');
+  const [errorCat, setErrorCat] = useState('');
   useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
+
+  /** Crea la categoría ahí mismo y la deja escogida. */
+  async function crearCategoria(): Promise<string | null> {
+    setErrorCat('');
+    try {
+      const c = await guardarCategoria(db, usuario, { nombre: nuevaCat });
+      setCats(await listarCategorias(db));
+      setD((x) => ({ ...x, categoriaId: c.id }));
+      setNuevaCat('');
+      return c.id;
+    } catch (e) {
+      setErrorCat(textoError(e));
+      return null;
+    }
+  }
   const poner = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
   const num = (s: string) => Number(s.replace(',', '.')) || 0;
 
@@ -118,9 +135,10 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
     try {
       let categoriaId: string | null = d.categoriaId || null;
       if (d.categoriaId === '__nueva') {
-        const n = window.prompt('Nombre de la categoría nueva');
-        if (!n) return;
-        categoriaId = (await guardarCategoria(db, usuario, { nombre: n })).id;
+        // escribió el nombre pero no tocó «Crear»: se crea al guardar
+        if (!nuevaCat.trim()) { setErrorCat('Escriba el nombre de la categoría o escoja otra'); return; }
+        categoriaId = await crearCategoria();
+        if (!categoriaId) return;
       }
       const p = await guardarProducto(db, usuario, {
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
@@ -199,6 +217,21 @@ function FormProducto({ producto, alCerrar }: { producto: ProductoConStock | nul
               <option value="__nueva">+ Categoría nueva…</option>
             </select>
           </label>
+          {d.categoriaId === '__nueva' && (
+            <div className="flex flex-col gap-1 rounded-m bg-fondo p-3">
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Campo etiqueta="Nombre de la categoría nueva" value={nuevaCat} autoFocus error={errorCat || undefined}
+                    onChange={(e) => { setNuevaCat(e.target.value); setErrorCat(''); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void crearCategoria(); } }} placeholder="Ej.: Granos" />
+                </div>
+                <Boton variante="secundario" className={errorCat ? 'mb-6' : ''} disabled={!nuevaCat.trim()} onClick={() => void crearCategoria()}>Crear</Boton>
+              </div>
+              <button className="self-start text-[14px] font-semibold text-azul" onClick={() => { setD({ ...d, categoriaId: '' }); setNuevaCat(''); setErrorCat(''); }}>
+                Cancelar
+              </button>
+            </div>
+          )}
           <div role="radiogroup" aria-label="Se vende por" className="grid grid-cols-3 gap-2">
             {UNIDADES.map(({ u, texto }) => (
               <button key={u} role="radio" aria-checked={d.unidad === u} onClick={() => setD({ ...d, unidad: u })}

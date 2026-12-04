@@ -171,6 +171,17 @@ await p.getByRole('dialog').getByLabel('Nombre').fill('Granos');
 await p.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
 await p.getByText('0 productos').waitFor();
 await foto(p, '23_categorias');
+// categoría nueva ahí mismo, desde el formulario del producto
+await p.getByRole('button', { name: 'Productos', exact: true }).click();
+await p.getByRole('button', { name: 'Nuevo producto' }).click();
+await p.getByLabel('Nombre', { exact: true }).fill('Lentejas');
+await p.getByLabel('Categoría').selectOption('__nueva');
+await p.getByLabel('Nombre de la categoría nueva').fill('Legumbres');
+await foto(p, '23b_categoria_nueva');
+await p.getByRole('button', { name: 'Crear', exact: true }).click();
+assert.equal(await p.getByLabel('Categoría').locator('option:checked').textContent(), 'Legumbres', 'queda escogida la categoría nueva');
+assert.equal(await p.getByLabel('Nombre de la categoría nueva').count(), 0);
+await p.keyboard.press('Escape');
 // tanda 3: gastos, fijos, presupuesto, cuentas por pagar y flujo
 await ir(p, 'Gastos', 'Gastos del mes');
 await p.getByText('Recibo de la luz').waitFor();
