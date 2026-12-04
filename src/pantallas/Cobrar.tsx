@@ -106,14 +106,16 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
         ))}
       </div>
 
-      {(medio === 'FIADO' || cliente) && (
-        <div className="mb-3 flex items-center justify-between rounded-m bg-white px-3 py-2 text-[14px]">
-          {cliente
-            ? <span><b>{cliente.nombre}</b> <span className="text-suave">· debe {pesos(cliente.saldo)} de cupo {pesos(cliente.cupo)}</span></span>
-            : <span className="text-suave">Falta escoger el cliente</span>}
-          <button className="font-semibold text-azul" onClick={() => setEscogiendo(true)}>{cliente ? 'Cambiar' : 'Escoger'}</button>
-        </div>
-      )}
+      {/* a nombre de un cliente: obligatorio para fiar, opcional siempre (así se sabe cuánto compra cada uno) */}
+      <div className="mb-3 flex min-h-12 items-center justify-between gap-2 rounded-m bg-white px-3 py-1.5 text-[14px]">
+        {cliente
+          ? <span className="min-w-0"><b>{cliente.nombre}</b>{(medio === 'FIADO' || cliente.saldo > 0) && <span className="text-suave"> · debe {pesos(cliente.saldo)}{medio === 'FIADO' && ` de cupo ${pesos(cliente.cupo)}`}</span>}</span>
+          : <span className={medio === 'FIADO' ? 'font-semibold text-aviso' : 'text-suave'}>{medio === 'FIADO' ? 'Falta escoger a quién se le fía' : '¿A nombre de quién? (opcional)'}</span>}
+        <span className="flex shrink-0 gap-3">
+          {cliente && medio !== 'FIADO' && <button className="font-semibold text-suave" onClick={() => setCliente(null)}>Quitar</button>}
+          <button className="font-semibold text-azul" onClick={() => setEscogiendo(true)}>{cliente ? 'Cambiar' : 'Escoger cliente'}</button>
+        </span>
+      </div>
       <label className="block">
         <span className="mb-1 block text-[13px] font-semibold text-suave">{medio === 'EFECTIVO' ? '¿Con cuánto paga?' : `Valor por ${nombreMedio(medio)}`}</span>
         <input value={valor ? pesos(valor) : ''} onChange={(e) => setValor(leerPesos(e.target.value))} inputMode="numeric"
@@ -149,7 +151,7 @@ export default function Cobrar({ carrito, turnoId, alCerrar, alTerminar }:
           </Boton>
         )}
       </div>
-      {escogiendo && <EscogerCliente alCerrar={() => setEscogiendo(false)} alEscoger={(c) => { setCliente(c); setEscogiendo(false); }} />}
+      {escogiendo && <EscogerCliente titulo={medio === 'FIADO' ? '¿A quién se le fía?' : '¿A nombre de quién?'} alCerrar={() => setEscogiendo(false)} alEscoger={(c) => { setCliente(c); setEscogiendo(false); }} />}
     </Hoja>
   );
 }

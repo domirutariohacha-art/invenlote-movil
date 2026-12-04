@@ -14,7 +14,7 @@ export function plantillaProductos(): Celda[][] {
   return [ENCABEZADOS, ['Arroz Diana 500 g', '7702511000014', 'und', 2500, 2000, 24, 6, 'Granos'], ['Azúcar', '', 'lb', 3000, 2400, 50, 10, 'Granos']];
 }
 
-type Campo = 'nombre' | 'codigo' | 'categoria' | 'unidad' | 'precio' | 'costo' | 'cantidad' | 'minimo';
+type Campo = 'nombre' | 'codigo' | 'categoria' | 'unidad' | 'precio' | 'costo' | 'cantidad' | 'minimo' | 'vence';
 /** Palabras con que puede venir cada columna (sin tildes, en minúscula). */
 const SINONIMOS: Record<Campo, string[]> = {
   nombre: ['nombre', 'producto', 'descripcion', 'articulo'],
@@ -25,6 +25,7 @@ const SINONIMOS: Record<Campo, string[]> = {
   costo: ['costo', 'precio de compra', 'precio compra', 'compra', 'costo unitario'],
   cantidad: ['cantidad', 'stock', 'existencias', 'inventario', 'stock inicial', 'cantidad inicial'],
   minimo: ['minimo', 'stock minimo', 'cantidad minima'],
+  vence: ['vence', 'vencimiento', 'fecha de vencimiento', 'fecha vencimiento', 'caducidad'],
 };
 
 export interface FilaProducto {
@@ -39,6 +40,8 @@ export interface FilaProducto {
   costo: number | null;
   cantidad: number;
   stockMinimo: number;
+  /** Vencimiento de lo que hay ('AAAA-MM-DD'), si vino. */
+  vence?: string | null;
 }
 export interface Analisis {
   nuevos: FilaProducto[];
@@ -105,6 +108,9 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
     const costo = numero(celda(f, 'costo'), true);
     const cantidad = numero(celda(f, 'cantidad'), false);
     const minimo = numero(celda(f, 'minimo'), false);
+    const venceTexto = texto(celda(f, 'vence'));
+    const vence = leerFecha(celda(f, 'vence'));
+    if (venceTexto && !vence) return error(`La fecha de vencimiento «${venceTexto}» no se entiende (use 2027-03-30 o 30/03/2027)`);
     if ([costo, cantidad, minimo].some((x) => Number.isNaN(x) || (x !== null && x < 0))) return error('Hay un costo o una cantidad que no es un número válido');
     const codigoCelda = celda(f, 'codigo');
     const codigo = (typeof codigoCelda === 'number' ? codigoCelda.toFixed(0) : texto(codigoCelda).replace(/\.0$/, '')) || null;
@@ -118,7 +124,7 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
     vistos.add(clave);
     const ya = codigo ? porCodigo.get(codigo) : porNombre.get(normalizar(nombre));
     const p: FilaProducto = { fila: n, id: ya ? ya.id : undefined, nombre, codigo, categoria: texto(celda(f, 'categoria')) || null, unidad: u,
-      precioVenta: precio, costo: verCostos && costo ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0 }; // costo 0 = no se sabe
+      precioVenta: precio, costo: verCostos && costo ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0, vence }; // costo 0 = no se sabe
     (ya ? r.actualizar : r.nuevos).push(p);
   });
   return r;
@@ -142,7 +148,7 @@ async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: 
   const actuales = new Map((await listarProductos(db, quien)).map((p) => [p.id, p]));
   for (const p of a.nuevos) {
     await guardarProducto(db, quien, { nombre: p.nombre, codigo: p.codigo ?? undefined, categoriaId: await categoria(p.categoria), unidad: p.unidad ?? 'UND',
-      precioVenta: p.precioVenta, costo: p.costo ?? undefined, stockMinimo: p.stockMinimo }, p.cantidad);
+      precioVenta: p.precioVenta, costo: p.costo ?? undefined, stockMinimo: p.stockMinimo }, p.cantidad, p.vence ?? null);
   }
   for (const p of a.actualizar) {
     const ya = actuales.get(p.id!);
@@ -151,4 +157,19 @@ async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: 
       categoriaId: (await categoria(p.categoria)) ?? ya.categoriaId, costo: p.costo ?? ya.costo, stockMinimo: p.stockMinimo || ya.stockMinimo });
   }
   return { creados: a.nuevos.length, actualizados: a.actualizar.length };
+}
+
+/** «2027-03-30», «30/03/2027», «30-3-27» o una fecha de Excel (número de días) → 'AAAA-MM-DD'. */
+function leerFecha(c: Celda | undefined): string | null {
+  if (typeof c === 'number' && c > 20000 && c < 80000) return new Date(Date.UTC(1899, 11, 30) + c * 86400_000).toISOString().slice(0, 10);
+  const t = texto(c);
+  let a = '', mes = '', d = '';
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) [a, mes, d] = [m[1], m[2], m[3]];
+  else if ((m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/))) [a, mes, d] = [m[3].length === 2 ? `20${m[3]}` : m[3], m[2], m[1]];
+  else return null;
+  const f = `${a}-${mes.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  // que la fecha exista de verdad (nada de 31 de febrero ni mes 13)
+  const x = new Date(`${f}T12:00:00Z`);
+  return !Number.isNaN(x.getTime()) && x.toISOString().slice(0, 10) === f ? f : null;
 }

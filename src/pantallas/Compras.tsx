@@ -47,7 +47,7 @@ export default function Compras({ alVolver }: { alVolver?: () => void }) {
   );
 }
 
-interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string }
+interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string; vence: string; conFecha: boolean }
 
 export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
   const { db, usuario, catalogo, recargarCatalogo, avisar } = useApp();
@@ -81,8 +81,10 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
   async function guardar() {
     setError('');
     try {
+      const sinFecha = lineas.find((l) => l.conFecha && !l.vence);
+      if (sinFecha) throw new Error(`Escriba cuándo vence ${sinFecha.nombre}`);
       await registrarCompra(db, usuario, { proveedorId, factura, forma,
-        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: num(l.cantidad), costoUnit: leerPesos(l.costo) })) });
+        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: num(l.cantidad), costoUnit: leerPesos(l.costo), vence: l.vence || null })) });
       await recargarCatalogo();
       avisar('Compra guardada. La mercancía ya entró al inventario.');
       alVolver();
@@ -136,7 +138,7 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
             className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
           {resultados.map((p) => (
             <button key={p.id} className="min-h-12 rounded-m border border-linea px-3 text-left"
-              onClick={() => { setLineas([...lineas, { productoId: p.id, nombre: p.nombre, cantidad: '', costo: p.costo ? String(p.costo) : '' }]); setTexto(''); }}>
+              onClick={() => { setLineas([...lineas, { productoId: p.id, nombre: p.nombre, cantidad: '', costo: p.costo ? String(p.costo) : '', vence: '', conFecha: !!p.controlaVence }]); setTexto(''); }}>
               {p.nombre}
             </button>
           ))}
@@ -153,6 +155,11 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
                 <Campo etiqueta="Costo c/u" value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
                   onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, costo: e.target.value } : x)))} />
               </div>
+              {l.conFecha
+                ? <div className="mt-2"><Campo etiqueta="¿Cuándo vence?" type="date" value={l.vence}
+                    onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, vence: e.target.value } : x)))} /></div>
+                : <button className="mt-1 min-h-10 text-[14px] font-semibold text-azul" onClick={() => setLineas(lineas.map((x, j) => (j === i ? { ...x, conFecha: true } : x)))}>
+                    + Poner fecha de vencimiento</button>}
             </div>
           ))}
           <div className="flex items-end justify-between border-t border-linea pt-2">

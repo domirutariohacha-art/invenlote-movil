@@ -91,11 +91,19 @@ export async function olvidarSesion(db: Db): Promise<void> {
 
 // ---------- Entrar con huella (o con el bloqueo del celular): cada persona lo activa en su celular ----------
 
-export async function usaHuella(db: Db, usuarioId: string): Promise<boolean> {
-  return (await leerAjuste(db, `huella:${usuarioId}`)) === '1';
+/**
+ * La huella queda atada al PIN que tenía la persona al activarla: si la administradora le cambia el PIN
+ * (por ejemplo porque alguien lo supo), la huella deja de servir hasta que entre con el PIN nuevo.
+ */
+export async function usaHuella(db: Db, u: Usuario): Promise<boolean> {
+  return (await leerAjuste(db, `huella:${u.id}`)) === `1:${u.pinHash}`;
 }
-export async function cambiarHuella(db: Db, usuarioId: string, si: boolean): Promise<void> {
-  await guardarAjuste(db, `huella:${usuarioId}`, si ? '1' : '0');
+export async function cambiarHuella(db: Db, u: Usuario, si: boolean): Promise<void> {
+  await guardarAjuste(db, `huella:${u.id}`, si ? `1:${u.pinHash}` : '0');
+}
+/** En cada celular, la huella es para las personas de ese celular: administradores en el de la administradora y cajeros en el de la tendera. */
+export function huellaPermitida(u: Usuario, rolCelular: Rol): boolean {
+  return u.rol === rolCelular;
 }
 /** Ya se le preguntó si quería usar la huella (para no preguntar cada vez). */
 export async function yaSePreguntoHuella(db: Db, usuarioId: string): Promise<boolean> {

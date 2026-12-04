@@ -16,14 +16,14 @@ beforeEach(async () => {
 });
 
 describe('compras', () => {
-  it('una compra de contado sube el stock y actualiza el costo', async () => {
+  it('una compra de contado sube el stock y deja el costo promedio', async () => {
     const pr = await guardarProveedor(t.db, t.dueno, { nombre: 'Distribuidora Costa', plazoDias: 15 });
     const c = await registrarCompra(t.db, t.dueno, { proveedorId: pr.id, factura: 'FV-101', forma: 'CONTADO', lineas: [
       { productoId: arroz.id, cantidad: 24, costoUnit: 2100 }, { productoId: leche.id, cantidad: 12, costoUnit: 3400 }] });
     expect(c.total).toBe(24 * 2100 + 12 * 3400);
     expect(c.vence).toBeNull();
     expect(await stockDe(t.db, arroz.id)).toBe(34);
-    expect((await buscarProducto(t.db, t.dueno, arroz.id)).costo).toBe(2100);
+    expect((await buscarProducto(t.db, t.dueno, arroz.id)).costo).toBe(2071); // promedio: (10 × 2.000 + 24 × 2.100) ÷ 34
   });
 
   it('a crédito vence según el plazo del proveedor', async () => {

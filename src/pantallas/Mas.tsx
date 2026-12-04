@@ -138,7 +138,7 @@ export function Reportes({ alVolver }: { alVolver?: () => void }) {
   const [rango, setRango] = useState<7 | 30>(7);
   const [datos, setDatos] = useState<{
     dias: { dia: string; total: number; cantidad: number }[]; medios: { medio: string; total: number }[];
-    top: { nombre: string; cantidad: number; total: number }[]; gan: { ventas: number; costo: number; ganancia: number } | null;
+    top: { nombre: string; cantidad: number; total: number }[]; gan: { ventas: number; costo: number; ganancia: number; sinCosto: number } | null;
   } | null>(null);
 
   useEffect(() => {
@@ -165,6 +165,7 @@ export function Reportes({ alVolver }: { alVolver?: () => void }) {
             <TituloSeccion>Ventas</TituloSeccion>
             <p className="font-titulo text-[28px] font-bold">{pesos(total)}</p>
             {datos.gan && <p className="text-[14px]">Ganancia: <b className="text-exito">{pesos(datos.gan.ganancia)}</b> <span className="text-suave">(costo {pesos(datos.gan.costo)})</span></p>}
+            {datos.gan && datos.gan.sinCosto > 0 && <p className="text-[13px] font-semibold text-aviso">{pesos(datos.gan.sinCosto)} se vendieron sin costo registrado: no se sabe cuánto dejaron.</p>}
             <div className="mt-3 flex h-36 items-end gap-1" role="img" aria-label="Ventas por día">
               {datos.dias.map((d) => (
                 <div key={d.dia} className="flex flex-1 flex-col items-center justify-end gap-1" title={`${d.dia}: ${pesos(d.total)}`}>

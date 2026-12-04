@@ -118,3 +118,57 @@ export async function movimientosCliente(db: Db, clienteId: string): Promise<Mov
      select 'ABONO', b.fecha, b.valor, coalesce(b.nota, b.medio), b.rowid, 1 from abonos b where b.cliente_id = ? and b.borrado = 0
      order by 2 desc, 6 desc, 5 desc`, [clienteId, clienteId]);
 }
+
+// ---------- Lo que compra cada cliente (de contado o fiado) ----------
+
+export interface ResumenCliente {
+  comprado: number;
+  compradoMes: number;
+  /** Cuántas veces ha comprado. */
+  visitas: number;
+  ultima: string | null;
+  saldo: number;
+  /** Lo que más lleva, por plata. */
+  masCompra: { nombre: string; cantidad: number; total: number }[];
+}
+
+export async function resumenCliente(db: Db, clienteId: string, mes: string): Promise<ResumenCliente> {
+  const [r] = await db.consultar<{ comprado: number; mes: number; visitas: number; ultima: string | null }>(
+    `select coalesce(sum(v.total), 0) comprado, coalesce(sum(case when substr(v.fecha, 1, 7) = ? then v.total end), 0) mes,
+       count(*) visitas, max(v.fecha) ultima
+     from ventas v where v.cliente_id = ? and v.borrado = 0 and ${NO_ANULADA}`, [mes, clienteId]);
+  const masCompra = await db.consultar<{ nombre: string; cantidad: number; total: number }>(
+    `select max(l.nombre) nombre, sum(l.cantidad) cantidad, sum(l.total) total from venta_lineas l join ventas v on v.id = l.venta_id
+     where v.cliente_id = ? and l.borrado = 0 and v.borrado = 0 and ${NO_ANULADA} group by l.producto_id order by total desc limit 5`, [clienteId]);
+  return { comprado: r.comprado, compradoMes: r.mes, visitas: r.visitas, ultima: r.ultima, saldo: await saldoCliente(db, clienteId),
+    masCompra: masCompra.map((m) => ({ ...m, cantidad: Math.round(m.cantidad * 1000) / 1000 })) };
+}
+
+export interface CompraCliente {
+  id: string; numero: string; fecha: string; total: number; fiado: number; anulada: boolean;
+  productos: string;
+}
+
+/** Cada compra del cliente con lo que llevó, la más nueva primero. */
+export async function comprasCliente(db: Db, clienteId: string, limite = 50): Promise<CompraCliente[]> {
+  const f = await db.consultar<Omit<CompraCliente, 'anulada'> & { anulada: number }>(
+    `select v.id, v.numero, v.fecha, v.total,
+       coalesce((select sum(p.valor) from venta_pagos p where p.venta_id = v.id and p.medio = 'FIADO' and p.borrado = 0), 0) fiado,
+       exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0) anulada,
+       coalesce((select group_concat(x, char(31)) from (select l.nombre || char(30) || l.cantidad x
+         from venta_lineas l where l.venta_id = v.id and l.borrado = 0 order by l.rowid)), '') productos
+     from ventas v where v.cliente_id = ? and v.borrado = 0 order by v.fecha desc, v.rowid desc limit ?`, [clienteId, limite]);
+  const cant = (n: string) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
+  return f.map((x) => ({ ...x, anulada: x.anulada === 1,
+    productos: x.productos ? x.productos.split('\x1f').map((p) => { const [n, q] = p.split('\x1e'); return `${n} x${cant(q)}`; }).join(', ') : '' }));
+}
+
+/** Clientes con lo que han comprado, para ordenarlos por los que más compran. */
+export async function clientesQueMasCompran(db: Db): Promise<(ClienteConSaldo & { comprado: number; visitas: number })[]> {
+  const f = await db.consultar<Fila & { comprado: number; visitas: number }>(
+    `select c.*, ${SALDO} saldo,
+       coalesce((select sum(v.total) from ventas v where v.cliente_id = c.id and v.borrado = 0 and ${NO_ANULADA}), 0) comprado,
+       (select count(*) from ventas v where v.cliente_id = c.id and v.borrado = 0 and ${NO_ANULADA}) visitas
+     from clientes c where c.borrado = 0 order by comprado desc, c.nombre collate nocase`);
+  return f.map((x) => ({ ...deFila(x), comprado: x.comprado, visitas: x.visitas }));
+}

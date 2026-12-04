@@ -55,7 +55,14 @@ export function abrirEscaneoSeguido(alLeer: (codigo: string) => void): Promise<(
     await BarcodeScanner.addListener('barcodesScanned', (r) => {
       for (const b of r.barcodes) if (b.rawValue) alLeer(b.rawValue);
     });
-    await BarcodeScanner.startScan({ formats: FORMATOS });
+    try {
+      await BarcodeScanner.startScan({ formats: FORMATOS });
+    } catch (e) {
+      // la cámara no abrió (ocupada, error de ML Kit): se deja la app como estaba para que no quede en blanco
+      document.documentElement.classList.remove('escaneando');
+      await BarcodeScanner.removeAllListeners().catch(() => {});
+      throw new Error(`No se pudo abrir la cámara: ${e instanceof Error ? e.message : e}`);
+    }
     return () => enFila(async () => {
       if (yo !== turnoCamara) return; // ya la abrió otra pantalla: esta no la cierra
       document.documentElement.classList.remove('escaneando');

@@ -10,6 +10,7 @@ import { fijosPorVencer, type FijoConFecha } from '../nucleo/gastos';
 import { Permiso, puede } from '../nucleo/permisos';
 import { textoVence } from '../componentes/formularios';
 import { ahora, dia } from '../nucleo/tiempo';
+import { porVencer, type PorVencer } from '../nucleo/lotes';
 
 const campoPesos = 'h-14 w-full rounded-m border border-borde bg-white px-3 text-right font-titulo text-[22px] font-semibold outline-none focus:outline-2 focus:outline-azul';
 
@@ -17,6 +18,7 @@ const campoPesos = 'h-14 w-full rounded-m border border-borde bg-white px-3 text
 export default function Turno() {
   const { db, usuario, avisar, irA } = useApp();
   const [fijos, setFijos] = useState<FijoConFecha[]>([]);
+  const [vencen, setVencen] = useState<PorVencer[]>([]);
   const [turno, setTurno] = useState<TurnoT | null | undefined>(undefined);
   const [resumen, setResumen] = useState<ResumenTurno | null>(null);
   const [valor, setValor] = useState(0);
@@ -31,6 +33,7 @@ export default function Turno() {
   };
   useEffect(() => {
     void leer();
+    porVencer(db, dia(ahora()), 7).then(setVencen).catch(() => {});
     if (puede(usuario, Permiso.REGISTRAR_GASTOS)) fijosPorVencer(db, dia(ahora())).then(setFijos).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -73,6 +76,16 @@ export default function Turno() {
     <>
       <Cabecera titulo="Turno" />
       <div className="flex flex-col gap-3 p-3">
+        {vencen.length > 0 && (
+          <button onClick={() => irA('vencer')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-error bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <span className="font-semibold">{vencen.length === 1 ? 'Hay un producto que vence esta semana' : `Hay ${vencen.length} lotes que vencen esta semana`}</span>
+            {vencen.slice(0, 3).map((v) => (
+              <span key={v.loteId} className="text-[13px]"><span className="text-suave">{v.nombre} · {String(v.quedan).replace('.', ',')} · </span>
+                <b className="text-error">{v.dias < 0 ? 'ya venció' : v.dias === 0 ? 'vence hoy' : `vence en ${v.dias} día${v.dias === 1 ? '' : 's'}`}</b></span>
+            ))}
+            <span className="mt-1 text-[13px] font-semibold text-azul">Ver lo que vence ›</span>
+          </button>
+        )}
         {fijos.length > 0 && (
           <button onClick={() => irA('gastosFijos')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{fijos.length === 1 ? 'Hay un gasto fijo por pagar' : `Hay ${fijos.length} gastos fijos por pagar`}</span>

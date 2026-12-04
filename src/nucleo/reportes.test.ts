@@ -55,7 +55,7 @@ describe('reportes', () => {
     ]);
   });
   it('ganancia con el costo del momento de la venta', async () => {
-    expect(await ganancia(t.db, t.dueno, '2026-12-01', '2026-12-03')).toEqual({ ventas: 27000, costo: 21600, ganancia: 5400 });
+    expect(await ganancia(t.db, t.dueno, '2026-12-01', '2026-12-03')).toEqual({ ventas: 27000, costo: 21600, ganancia: 5400, sinCosto: 0 });
   });
   it('la cajera sin permiso no ve ganancias', async () => {
     await expect(ganancia(t.db, t.cajera, '2026-12-01', '2026-12-03')).rejects.toThrow('No tiene permiso para ver ganancias');

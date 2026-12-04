@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { cambiarHuella, usaHuella } from '../nucleo/sesion';
+import { cambiarHuella, huellaPermitida, usaHuella } from '../nucleo/sesion';
+import { entrar } from '../nucleo/usuarios';
 import { hayHuella, pedirHuella } from '../plataforma/huella';
-import { Logo } from '../componentes/ui';
+import { Boton, Campo, Logo } from '../componentes/ui';
 import { IcoChev, IcoNube, IcoSalir, IcoUsuarios, IconoDR, type NombreIconoDR } from '../componentes/iconos';
 import { Permiso, puede } from '../nucleo/permisos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
@@ -26,6 +27,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'productos', texto: 'Productos', ver: true },
       { ruta: 'categorias', texto: 'Categorías', ver: p(Permiso.EDITAR_PRODUCTOS) },
       { ruta: 'faltantes', texto: 'Lo que se está acabando', ver: true },
+      { ruta: 'vencer', texto: 'Por vencer', ver: true },
       { ruta: 'kardex', texto: 'Movimientos (kárdex)', ver: true },
       { ruta: 'valor', texto: 'Valor del inventario', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'importar', texto: 'Importar desde Excel', ver: p(Permiso.EDITAR_PRODUCTOS) },
@@ -42,13 +44,14 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'gastoCategorias', texto: 'Categorías de gastos', ver: usuario.rol === 'ADMIN' && admin },
     ] },
     { id: 'cuentas', texto: 'Cuentas', icono: 'notas', ver: true, opciones: [
-      { ruta: 'clientes', texto: 'Cuentas por cobrar (fiado)', ver: true },
+      { ruta: 'clientes', texto: 'Clientes y fiado', ver: true },
       { ruta: 'porPagar', texto: 'Cuentas por pagar', ver: p(Permiso.VER_CARTERA) && admin },
       { ruta: 'flujo', texto: 'Flujo de efectivo', ver: p(Permiso.VER_CARTERA) && admin },
     ] },
     { id: 'caja', texto: 'Caja', icono: 'calendario', ver: true, opciones: [
       { ruta: 'turno', texto: 'Turno y cierre de caja', ver: true },
       { ruta: 'ventas', texto: 'Ventas del día', ver: true },
+      { ruta: 'finanzas', texto: 'Finanzas', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'reportes', texto: 'Reportes', ver: true },
       { ruta: 'exportar', texto: 'Exportar a Excel', ver: usuario.rol === 'ADMIN' && admin },
     ] },
@@ -131,24 +134,54 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
   );
 }
 
-/** Activar o quitar la entrada con huella de quien está usando la app (solo si el celular la tiene). */
+/** Activar (pidiendo el PIN) o quitar la entrada con huella de quien está usando la app. */
 function BotonHuella() {
-  const { db, usuario, avisar } = useApp();
+  const { db, usuario, tienda, avisar } = useApp();
   const [hay, setHay] = useState(false);
   const [activa, setActiva] = useState(false);
+  const [pidiendoPin, setPidiendoPin] = useState(false);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
   useEffect(() => {
-    hayHuella().then(async (h) => { setHay(h); if (h) setActiva(await usaHuella(db, usuario.id)); });
-  }, [db, usuario.id]);
+    if (!huellaPermitida(usuario, tienda.rol)) return;
+    hayHuella().then(async (h) => { setHay(h); if (h) setActiva(await usaHuella(db, usuario)); });
+  }, [db, usuario, tienda.rol]);
   if (!hay) return null;
-  async function cambiar() {
-    if (!activa && !(await pedirHuella(usuario.nombre))) return avisar('No se pudo comprobar la huella', 'error');
-    await cambiarHuella(db, usuario.id, !activa);
-    setActiva(!activa);
-    avisar(activa ? 'Ya no entrará con huella' : 'Listo: la próxima vez entra con la huella');
+  async function quitar() {
+    await cambiarHuella(db, usuario, false);
+    setActiva(false);
+    avisar('Ya no entrará con huella');
+  }
+  async function activar() {
+    setError('');
+    try {
+      const u = await entrar(db, usuario.usuario, pin); // quien activa la huella demuestra que sabe el PIN
+      if (!(await pedirHuella(u.nombre))) return setError('No se pudo comprobar la huella');
+      await cambiarHuella(db, u, true);
+      setActiva(true);
+      setPidiendoPin(false);
+      setPin('');
+      avisar('Listo: la próxima vez entra con la huella');
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
   return (
-    <button onClick={() => void cambiar()} className="mt-1 flex min-h-11 items-center gap-2 text-[14px] font-semibold" aria-pressed={activa}>
-      <span aria-hidden="true">{activa ? '✓' : '○'}</span> Entrar con huella
-    </button>
+    <>
+      <button onClick={() => (activa ? void quitar() : setPidiendoPin(true))} className="mt-1 flex min-h-11 items-center gap-2 text-[14px] font-semibold" aria-pressed={activa}>
+        <span aria-hidden="true">{activa ? '✓' : '○'}</span> Entrar con huella
+      </button>
+      {pidiendoPin && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-m bg-white p-4 text-texto" role="dialog" aria-label="Activar huella">
+            <p className="mb-2 font-titulo text-[17px] font-semibold">Activar huella</p>
+            <Campo etiqueta="Escriba su PIN" type="password" inputMode="numeric" value={pin} autoFocus onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            {error && <p className="mt-2 text-[14px] font-semibold text-error">{error}</p>}
+            <div className="mt-3 flex gap-2">
+              <Boton variante="texto" onClick={() => { setPidiendoPin(false); setPin(''); setError(''); }}>Cancelar</Boton>
+              <Boton variante="secundario" className="flex-1" disabled={pin.length < 4} onClick={() => void activar()}>Seguir</Boton>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

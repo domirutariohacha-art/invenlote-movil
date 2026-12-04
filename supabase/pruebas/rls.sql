@@ -245,6 +245,17 @@ select public.subir('negocio', jsonb_build_array(jsonb_build_object('id', :'tien
 select pg_temp.como('00000000-0000-0000-0000-00000000000c');
 select pg_temp.igual((select f ->> 'nombre' from public.bajar('negocio', 0, 10) f), 'Tienda Rosita', 'la tendera recibe los datos del negocio');
 
+-- 16. Una versión vieja de la app (sin la columna foto) no borra la foto de la categoría
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('categorias', jsonb_build_array(jsonb_build_object('id', '80000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'a', 'nombre', 'Bebidas', 'foto', 'data:image/jpeg;base64,AAA', 'borrado', 0)));
+select public.subir('categorias', jsonb_build_array(jsonb_build_object('id', '80000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'b', 'nombre', 'Bebidas frías', 'borrado', 0)));
+select pg_temp.igual((select f ->> 'foto' from public.bajar('categorias', 0, 100) f where f ->> 'id' = '80000000-0000-0000-0000-000000000001'),
+  'data:image/jpeg;base64,AAA', 'la foto sigue');
+select pg_temp.igual((select f ->> 'nombre' from public.bajar('categorias', 0, 100) f where f ->> 'id' = '80000000-0000-0000-0000-000000000001'),
+  'Bebidas frías', 'el nombre sí cambia');
+
 -- 12. La administradora ve y desvincula celulares; un celular desvinculado ya no baja nada
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select pg_temp.igual((select count(*) from public.mis_celulares())::int, 3, 'tres celulares');

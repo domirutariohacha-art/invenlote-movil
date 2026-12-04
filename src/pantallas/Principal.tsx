@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Permiso, puede, type Rol } from '../nucleo/permisos';
+import type { Usuario } from '../nucleo/usuarios';
 import { IcoMenu, IconoDR } from '../componentes/iconos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { Contexto, useApp, type Ruta } from './contexto';
@@ -8,11 +10,28 @@ import Productos from './Productos';
 import Turno from './Turno';
 import Clientes from './Clientes';
 import Compras, { NuevaCompra, Proveedores } from './Compras';
-import { Categorias, Kardex, Valor } from './Inventario';
+import { Categorias, Kardex, PorVencer, Valor } from './Inventario';
+import Finanzas from './Finanzas';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
 import { ExportarExcel, ImportarProductos, MiNegocio } from './Documentos';
 import { Celulares, Nube, Reportes, Usuarios, VentasHoy } from './Mas';
+
+/** Quién puede entrar a cada parte (lo mismo que muestra el menú). */
+function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
+  const cel = rolCelular === 'ADMIN', admin = u.rol === 'ADMIN' && cel;
+  const p = (x: Permiso) => puede(u, x);
+  switch (r) {
+    case 'usuarios': case 'celulares': return p(Permiso.ADMIN_USUARIOS) && cel;
+    case 'negocio': case 'exportar': case 'presupuesto': case 'gastoCategorias': return admin;
+    case 'finanzas': case 'valor': return p(Permiso.VER_COSTOS) && cel;
+    case 'compra': case 'compras': case 'proveedores': return p(Permiso.REGISTRAR_COMPRAS) && cel;
+    case 'porPagar': case 'flujo': return p(Permiso.VER_CARTERA) && cel;
+    case 'gastos': case 'gastosFijos': return p(Permiso.REGISTRAR_GASTOS);
+    case 'categorias': case 'importar': return p(Permiso.EDITAR_PRODUCTOS);
+    default: return true;
+  }
+}
 
 /** Abajo, lo que se usa a cada rato (máximo 4, como pide el manual); lo demás en el menú lateral. */
 const ABAJO: { ruta: Ruta | 'menu'; texto: string }[] = [
@@ -24,9 +43,19 @@ const ABAJO: { ruta: Ruta | 'menu'; texto: string }[] = [
 
 export default function Principal() {
   const app = useApp();
-  // si Android cerró la app, al volver queda en la misma parte donde estaba
-  const [ruta, setRutaEstado] = useState<Ruta>(() => { try { return (localStorage.getItem('ruta') as Ruta) || 'vender'; } catch { return 'vender'; } });
-  const setRuta = (r: Ruta) => { setRutaEstado(r); try { localStorage.setItem('ruta', r); } catch { /* sin almacenamiento */ } };
+  // si Android cerró la app, al volver queda en la misma parte donde estaba (solo la misma persona, y solo donde puede entrar)
+  const permitida = (r: Ruta) => rutaPermitida(r, app.usuario, app.tienda.rol);
+  const [ruta, setRutaEstado] = useState<Ruta>(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem('ruta') ?? 'null') as { u: string; r: Ruta } | null;
+      return g && g.u === app.usuario.id && permitida(g.r) ? g.r : 'vender';
+    } catch { return 'vender'; }
+  });
+  const setRuta = (r: Ruta) => {
+    const destino = permitida(r) ? r : 'vender';
+    setRutaEstado(destino);
+    try { localStorage.setItem('ruta', JSON.stringify({ u: app.usuario.id, r: destino })); } catch { /* sin almacenamiento */ }
+  };
   const [menu, setMenu] = useState(false);
   const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
   // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo
@@ -68,6 +97,8 @@ export default function Principal() {
           {ruta === 'negocio' && <MiNegocio />}
           {ruta === 'exportar' && <ExportarExcel />}
           {ruta === 'importar' && <ImportarProductos />}
+          {ruta === 'vencer' && <PorVencer />}
+          {ruta === 'finanzas' && <Finanzas />}
         </div>
         <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
           {ABAJO.map(({ ruta: r, texto }) => (

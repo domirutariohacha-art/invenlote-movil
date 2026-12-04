@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IcoBuscar } from '../componentes/iconos';
 import {
-  abonar, buscarCliente, guardarCliente, listarClientes, movimientosCliente,
+  abonar, buscarCliente, clientesQueMasCompran, comprasCliente, guardarCliente, listarClientes, movimientosCliente, resumenCliente,
+  type CompraCliente, type ResumenCliente,
   type ClienteConSaldo, type MovimientoCliente,
 } from '../nucleo/clientes';
 import { normalizar } from '../nucleo/catalogo';
@@ -17,17 +18,25 @@ export default function Clientes({ alVolver }: { alVolver?: () => void }) {
   const [lista, setLista] = useState<ClienteConSaldo[]>([]);
   const [texto, setTexto] = useState('');
   const [abierto, setAbierto] = useState<string | 'nuevo' | null>(null);
-  const leer = () => listarClientes(db).then(setLista);
+  const [orden, setOrden] = useState<'deben' | 'compran'>('deben');
+  const [compras, setCompras] = useState<Map<string, { comprado: number; visitas: number }>>(new Map());
+  const leer = async () => {
+    setLista(await listarClientes(db));
+    setCompras(new Map((await clientesQueMasCompran(db)).map((c) => [c.id, { comprado: c.comprado, visitas: c.visitas }])));
+  };
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visibles = useMemo(() => lista.filter((c) => normalizar(c.nombre).includes(normalizar(texto)) || c.celular?.includes(texto)), [lista, texto]);
+  const visibles = useMemo(() => {
+    const l = lista.filter((c) => normalizar(c.nombre).includes(normalizar(texto)) || c.celular?.includes(texto));
+    return orden === 'compran' ? [...l].sort((a, b) => (compras.get(b.id)?.comprado ?? 0) - (compras.get(a.id)?.comprado ?? 0)) : l;
+  }, [lista, texto, orden, compras]);
   const total = lista.reduce((s, c) => s + Math.max(0, c.saldo), 0);
 
   if (abierto) return <FichaCliente id={abierto === 'nuevo' ? null : abierto} alVolver={async () => { setAbierto(null); await leer(); }} />;
 
   return (
     <div className="min-h-full bg-fondo">
-      <Barra titulo="Cuentas por cobrar" alVolver={alVolver} alMenu={abrirMenu} />
+      <Barra titulo="Clientes" alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">
         <Tarjeta className="flex items-end justify-between">
           <span className="text-[14px] text-suave">Le deben a la tienda</span>
@@ -41,13 +50,21 @@ export default function Clientes({ alVolver }: { alVolver?: () => void }) {
           </div>
           <Boton variante="secundario" onClick={() => setAbierto('nuevo')}>Nuevo</Boton>
         </div>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Ordenar">
+          {([['deben', 'Los que deben'], ['compran', 'Los que más compran']] as const).map(([o, t]) => (
+            <button key={o} role="radio" aria-checked={orden === o} onClick={() => setOrden(o)}
+              className={`min-h-11 rounded-m border-2 text-[14px] font-semibold ${orden === o ? 'border-azul bg-white text-azul' : 'border-transparent bg-white text-suave'}`}>{t}</button>
+          ))}
+        </div>
         <ul className="flex flex-col gap-2">
           {visibles.map((c) => (
             <li key={c.id}>
               <button onClick={() => setAbierto(c.id)} className="flex min-h-14 w-full items-center gap-3 rounded-m bg-white px-4 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
                 <span className="flex-1">
                   <span className={`block font-semibold ${c.activo ? '' : 'text-suave line-through'}`}>{c.nombre}</span>
-                  <span className="text-[13px] text-suave">{c.cupo > 0 ? `Cupo ${pesos(c.cupo)}` : 'Sin cupo de fiado'}</span>
+                  <span className="text-[13px] text-suave">{orden === 'compran'
+                    ? `Ha comprado ${pesos(compras.get(c.id)?.comprado ?? 0)} · ${compras.get(c.id)?.visitas ?? 0} vez/veces`
+                    : c.cupo > 0 ? `Cupo ${pesos(c.cupo)}` : 'Sin cupo de fiado'}</span>
                 </span>
                 <span className={`font-semibold ${c.saldo > 0 ? (c.saldo >= c.cupo && c.cupo > 0 ? 'text-error' : 'text-aviso') : 'text-suave'}`}>
                   {c.saldo > 0 ? pesos(c.saldo) : 'Al día'}
@@ -67,6 +84,9 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const ponerCupo = usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN';
   const [c, setC] = useState<ClienteConSaldo | null>(null);
   const [movs, setMovs] = useState<MovimientoCliente[]>([]);
+  const [resumen, setResumen] = useState<ResumenCliente | null>(null);
+  const [lasCompras, setLasCompras] = useState<CompraCliente[]>([]);
+  const [pestana, setPestana] = useState<'compras' | 'fiado'>('compras');
   const [d, setD] = useState({ nombre: '', celular: '', documento: '', cupo: '' });
   const [editando, setEditando] = useState(id === null);
   const [abonando, setAbonando] = useState<'abono' | 'correccion' | null>(null);
@@ -77,6 +97,8 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
     setC(x);
     setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo) });
     setMovs(await movimientosCliente(db, cid));
+    setResumen(await resumenCliente(db, cid, new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 7)));
+    setLasCompras(await comprasCliente(db, cid));
   };
   useEffect(() => { if (id) void leer(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -122,9 +144,54 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
             <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
           </Tarjeta>
         )}
-        {c && (
+        {c && resumen && (
           <Tarjeta>
-            <TituloSeccion>Movimientos</TituloSeccion>
+            <TituloSeccion>Lo que compra</TituloSeccion>
+            <dl className="grid grid-cols-2 gap-y-1.5 text-[14px]">
+              <dt className="text-suave">Ha comprado</dt><dd className="text-right font-titulo text-[18px] font-bold" data-prueba="comprado">{pesos(resumen.comprado)}</dd>
+              <dt className="text-suave">Este mes</dt><dd className="text-right">{pesos(resumen.compradoMes)}</dd>
+              <dt className="text-suave">Veces que ha venido</dt><dd className="text-right">{resumen.visitas}</dd>
+              {resumen.ultima && <><dt className="text-suave">Última compra</dt><dd className="text-right">{new Date(resumen.ultima).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })}</dd></>}
+            </dl>
+            {resumen.masCompra.length > 0 && (
+              <>
+                <p className="mt-3 mb-1 text-[13px] font-semibold text-suave">Lo que más lleva</p>
+                <ol className="flex flex-col gap-1 text-[14px]">
+                  {resumen.masCompra.map((m, i) => (
+                    <li key={i} className="flex justify-between gap-2"><span className="truncate">{i + 1}. {m.nombre} <span className="text-suave">x{String(m.cantidad).replace('.', ',')}</span></span><span>{pesos(m.total)}</span></li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </Tarjeta>
+        )}
+        {c && (
+          <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Historial">
+            {([['compras', 'Compras'], ['fiado', 'Fiado y abonos']] as const).map(([k, t]) => (
+              <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                className={`min-h-11 rounded-m border-2 text-[14px] font-semibold ${pestana === k ? 'border-azul bg-white text-azul' : 'border-transparent bg-white text-suave'}`}>{t}</button>
+            ))}
+          </div>
+        )}
+        {c && pestana === 'compras' && (
+          <Tarjeta>
+            {lasCompras.length === 0 && <p className="text-[14px] text-suave">Todavía no hay compras a su nombre. En Cobrar se escoge «¿A nombre de quién?».</p>}
+            {lasCompras.map((x) => (
+              <div key={x.id} className="border-b border-linea py-2 text-[14px] last:border-0">
+                <p className="flex justify-between gap-2">
+                  <span className={x.anulada ? 'text-suave line-through' : 'font-semibold'}>
+                    {new Date(x.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })} · Venta {x.numero}
+                  </span>
+                  <b className={x.anulada ? 'text-suave line-through' : ''}>{pesos(x.total)}</b>
+                </p>
+                <p className="text-[13px] text-suave">{x.productos}{x.fiado > 0 && !x.anulada && <b className="text-aviso"> · fiado {pesos(x.fiado)}</b>}{x.anulada && <b className="text-error"> · anulada</b>}</p>
+              </div>
+            ))}
+          </Tarjeta>
+        )}
+        {c && pestana === 'fiado' && (
+          <Tarjeta>
+            <TituloSeccion>Fiado y abonos</TituloSeccion>
             {movs.length === 0 && <p className="text-[14px] text-suave">Sin fiados ni abonos.</p>}
             {movs.map((m, i) => (
               <p key={i} className="flex justify-between gap-2 border-b border-linea py-2 text-[14px] last:border-0">
@@ -200,7 +267,7 @@ function HojaAbono({ cliente, correccion, alCerrar }: { cliente: ClienteConSaldo
 }
 
 /** Para escoger a quién se le fía desde Cobrar (y crear uno rápido). */
-export function EscogerCliente({ alEscoger, alCerrar }: { alEscoger: (c: ClienteConSaldo) => void; alCerrar: () => void }) {
+export function EscogerCliente({ alEscoger, alCerrar, titulo = '¿A quién se le fía?' }: { alEscoger: (c: ClienteConSaldo) => void; alCerrar: () => void; titulo?: string }) {
   const { db, usuario } = useApp();
   const [lista, setLista] = useState<ClienteConSaldo[]>([]);
   const [texto, setTexto] = useState('');
@@ -217,7 +284,7 @@ export function EscogerCliente({ alEscoger, alCerrar }: { alEscoger: (c: Cliente
   }
 
   return (
-    <Hoja titulo="¿A quién se le fía?" alCerrar={alCerrar}>
+    <Hoja titulo={titulo} alCerrar={alCerrar}>
       <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar o escribir el nombre" aria-label="Cliente" autoFocus
         className="mb-2 h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
       <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">

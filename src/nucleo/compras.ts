@@ -4,7 +4,7 @@ import { nuevoId } from './ids';
 import { Permiso, exigir } from './permisos';
 import { ahora, dia } from './tiempo';
 import { exigirCelularAdmin, tiendaId } from './ajustes';
-import { agregarMovimiento } from './productos';
+import { agregarLote, agregarMovimiento, costoPromedio } from './productos';
 import { sumarDias } from './fechas';
 import type { Usuario } from './usuarios';
 
@@ -62,11 +62,12 @@ export interface NuevaCompra {
   proveedorId: string;
   factura?: string;
   forma: FormaPago;
-  lineas: { productoId: string; cantidad: number; costoUnit: number }[];
+  /** `vence`: fecha de vencimiento de lo que llegó ('AAAA-MM-DD'), si el producto la lleva. */
+  lineas: { productoId: string; cantidad: number; costoUnit: number; vence?: string | null }[];
 }
 
 
-/** Guarda la compra, entra la mercancía al inventario y deja el costo nuevo en cada producto. */
+/** Guarda la compra, entra la mercancía al inventario y deja en cada producto el costo promedio (lo que había + lo que llegó). */
 export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): Promise<Compra> {
   await exigirCompras(db, quien);
   if (c.lineas.length === 0) throw new Error('Agregue al menos un producto');
@@ -76,7 +77,7 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
   const tienda = await tiendaId(db);
   return db.transaccion(async (db) => {
     let total = 0;
-    const lineas: { productoId: string; nombre: string; cantidad: number; costoUnit: number; total: number }[] = [];
+    const lineas: { productoId: string; nombre: string; cantidad: number; costoUnit: number; total: number; vence?: string | null }[] = [];
     for (const l of c.lineas) {
       const [p] = await db.consultar<{ nombre: string }>('select nombre from productos where id = ?', [l.productoId]);
       if (!p) throw new Error('Uno de los productos ya no existe');
@@ -99,9 +100,11 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
         `insert into compra_lineas (id, tienda_id, creado, cambiado, compra_id, producto_id, nombre, cantidad, costo_unit, total)
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [nuevoId(), tienda, t, t, compra.id, l.productoId, l.nombre, l.cantidad, l.costoUnit, l.total]);
+      const promedio = await costoPromedio(db, l.productoId, l.cantidad, l.costoUnit); // antes de que entre
       await agregarMovimiento(db, { tipo: 'ENTRADA', productoId: l.productoId, cantidad: l.cantidad, costoUnit: l.costoUnit,
         usuarioId: quien.id, motivo: `Compra ${compra.factura ?? ''}`.trim(), compraId: compra.id });
-      await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, cambiado = ?, pendiente = 1 where id = ?', [l.costoUnit, t, t, l.productoId]);
+      await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, cambiado = ?, pendiente = 1 where id = ?', [promedio, t, t, l.productoId]);
+      if (l.vence) await agregarLote(db, { productoId: l.productoId, cantidad: l.cantidad, vence: l.vence, compraId: compra.id, usuarioId: quien.id });
     }
     return compra;
   });

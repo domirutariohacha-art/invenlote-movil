@@ -8,6 +8,10 @@ import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
 import { FotoEditor } from '../componentes/FotoEditor';
 import { textoError, useApp } from './contexto';
+import { porVencer, retirarVencido, type PorVencer as PorVencerT } from '../nucleo/lotes';
+import { Permiso, puede } from '../nucleo/permisos';
+import { ahora, dia } from '../nucleo/tiempo';
+import { fechaCorta } from '../componentes/formularios';
 
 /** Inventario › Categorías: crear, cambiar el nombre y borrar (como Categorías en DomiRuta). */
 export function Categorias() {
@@ -85,7 +89,7 @@ function HojaCategoria({ c, alCerrar }: { c: Categoria | null; alCerrar: (ok?: b
 }
 
 const TIPOS: Record<TipoMovimiento, string> = {
-  INICIAL: 'Inventario inicial', ENTRADA: 'Entrada', VENTA: 'Venta', ANULACION: 'Venta anulada', AJUSTE: 'Ajuste por conteo',
+  INICIAL: 'Inventario inicial', ENTRADA: 'Entrada', VENTA: 'Venta', ANULACION: 'Venta anulada', AJUSTE: 'Ajuste por conteo', PERDIDA: 'Pérdida (dañado o vencido)',
 };
 
 /** Inventario › Movimientos (kárdex): todo lo que entró y salió de un producto, con el saldo. */
@@ -163,6 +167,48 @@ export function Valor() {
           {v.sinCosto > 0 && <Mensaje tipo="aviso">{v.sinCosto} producto{v.sinCosto === 1 ? ' no tiene' : 's no tienen'} precio de compra y no suma{v.sinCosto === 1 ? '' : 'n'} al costo.</Mensaje>}
         </>
       )}
+    </Pagina>
+  );
+}
+
+/** Inventario › Por vencer: lo que vence en los próximos 30 días (o ya venció), lo más urgente arriba. */
+export function PorVencer() {
+  const { db, usuario, recargarCatalogo, avisar } = useApp();
+  const [lista, setLista] = useState<PorVencerT[] | null>(null);
+  const hoy = dia(ahora());
+  const leer = () => porVencer(db, hoy, 30).then(setLista);
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
+  const u = (x: string) => (x === 'UND' ? 'und' : x.toLowerCase());
+
+  async function retirar(p: PorVencerT) {
+    try {
+      const q = await retirarVencido(db, usuario, p.productoId, p.loteId);
+      avisar(`Se retiraron ${String(q).replace('.', ',')} ${u(p.unidad)} de ${p.nombre} (cuentan como pérdida)`);
+      await recargarCatalogo();
+      await leer();
+    } catch (e) { avisar(textoError(e), 'error'); }
+  }
+
+  return (
+    <Pagina titulo="Por vencer">
+      <p className="text-[13px] text-suave">Lo que vence en los próximos 30 días. Al vender sale primero lo que vence primero; lo vencido se retira y cuenta como pérdida.</p>
+      <ul className="flex flex-col gap-2">
+        {lista?.length === 0 && <li className="py-8 text-center text-[14px] text-suave">Nada vence en los próximos 30 días.</li>}
+        {lista?.map((p) => {
+          const clase = p.dias <= 7 ? 'text-error' : 'text-aviso';
+          return (
+            <li key={p.loteId} className="flex min-h-14 items-center gap-3 rounded-m bg-white px-4 py-2 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{p.nombre}</span>
+                <span className="text-[13px] text-suave">{String(p.quedan).replace('.', ',')} {u(p.unidad)} · {fechaCorta(p.vence)} · <b className={clase}>
+                  {p.dias < 0 ? `Vencido hace ${-p.dias} día${p.dias === -1 ? '' : 's'}` : p.dias === 0 ? 'Vence hoy' : `Vence en ${p.dias} día${p.dias === 1 ? '' : 's'}`}</b></span>
+              </span>
+              {p.dias < 0 && editar && <Boton variante="peligro" className="px-2" onClick={() => void retirar(p)}>Retirar</Boton>}
+            </li>
+          );
+        })}
+      </ul>
     </Pagina>
   );
 }

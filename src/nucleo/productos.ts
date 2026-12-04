@@ -19,6 +19,8 @@ export interface Producto {
   stockMinimo: number;
   activo: boolean;
   foto: string | null;
+  /** Se le lleva la fecha de vencimiento por lote (arroz, leche…). */
+  controlaVence?: boolean;
   /** Foto de su categoría: se muestra cuando el producto no tiene foto propia. */
   fotoCategoria?: string | null;
 }
@@ -36,12 +38,12 @@ export interface Categoria {
 
 interface Fila {
   id: string; nombre: string; codigo: string | null; categoria_id: string | null; unidad: Unidad; precio_venta: number;
-  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; stock?: number;
+  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; stock?: number;
 }
 
 const deFila = (f: Fila, verCosto: boolean): ProductoConStock => ({
   id: f.id, nombre: f.nombre, codigo: f.codigo, categoriaId: f.categoria_id, unidad: f.unidad, precioVenta: f.precio_venta,
-  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null,
+  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null, controlaVence: f.controla_vence === 1,
   stock: Math.round((f.stock ?? 0) * 1000) / 1000,
 });
 
@@ -77,7 +79,7 @@ export async function buscarProducto(db: Db, quien: Usuario, id: string): Promis
 export type DatosProducto = Partial<Producto> & { nombre: string; precioVenta: number };
 
 /** Crea (sin id) o edita (con id) un producto. El stock inicial solo se usa al crear. */
-export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, stockInicial = 0): Promise<ProductoConStock> {
+export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, stockInicial = 0, venceInicial?: string | null): Promise<ProductoConStock> {
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
   const nombre = d.nombre.trim();
   if (!nombre) throw new Error('Escriba el nombre');
@@ -101,26 +103,79 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
       const costoCambiado = costo !== antes.costo ? t : antes.costo_cambiado;
       await db.ejecutar(
         `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?, costo_cambiado = ?,
-         stock_minimo = ?, activo = ?, foto = ?, cambiado = ?, pendiente = 1 where id = ?`,
+         stock_minimo = ?, activo = ?, foto = ?, controla_vence = ?, cambiado = ?, pendiente = 1 where id = ?`,
         [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo, costoCambiado,
-          d.stockMinimo ?? viejo.stockMinimo, (d.activo ?? viejo.activo) ? 1 : 0, d.foto ?? viejo.foto, t, d.id]);
+          d.stockMinimo ?? viejo.stockMinimo, (d.activo ?? viejo.activo) ? 1 : 0, d.foto ?? viejo.foto,
+          (d.controlaVence ?? viejo.controlaVence) ? 1 : 0, t, d.id]);
       return buscarProducto(db, quien, d.id);
     }
     const id = nuevoId();
     const tienda = await tiendaId(db);
     await db.ejecutar(
       `insert into productos (id, tienda_id, creado, cambiado, nombre, codigo, categoria_id, unidad, precio_venta, costo,
-       costo_cambiado, stock_minimo, activo, foto) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       costo_cambiado, stock_minimo, activo, foto, controla_vence) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, tienda, t, t, nombre, codigo, d.categoriaId ?? null, d.unidad ?? 'UND', Math.round(d.precioVenta),
-        verCosto ? (d.costo ?? null) : null, verCosto && d.costo != null ? t : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null]);
+        verCosto ? (d.costo ?? null) : null, verCosto && d.costo != null ? t : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null,
+        (d.controlaVence || venceInicial) ? 1 : 0]);
     if (stockInicial > 0) {
       await agregarMovimiento(db, { tipo: 'INICIAL', productoId: id, cantidad: stockInicial, costoUnit: d.costo ?? null, usuarioId: quien.id });
+      if (venceInicial) await agregarLote(db, { productoId: id, cantidad: stockInicial, vence: venceInicial, usuarioId: quien.id });
     }
     return buscarProducto(db, quien, id);
   });
 }
 
-export type TipoMovimiento = 'INICIAL' | 'ENTRADA' | 'VENTA' | 'ANULACION' | 'AJUSTE';
+export type TipoMovimiento = 'INICIAL' | 'ENTRADA' | 'VENTA' | 'ANULACION' | 'AJUSTE' | 'PERDIDA';
+
+/**
+ * Costo promedio: lo que queda y lo que llega se mezclan en la estantería, así que el costo
+ * de cada unidad es el promedio. Ej.: quedan 20 a $2.000 y llegan 50 a $2.200 → 70 a $2.143.
+ */
+export async function costoPromedio(db: Db, productoId: string, cantidad: number, costoNuevo: number): Promise<number> {
+  const [p] = await db.consultar<{ costo: number | null }>('select costo from productos where id = ?', [productoId]);
+  const hay = await stockDe(db, productoId);
+  if (!p || p.costo == null || hay <= 0) return Math.round(costoNuevo);
+  return Math.round((hay * p.costo + cantidad * costoNuevo) / (hay + cantidad));
+}
+
+/** Llegó mercancía sin factura de proveedor (desde el producto). Con costo, se promedia; con fecha, queda su lote. */
+export async function registrarEntrada(db: Db, quien: Usuario, productoId: string, cantidad: number,
+  o: { costo?: number | null; vence?: string | null; motivo?: string } = {}): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  if (!(cantidad > 0)) throw new Error('La cantidad que entró debe ser mayor que cero');
+  const conCosto = o.costo != null && o.costo > 0 && await puedeVerCostos(db, quien);
+  await db.transaccion(async (db) => {
+    if (conCosto) {
+      const nuevo = await costoPromedio(db, productoId, cantidad, o.costo!);
+      const t = ahora();
+      await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, cambiado = ?, pendiente = 1 where id = ?', [nuevo, t, t, productoId]);
+    }
+    await agregarMovimiento(db, { tipo: 'ENTRADA', productoId, cantidad, costoUnit: conCosto ? Math.round(o.costo!) : null, usuarioId: quien.id,
+      motivo: o.motivo ?? 'Llegó mercancía' });
+    if (o.vence) await agregarLote(db, { productoId, cantidad, vence: o.vence, usuarioId: quien.id });
+  });
+}
+
+/** Se dañó, se venció o se perdió: sale del inventario y su costo cuenta como pérdida. */
+export async function registrarPerdida(db: Db, quien: Usuario, productoId: string, cantidad: number, motivo: string, loteId?: string): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  if (!(cantidad > 0)) throw new Error('La cantidad debe ser mayor que cero');
+  if (!motivo.trim()) throw new Error('Escriba qué pasó');
+  await db.transaccion(async (db) => {
+    const hay = await stockDe(db, productoId);
+    if (cantidad > hay + 1e-9) throw new Error(`Solo hay ${String(hay).replace('.', ',')}; no puede salir más de eso`);
+    const [p] = await db.consultar<{ costo: number | null }>('select costo from productos where id = ?', [productoId]);
+    await agregarMovimiento(db, { tipo: 'PERDIDA', productoId, cantidad: -cantidad, costoUnit: p?.costo ?? null, usuarioId: quien.id, motivo: motivo.trim(), loteId });
+  });
+}
+
+export async function agregarLote(db: Db, l: { productoId: string; cantidad: number; vence: string; compraId?: string | null; usuarioId?: string | null }): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(l.vence)) throw new Error('La fecha de vencimiento no es válida');
+  const t = ahora();
+  await db.ejecutar(`insert into lotes (id, tienda_id, creado, cambiado, producto_id, cantidad, vence, fecha, compra_id, usuario_id)
+    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [nuevoId(), await tiendaId(db), t, t, l.productoId, l.cantidad, l.vence, t, l.compraId ?? null, l.usuarioId ?? null]);
+  await db.ejecutar('update productos set controla_vence = 1, cambiado = ?, pendiente = 1 where id = ? and controla_vence = 0', [t, l.productoId]);
+}
 
 export interface NuevoMovimiento {
   tipo: TipoMovimiento;
@@ -132,15 +187,17 @@ export interface NuevoMovimiento {
   usuarioId?: string | null;
   motivo?: string | null;
   compraId?: string | null;
+  /** Retiro de un lote vencido: de qué lote salió. */
+  loteId?: string | null;
 }
 
 export async function agregarMovimiento(db: Db, m: NuevoMovimiento): Promise<void> {
   const t = ahora();
   await db.ejecutar(
     `insert into movimientos (id, tienda_id, creado, cambiado, tipo, producto_id, cantidad, costo_unit, venta_id,
-     usuario_id, motivo, fecha, compra_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     usuario_id, motivo, fecha, compra_id, lote_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [nuevoId(), await tiendaId(db), t, t, m.tipo, m.productoId, m.cantidad, m.costoUnit ?? null, m.ventaId ?? null,
-      m.usuarioId ?? null, m.motivo ?? null, t, m.compraId ?? null]);
+      m.usuarioId ?? null, m.motivo ?? null, t, m.compraId ?? null, m.loteId ?? null]);
 }
 
 export async function faltantes(db: Db, quien: Usuario): Promise<ProductoConStock[]> {

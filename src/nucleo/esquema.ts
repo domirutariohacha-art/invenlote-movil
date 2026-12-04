@@ -10,7 +10,7 @@ const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
 export const TABLAS_SYNC = [
   'usuarios', 'categorias', 'productos', 'clientes', 'proveedores', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos',
   'anulaciones', 'abonos', 'compras', 'compra_lineas', 'movimientos',
-  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos', 'negocio',
+  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos', 'negocio', 'lotes',
 ] as const;
 
 /** Todas las tablas locales. */
@@ -93,6 +93,16 @@ const MIGRACIONES: string[] = [
   // Foto por categoría (como en DomiRuta): la usan los productos sin foto propia
   `
   ALTER TABLE categorias ADD COLUMN foto TEXT;
+  `,
+  // Vencimientos por lote: cada llegada de mercancía con su fecha (lo que queda de cada lote se calcula)
+  `
+  ALTER TABLE productos ADD COLUMN controla_vence INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE lotes (${COMUNES}, producto_id TEXT NOT NULL, cantidad REAL NOT NULL, vence TEXT NOT NULL,
+    fecha TEXT NOT NULL, compra_id TEXT, usuario_id TEXT);
+  CREATE INDEX lotes_producto ON lotes(producto_id);
+  CREATE INDEX movimientos_fecha ON movimientos(fecha);
+  ALTER TABLE movimientos ADD COLUMN lote_id TEXT;
+  CREATE INDEX venta_lineas_producto ON venta_lineas(producto_id);
   `,
 ];
 

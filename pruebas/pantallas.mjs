@@ -131,6 +131,23 @@ await p.getByLabel('Buscar producto').fill('');
 await p.getByRole('button', { name: 'Una menos de Gaseosa Postobón 1,5 L' }).click();
 await p.getByRole('button', { name: 'Una menos de Gaseosa Postobón 1,5 L' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+// cambio de clientes: una venta de contado a nombre de Doña Rosa queda en su ficha
+await p.getByLabel('Buscar producto').fill('panela');
+await p.locator('ul.max-h-72').getByRole('button', { name: /Panela/ }).click();
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+await p.getByRole('button', { name: 'Escoger cliente' }).click();
+await p.getByRole('dialog', { name: '¿A nombre de quién?' }).getByRole('button', { name: /Doña Rosa/ }).click();
+await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Exacto' }).click();
+await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Cobrar $ 2.000' }).click();
+await p.getByRole('button', { name: 'Nueva venta' }).click();
+await ir(p, 'Cuentas', 'Clientes y fiado');
+await p.getByRole('radio', { name: 'Los que más compran' }).click();
+await p.getByRole('button', { name: /Doña Rosa/ }).click();
+assert.equal(await p.locator('[data-prueba=comprado]').textContent(), '$ 2.000');
+await p.getByText('Panela redonda x1', { exact: true }).waitFor();
+await foto(p, '07h_ficha_cliente');
+await p.keyboard.press('Escape');
+await p.keyboard.press('Escape');
 
 // 2b. Venta fiada a Doña Rosa y abono
 await p.getByLabel('Buscar producto').fill('panela');
@@ -141,7 +158,7 @@ await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await foto(p, '14_fiado');
 await p.getByRole('button', { name: 'Cobrar $ 2.000' }).click();
 await p.getByRole('button', { name: 'Nueva venta' }).click();
-await ir(p, 'Cuentas', 'Cuentas por cobrar (fiado)');
+await ir(p, 'Cuentas', 'Clientes y fiado');
 await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await p.getByText('$ 2.000').first().waitFor();
 await p.getByRole('button', { name: 'Recibir abono' }).click();
@@ -218,6 +235,7 @@ await p.getByRole('radio', { name: 'A crédito' }).click();
 await p.getByLabel('Buscar producto').fill('leche');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 await p.getByLabel('Cantidad').fill('12');
+await p.getByLabel('¿Cuándo vence?').fill('2027-02-15'); // la leche lleva fecha de vencimiento
 await foto(p, '16_compra');
 await p.getByRole('button', { name: 'Guardar compra' }).click();
 await p.getByText('A crédito, vence').first().waitFor();
@@ -226,8 +244,8 @@ await foto(p, '17_compras');
 await ir(p, 'Inventario', 'Movimientos (kárdex)');
 await p.getByLabel('Buscar producto').fill('leche');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
-await p.getByText('Entrada', { exact: true }).waitFor();
-await p.getByText('quedan 16').waitFor(); // 4 que había + 12 de la compra
+await p.getByText('Entrada', { exact: true }).first().waitFor();
+await p.getByText('quedan 22').waitFor(); // 4 que había + 6 que llegaron + 12 de la compra
 await foto(p, '21_kardex');
 await ir(p, 'Inventario', 'Valor del inventario');
 await p.getByText('Lo que costó la mercancía').waitFor();
@@ -290,6 +308,38 @@ await ir(p, 'Caja', 'Turno y cierre de caja');
 await p.getByText('Hay un gasto fijo por pagar').waitFor();
 await foto(p, '30_aviso_fijos');
 // tanda 3b: mi negocio, exportar e importar
+// cambio de finanzas y de lotes
+await ir(p, 'Caja', 'Finanzas');
+await p.locator('[data-prueba=neto-mes]').waitFor();
+await p.getByRole('img', { name: 'Ventas y ganancia de los últimos 12 meses' }).waitFor();
+await foto(p, '36_finanzas');
+await p.mouse.wheel(0, 900);
+await foto(p, '36b_finanzas_abajo');
+await ir(p, 'Inventario', 'Por vencer');
+await p.getByText('Leche Alpina 1 L').waitFor();
+await p.getByText('Vence en 5 días').waitFor();
+await foto(p, '37_por_vencer');
+await ir(p, 'Caja', 'Turno y cierre de caja');
+await p.getByText('Hay un producto que vence esta semana').waitFor();
+await p.getByRole('button', { name: 'Productos', exact: true }).click();
+await p.getByLabel('Buscar').fill('leche');
+await p.getByRole('button', { name: /Leche Alpina/ }).click();
+await p.getByText('Vencimientos').waitFor();
+await p.getByLabel('Llegó mercancía: ¿cuántos entraron?').fill('10');
+await p.getByLabel('¿A cuánto le costó cada uno? (opcional)').fill('3700');
+await p.getByLabel('¿Cuándo vence lo que llegó?').fill('2027-06-30');
+await foto(p, '38_entrada_con_lote');
+await p.getByRole('button', { name: 'Guardar', exact: true }).click();
+await p.getByLabel('Buscar').fill('leche');
+await p.getByRole('button', { name: /Leche Alpina/ }).click();
+await p.getByText(/vence 30 (de )?jun/).waitFor();
+await p.getByText('Cómo se vende').waitFor();
+await foto(p, '39_lotes_y_ritmo');
+await p.getByRole('button', { name: 'Se dañó / se venció / se perdió' }).click();
+await p.getByRole('dialog').getByLabel(/¿Cuántos\?/).fill('1');
+await p.getByRole('button', { name: 'Sacar del inventario' }).click();
+await p.getByText(/Cuenta como pérdida/).first().waitFor();
+await p.getByRole('button', { name: 'Volver' }).click();
 await ir(p, 'Configuración', 'Mi negocio');
 assert.equal(await p.getByLabel('Nombre del negocio').inputValue(), 'Tienda La Florida');
 await p.getByLabel('Nota al final (opcional)').fill('Cambios con la factura dentro de 8 días');
@@ -368,7 +418,7 @@ await foto(p, '19b_bordes_menu');
 await p.keyboard.press('Escape');
 assert.equal(await p.getByRole('navigation', { name: 'Menú principal' }).count(), 0, 'volver cierra el menú');
 // pantallas una dentro de otra: Cuentas por cobrar › Doña Rosa, y volver de a una
-await ir(p, 'Cuentas', 'Cuentas por cobrar (fiado)');
+await ir(p, 'Cuentas', 'Clientes y fiado');
 await p.getByRole('button', { name: /Doña Rosa/ }).click();
 await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Nuevo' }).waitFor(); // lista de clientes

@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
-import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { AZUL, Barras } from '../componentes/graficas';
+import { fechaCorta } from '../componentes/formularios';
+import { lotesDe, retirarVencido } from '../nucleo/lotes';
+import { ritmoProducto, type RitmoProducto } from '../nucleo/finanzas';
+import { diasEntre } from '../nucleo/fechas';
+import { ahora, dia } from '../nucleo/tiempo';
 import { IcoEscaner, IcoMas, IconoDR } from '../componentes/iconos';
 import { FotoEditor } from '../componentes/FotoEditor';
 import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import {
-  agregarMovimiento, ajustarInventario, guardarCategoria, guardarProducto, listarCategorias, listarProductos,
+  ajustarInventario, guardarCategoria, guardarProducto, listarCategorias, listarProductos, registrarEntrada, registrarPerdida, stockDe,
   type Categoria, type ProductoConStock, type Unidad,
 } from '../nucleo/productos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
@@ -130,6 +136,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
     stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
+    controla: producto?.controlaVence ?? false, venceInicial: '', costoEntrada: '', venceEntrada: '',
   });
   const [error, setError] = useState('');
   const [nuevaCat, setNuevaCat] = useState('');
@@ -165,8 +172,8 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
       }
       const p = await guardarProducto(db, usuario, {
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
-        costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo, foto: d.foto || null,
-      }, producto ? 0 : num(d.stock));
+        costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo, foto: d.foto || null, controlaVence: d.controla,
+      }, producto ? 0 : num(d.stock), !producto && d.controla && num(d.stock) > 0 ? (d.venceInicial || null) : null);
       if (producto && d.contado.trim() !== '') {
         // el ajuste se calcula contra el stock de este celular: primero se trae lo último de la nube
         try {
@@ -176,8 +183,10 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         }
         await ajustarInventario(db, usuario, p.id, num(d.contado), d.motivo || 'Conteo');
       } else if (producto && num(d.entrada) > 0) {
-        await agregarMovimiento(db, { tipo: 'ENTRADA', productoId: p.id, cantidad: num(d.entrada), usuarioId: usuario.id,
-          costoUnit: verCosto ? p.costo : null, motivo: 'Entrada de mercancía' });
+        if (d.controla && !d.venceEntrada) throw new Error('Escriba la fecha de vencimiento de lo que llegó');
+        // con costo se saca el costo promedio (lo que había + lo que llegó); con fecha queda su lote
+        await registrarEntrada(db, usuario, p.id, num(d.entrada), { costo: d.costoEntrada ? leerPesos(d.costoEntrada) : null,
+          vence: d.controla ? d.venceEntrada : null, motivo: 'Entrada de mercancía' });
       }
       await recargarCatalogo();
       avisar(producto ? 'Producto guardado' : 'Producto creado');
@@ -253,8 +262,20 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
           {producto
             ? <p className="text-[15px]">Quedan <b>{stockTexto(producto)}</b></p>
             : <Campo etiqueta="¿Cuántos hay ahora?" value={d.stock} onChange={poner('stock')} inputMode="decimal" />}
+          {editar && (
+            <label className="flex min-h-11 items-start gap-2">
+              <input type="checkbox" checked={d.controla} onChange={(e) => setD({ ...d, controla: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
+              <span>Controlar vencimiento<span className="block text-[13px] text-suave">Cada llegada guarda su fecha; al vender sale primero lo que vence primero.</span></span>
+            </label>
+          )}
+          {!producto && d.controla && num(d.stock) > 0 && <Campo etiqueta="¿Cuándo vence lo que hay?" type="date" value={d.venceInicial} onChange={poner('venceInicial')} />}
           {producto && editar && <Campo etiqueta="Llegó mercancía: ¿cuántos entraron?" value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
-            nota="Si viene con factura de un proveedor, mejor regístrela en Más › Compras." />}
+            nota="Si viene con factura de un proveedor, mejor regístrela en Compras." />}
+          {producto && editar && num(d.entrada) > 0 && verCosto && (
+            <Campo etiqueta="¿A cuánto le costó cada uno? (opcional)" value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
+              inputMode="numeric" nota="Se promedia con lo que ya había para que la ganancia salga exacta." />
+          )}
+          {producto && editar && num(d.entrada) > 0 && d.controla && <Campo etiqueta="¿Cuándo vence lo que llegó?" type="date" value={d.venceEntrada} onChange={poner('venceEntrada')} />}
           {producto && editar && <>
             <Campo etiqueta="Conteo: ¿cuántos hay de verdad?" value={d.contado} onChange={poner('contado')} inputMode="decimal"
               nota="Deja el inventario en lo que contó (por pérdidas, daños o errores)." />
@@ -268,9 +289,116 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             </label>
           )}
         </Tarjeta>
+        {producto && <ExtrasProducto producto={producto} controla={d.controla} verCosto={verCosto} editar={editar} />}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         {editar && <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>}
       </fieldset>
     </div>
+  );
+}
+
+/** Lotes con su vencimiento, «Se dañó / se perdió» y cómo se ha vendido el producto (gráfica de 12 semanas). */
+function ExtrasProducto({ producto, controla, verCosto, editar }: { producto: ProductoConStock; controla: boolean; verCosto: boolean; editar: boolean }) {
+  const { db, usuario, recargarCatalogo, avisar } = useApp();
+  const [lotes, setLotes] = useState<Awaited<ReturnType<typeof lotesDe>> | null>(null);
+  const [ritmo, setRitmo] = useState<RitmoProducto | null>(null);
+  const [stock, setStock] = useState(producto.stock);
+  const [perdida, setPerdida] = useState(false);
+  const hoy = dia(ahora());
+  const leer = async () => {
+    const s = await stockDe(db, producto.id);
+    setStock(s);
+    setLotes(await lotesDe(db, producto.id));
+    setRitmo(await ritmoProducto(db, producto.id, hoy, s, 12, verCosto));
+  };
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const u = producto.unidad === 'UND' ? 'und' : producto.unidad.toLowerCase();
+  const n = (x: number) => String(x).replace('.', ',');
+
+  async function retirar(loteId: string) {
+    try {
+      const q = await retirarVencido(db, usuario, producto.id, loteId);
+      avisar(`Se retiraron ${n(q)} ${u} vencidos (cuentan como pérdida)`);
+      await recargarCatalogo();
+      await leer();
+    } catch (e) { avisar(textoError(e), 'error'); }
+  }
+
+  return (
+    <>
+      {(controla || (lotes?.lotes.length ?? 0) > 0) && lotes && (
+        <Tarjeta>
+          <TituloSeccion>Vencimientos</TituloSeccion>
+          {lotes.lotes.length === 0 && <p className="text-[14px] text-suave">Todavía no hay lotes con fecha. Al registrar lo que llega se pide la fecha.</p>}
+          <ul className="flex flex-col gap-1.5 text-[14px]">
+            {lotes.lotes.map((l) => {
+              const dias = diasEntre(hoy, l.vence);
+              const clase = dias < 0 ? 'text-error' : dias <= 7 ? 'text-error' : dias <= 30 ? 'text-aviso' : 'text-suave';
+              return (
+                <li key={l.id} className="flex items-center justify-between gap-2">
+                  <span><b>{n(l.quedan)} {u}</b> · vence {fechaCorta(l.vence)} <b className={clase}>{dias < 0 ? '(vencido)' : dias === 0 ? '(hoy)' : `(en ${dias} día${dias === 1 ? '' : 's'})`}</b></span>
+                  {dias < 0 && editar && <button className="min-h-10 shrink-0 font-semibold text-error" onClick={() => void retirar(l.id)}>Retirar</button>}
+                </li>
+              );
+            })}
+            {lotes.sinFecha > 0 && <li className="text-suave">{n(lotes.sinFecha)} {u} sin fecha registrada</li>}
+          </ul>
+        </Tarjeta>
+      )}
+      {editar && stock > 0 && <Boton variante="texto" ancho onClick={() => setPerdida(true)}>Se dañó / se venció / se perdió</Boton>}
+      {ritmo && (
+        <Tarjeta>
+          <TituloSeccion>Cómo se vende</TituloSeccion>
+          <Barras titulo={`Ventas de ${producto.nombre} por semana`} etiquetas={ritmo.semanas.map((s) => fechaCorta(s.desde).replace('.', ''))}
+            series={[{ nombre: 'Unidades', color: AZUL }]} valores={[ritmo.semanas.map((s) => s.cantidad)]} formato={(x) => n(Math.round(x * 10) / 10)}
+            valorTexto={(x) => `${n(x)} ${u}`} detalle={(i) => `Semana del ${fechaCorta(ritmo.semanas[i].desde)}`} marcarCada={3} alto={150} />
+          <dl className="mt-1 grid grid-cols-2 gap-y-1 text-[14px]">
+            <dt className="text-suave">Se venden por semana</dt><dd className="text-right font-semibold">{n(ritmo.porSemana)} {u}</dd>
+            <dt className="text-suave">Lo que hay alcanza para</dt>
+            <dd className={`text-right font-semibold ${ritmo.alcanzaDias !== null && ritmo.alcanzaDias <= 7 ? 'text-aviso' : ''}`}>
+              {ritmo.alcanzaDias === null ? 'No se ha vendido' : `${ritmo.alcanzaDias} días`}
+            </dd>
+            {verCosto && <><dt className="text-suave">Ganancia (12 semanas)</dt><dd className="text-right font-semibold">{ritmo.semanas.some((s) => s.ganancia === null && s.ventas > 0)
+              ? 'Falta el costo' : pesos(ritmo.semanas.reduce((a, s) => a + (s.ganancia ?? 0), 0))}</dd></>}
+          </dl>
+        </Tarjeta>
+      )}
+      {perdida && <HojaPerdida producto={producto} stock={stock} alCerrar={async (hecho) => {
+        setPerdida(false);
+        if (hecho) { avisar(hecho); await recargarCatalogo(); await leer(); }
+      }} />}
+    </>
+  );
+}
+
+function HojaPerdida({ producto, stock, alCerrar }: { producto: ProductoConStock; stock: number; alCerrar: (hecho?: string) => void }) {
+  const { db, usuario } = useApp();
+  const [cantidad, setCantidad] = useState('');
+  const [motivo, setMotivo] = useState('Se dañó');
+  const [error, setError] = useState('');
+  const u = producto.unidad === 'UND' ? 'und' : producto.unidad.toLowerCase();
+  async function guardar() {
+    setError('');
+    try {
+      const q = Number(cantidad.replace(',', '.')) || 0;
+      await registrarPerdida(db, usuario, producto.id, q, motivo);
+      alCerrar(`Salieron ${cantidad} ${u} por «${motivo.toLowerCase()}». Cuenta como pérdida.`);
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Hoja titulo="Se dañó, se venció o se perdió" alCerrar={() => alCerrar()}>
+      <div className="flex flex-col gap-3">
+        <p className="text-[14px] text-suave">Sale del inventario y su costo se cuenta como pérdida en las finanzas. Hay {String(stock).replace('.', ',')} {u}.</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Qué pasó">
+          {['Se dañó', 'Se venció', 'Se perdió', 'Consumo de la casa'].map((m) => (
+            <button key={m} role="radio" aria-checked={motivo === m} onClick={() => setMotivo(m)}
+              className={`min-h-11 rounded-m border-2 px-3 text-[14px] font-semibold ${motivo === m ? 'border-azul text-azul' : 'border-linea bg-white'}`}>{m}</button>
+          ))}
+        </div>
+        <Campo etiqueta={`¿Cuántos? (${u})`} value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" />
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={guardar}>Sacar del inventario</Boton>
+      </div>
+    </Hoja>
   );
 }

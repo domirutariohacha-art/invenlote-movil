@@ -4,7 +4,7 @@ import { crearUsuario, entrar, listarUsuarios, type Usuario } from '../nucleo/us
 import type { Db } from '../nucleo/db';
 import { textoError } from './contexto';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
-import { cambiarHuella, usaHuella, yaSePreguntoHuella } from '../nucleo/sesion';
+import { cambiarHuella, huellaPermitida, usaHuella, yaSePreguntoHuella } from '../nucleo/sesion';
 import { hayHuella, pedirHuella } from '../plataforma/huella';
 
 /** Cada persona escoge su nombre y escribe su PIN (sirve sin internet). */
@@ -17,7 +17,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
 
   /** Entró con su PIN: la primera vez se le ofrece la huella para las próximas. */
   async function alEntrar(u: Usuario) {
-    if (celularConHuella && !(await yaSePreguntoHuella(db, u.id))) return setPreguntar(u);
+    if (celularConHuella && huellaPermitida(u, esCelularAdmin ? 'ADMIN' : 'CAJERO') && !(await yaSePreguntoHuella(db, u.id))) return setPreguntar(u);
     entrarYa(u);
   }
   async function conLaHuella(u: Usuario) {
@@ -42,7 +42,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
     const activos = l.filter((u) => u.activo);
     setUsuarios(activos);
     const con = new Set<string>();
-    for (const u of activos) if (await usaHuella(db, u.id)) con.add(u.id);
+    for (const u of activos) if (huellaPermitida(u, esCelularAdmin ? 'ADMIN' : 'CAJERO') && await usaHuella(db, u)) con.add(u.id);
     setConHuella(con);
   });
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,7 +79,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
   if (preguntar) {
     const responder = async (si: boolean) => {
       if (si && !(await pedirHuella(preguntar.nombre))) return setError('No se pudo comprobar la huella. Puede activarla después desde el menú.');
-      await cambiarHuella(db, preguntar.id, si);
+      await cambiarHuella(db, preguntar, si);
       entrarYa(preguntar);
     };
     return (

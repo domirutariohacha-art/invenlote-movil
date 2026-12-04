@@ -11,7 +11,7 @@ import { guardarProveedor, registrarCompra } from '../nucleo/compras';
 import { guardarCategoriaGasto, guardarFijo, registrarGasto } from '../nucleo/gastos';
 import { asignarPresupuesto } from '../nucleo/cartera';
 import { guardarNegocio } from '../nucleo/negocio';
-import { guardarCategoria, listarProductos } from '../nucleo/productos';
+import { guardarCategoria, listarProductos, registrarEntrada } from '../nucleo/productos';
 import { ahora, dia } from '../nucleo/tiempo';
 import { sumarDias } from '../nucleo/fechas';
 
@@ -55,7 +55,11 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   await guardarCliente(db, duena, { nombre: 'Doña Rosa', celular: '3001234567', cupo: 30000 });
   await guardarCliente(db, duena, { nombre: 'Andrés el de la esquina', cupo: 0 });
   const costa = await guardarProveedor(db, duena, { nombre: 'Distribuidora La Costa', plazoDias: 15 });
-  const [arroz] = await listarProductos(db, duena);
+  const lista = await listarProductos(db, duena);
+  const arroz = lista.find((p) => p.nombre.startsWith('Arroz'))!;
+  // un lote de leche que vence en 5 días (para ver los avisos de vencimiento)
+  const leche = lista.find((p) => p.nombre.startsWith('Leche'))!;
+  await registrarEntrada(db, duena, leche.id, 6, { vence: sumarDias(dia(ahora()), 5) });
   await registrarCompra(db, duena, { proveedorId: costa.id, factura: 'FC-118', forma: 'CREDITO', lineas: [{ productoId: arroz.id, cantidad: 20, costoUnit: 2100 }] });
   // gastos de muestra: categorías, unos gastos del mes, un fijo que vence pronto y presupuesto
   const hoy = dia(ahora());

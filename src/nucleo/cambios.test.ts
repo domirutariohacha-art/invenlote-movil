@@ -63,7 +63,8 @@ describe('botones rápidos', () => {
 });
 
 describe('sesión guardada y huella', async () => {
-  const { recordarSesion, sesionAbierta, olvidarSesion, usaHuella, cambiarHuella, yaSePreguntoHuella } = await import('./sesion');
+  const { recordarSesion, sesionAbierta, olvidarSesion, usaHuella, cambiarHuella, yaSePreguntoHuella, huellaPermitida } = await import('./sesion');
+  const { cambiarPin } = await import('./usuarios');
   const { cambiarActivo } = await import('./usuarios');
   it('al volver a abrir la app sigue la misma persona, hasta 12 horas sin usarla', async () => {
     const t = await tiendaPrueba();
@@ -86,10 +87,17 @@ describe('sesión guardada y huella', async () => {
   it('la huella se activa por persona y se recuerda si ya se preguntó', async () => {
     const t = await tiendaPrueba();
     expect(await yaSePreguntoHuella(t.db, t.cajera.id)).toBe(false);
-    await cambiarHuella(t.db, t.cajera.id, false);
-    expect([await yaSePreguntoHuella(t.db, t.cajera.id), await usaHuella(t.db, t.cajera.id)]).toEqual([true, false]);
-    await cambiarHuella(t.db, t.cajera.id, true);
-    expect(await usaHuella(t.db, t.cajera.id)).toBe(true);
-    expect(await usaHuella(t.db, t.dueno.id)).toBe(false);
+    await cambiarHuella(t.db, t.cajera, false);
+    expect([await yaSePreguntoHuella(t.db, t.cajera.id), await usaHuella(t.db, t.cajera)]).toEqual([true, false]);
+    await cambiarHuella(t.db, t.cajera, true);
+    expect(await usaHuella(t.db, t.cajera)).toBe(true);
+    expect(await usaHuella(t.db, t.dueno)).toBe(false);
+    // si le cambian el PIN, la huella deja de servir
+    await cambiarPin(t.db, t.dueno, t.cajera.id, '9876');
+    const { buscarUsuario } = await import('./usuarios');
+    expect(await usaHuella(t.db, await buscarUsuario(t.db, t.cajera.id))).toBe(false);
+    // la tendera no activa huella de la administradora en el celular de la administradora
+    expect(huellaPermitida(t.cajera, 'ADMIN')).toBe(false);
+    expect(huellaPermitida(t.dueno, 'ADMIN')).toBe(true);
   });
 });

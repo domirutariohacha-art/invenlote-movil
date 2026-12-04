@@ -45,12 +45,15 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   useEffect(() => {
     if (!db || !dentroDe || fase.cual !== 'dentro') return;
     const tienda = fase.tienda;
-    const fresca = () => void recordarSesion(db, dentroDe);
-    const reloj = window.setInterval(fresca, 5 * 60_000);
+    // se lee la persona otra vez: si la desactivaron sale; si le cambiaron el rol o los permisos, se aplican ya
     const alVolver = async () => {
-      if (await sesionAbierta(db)) fresca();
-      else setFase({ cual: 'pin', tienda });
+      const u = await sesionAbierta(db);
+      if (!u || u.id !== dentroDe) return setFase({ cual: 'pin', tienda });
+      await recordarSesion(db, u.id);
+      setFase((f) => (f.cual === 'dentro' && (f.usuario.rol !== u.rol || f.usuario.permisos.join() !== u.permisos.join())
+        ? { cual: 'dentro', tienda, usuario: u } : f));
     };
+    const reloj = window.setInterval(() => void alVolver(), 5 * 60_000);
     const oyente = AppCap.addListener('resume', () => void alVolver()).catch(() => null);
     const visible = () => { if (document.visibilityState === 'visible') void alVolver(); };
     document.addEventListener('visibilitychange', visible);

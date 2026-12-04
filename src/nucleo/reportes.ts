@@ -28,14 +28,43 @@ export async function masVendidos(db: Db, desde: string, hasta: string, n = 10) 
   return filas.map((f) => ({ ...f, cantidad: Math.round(f.cantidad * 1000) / 1000 }));
 }
 
-/** Ganancia = ventas menos el costo que tenía cada producto cuando se vendió. */
+/**
+ * Ganancia = ventas menos el costo que tenía cada producto cuando se vendió.
+ * Lo vendido SIN costo registrado no se cuenta como ganancia: va aparte en `sinCosto`.
+ */
 export async function ganancia(db: Db, quien: Usuario, desde: string, hasta: string) {
   exigir(quien, Permiso.VER_COSTOS, 'No tiene permiso para ver ganancias');
   await exigirCelularAdmin(db); // el celular de la tendera no tiene los costos
-  const [f] = await db.consultar<{ ventas: number; costo: number }>(
-    `select coalesce(sum(l.total), 0) ventas, coalesce(sum(round(l.cantidad * coalesce(l.costo_unit, 0))), 0) costo
+  const [f] = await db.consultar<{ ventas: number; conCosto: number; costo: number }>(
+    `select coalesce(sum(l.total), 0) ventas,
+       coalesce(sum(case when l.costo_unit is not null then l.total end), 0) conCosto,
+       coalesce(sum(case when l.costo_unit is not null then round(l.cantidad * l.costo_unit) end), 0) costo
      from venta_lineas l join ventas v on v.id = l.venta_id where l.borrado = 0 and ${VALIDAS}`, [desde, hasta]);
-  return { ventas: f.ventas, costo: f.costo, ganancia: f.ventas - f.costo };
+  return { ventas: f.ventas, costo: f.costo, ganancia: f.conCosto - f.costo, sinCosto: f.ventas - f.conCosto };
+}
+
+export interface GananciaProducto {
+  productoId: string; nombre: string; cantidad: number; ventas: number;
+  /** null = se vendió sin costo registrado (no se sabe cuánto dejó). */
+  costo: number | null; ganancia: number | null; margen: number | null;
+}
+
+/** Cuánto dejó cada producto en el periodo, el que más ganancia da primero. */
+export async function gananciaPorProducto(db: Db, quien: Usuario, desde: string, hasta: string): Promise<GananciaProducto[]> {
+  exigir(quien, Permiso.VER_COSTOS, 'No tiene permiso para ver ganancias');
+  await exigirCelularAdmin(db);
+  const f = await db.consultar<{ productoId: string; nombre: string; cantidad: number; ventas: number; conCosto: number; costo: number; sinCosto: number }>(
+    `select l.producto_id productoId, max(l.nombre) nombre, sum(l.cantidad) cantidad, sum(l.total) ventas,
+       coalesce(sum(case when l.costo_unit is not null then l.total end), 0) conCosto,
+       coalesce(sum(case when l.costo_unit is not null then round(l.cantidad * l.costo_unit) end), 0) costo,
+       sum(case when l.costo_unit is null then 1 else 0 end) sinCosto
+     from venta_lineas l join ventas v on v.id = l.venta_id where l.borrado = 0 and ${VALIDAS} group by l.producto_id`, [desde, hasta]);
+  return f.map((x) => {
+    const sabe = x.sinCosto === 0;
+    const g = x.conCosto - x.costo;
+    return { productoId: x.productoId, nombre: x.nombre, cantidad: Math.round(x.cantidad * 1000) / 1000, ventas: x.ventas,
+      costo: sabe ? x.costo : null, ganancia: sabe ? g : null, margen: sabe && x.ventas > 0 ? Math.round((g / x.ventas) * 100) : null };
+  }).sort((a, b) => (b.ganancia ?? -Infinity) - (a.ganancia ?? -Infinity) || b.ventas - a.ventas);
 }
 
 export interface VentaDelDia {
