@@ -26,6 +26,17 @@ export class Carrito {
     this.recalcular(this.lineas.length - 1);
   }
 
+  /** La paca completa sin abrir: entran sus unidades y, si tiene precio de paca, la rebaja va como descuento. */
+  agregarPaca(p: Producto): void {
+    if (!p.paca || p.paca <= 1) throw new Error(`${p.nombre} no tiene paca`);
+    this.agregar(p, p.paca);
+    const rebaja = p.precioPaca ? Math.round(p.paca * p.precioVenta) - p.precioPaca : 0;
+    if (rebaja > 0) {
+      const i = this.lineas.findIndex((l) => l.productoId === p.id && !l.porValor);
+      this.descuento(i, this.lineas[i].descuento + rebaja);
+    }
+  }
+
   /** Granel por valor: "2.000 de azúcar". */
   agregarPorValor(p: Producto, valor: number): void {
     const g = granelPorValor(valor, p.precioVenta);

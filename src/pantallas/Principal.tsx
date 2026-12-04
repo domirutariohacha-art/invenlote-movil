@@ -10,7 +10,7 @@ import Productos from './Productos';
 import Turno from './Turno';
 import Clientes from './Clientes';
 import Compras, { NuevaCompra, Proveedores } from './Compras';
-import { Categorias, Kardex, PorVencer, Valor } from './Inventario';
+import { CalculadoraPrecios, Categorias, Kardex, PorVencer, Valor } from './Inventario';
 import Finanzas from './Finanzas';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
@@ -99,6 +99,7 @@ export default function Principal() {
           {ruta === 'importar' && <ImportarProductos />}
           {ruta === 'vencer' && <PorVencer />}
           {ruta === 'finanzas' && <Finanzas />}
+          {ruta === 'calculadora' && <CalculadoraPrecios />}
         </div>
         <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
           {ABAJO.map(({ ruta: r, texto }) => (

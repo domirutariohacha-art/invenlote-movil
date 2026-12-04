@@ -111,6 +111,12 @@ const MIGRACIONES: string[] = [
     turno_id TEXT, usuario_id TEXT NOT NULL, fecha TEXT NOT NULL);
   CREATE INDEX retiros_persona ON retiros(persona_id);
   `,
+  // Pacas: el inventario sigue en unidades; la paca es para contar al comprar y para vender la paca completa
+  `
+  ALTER TABLE productos ADD COLUMN paca REAL;
+  ALTER TABLE productos ADD COLUMN codigo_paca TEXT;
+  ALTER TABLE productos ADD COLUMN precio_paca INTEGER;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

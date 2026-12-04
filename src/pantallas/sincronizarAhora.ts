@@ -1,10 +1,21 @@
 import type { Db } from '../nucleo/db';
+import type { Usuario } from '../nucleo/usuarios';
 import { sincronizar } from '../nucleo/sincronizar';
+import { esCelularDeTendera } from '../nucleo/ajustes';
+import { alertasNuevas } from '../nucleo/alertas';
 import { nube, remotoSupabase } from '../plataforma/nube';
+import { notificar } from '../plataforma/notificaciones';
 
-/** Envía y recibe con la nube. Falla con un mensaje claro si no hay sesión o internet. */
-export async function sincronizarAhora(db: Db, alAvanzar?: (t: string) => void) {
+/**
+ * Envía y recibe con la nube. Falla con un mensaje claro si no hay sesión o internet.
+ * En el celular de la administradora, después avisa con una notificación lo que se acabó con las ventas de la tendera.
+ */
+export async function sincronizarAhora(db: Db, alAvanzar?: (t: string) => void, quien?: Usuario) {
   const { data } = await nube().auth.getSession();
   if (!data.session) throw new Error('Este celular perdió la sesión con la nube. Vuelva a vincularlo.');
-  return sincronizar(db, remotoSupabase, alAvanzar);
+  const r = await sincronizar(db, remotoSupabase, alAvanzar);
+  if (quien && !(await esCelularDeTendera(db))) {
+    try { await notificar((await alertasNuevas(db, quien)).map((a) => a.texto)); } catch { /* el aviso no frena la sincronización */ }
+  }
+  return r;
 }

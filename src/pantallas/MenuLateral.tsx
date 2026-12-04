@@ -28,6 +28,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'categorias', texto: 'Categorías', ver: p(Permiso.EDITAR_PRODUCTOS) },
       { ruta: 'faltantes', texto: 'Lo que se está acabando', ver: true },
       { ruta: 'vencer', texto: 'Por vencer', ver: true },
+      { ruta: 'calculadora', texto: 'Calculadora de precios', ver: true },
       { ruta: 'kardex', texto: 'Movimientos (kárdex)', ver: true },
       { ruta: 'valor', texto: 'Valor del inventario', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'importar', texto: 'Importar desde Excel', ver: p(Permiso.EDITAR_PRODUCTOS) },

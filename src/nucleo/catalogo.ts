@@ -22,6 +22,7 @@ export class Catalogo {
     this.quitar(p.id);
     this.porId.set(p.id, p);
     if (p.codigo) this.codigos.insertar(p.codigo, p.id);
+    if (p.codigoPaca) this.codigos.insertar(p.codigoPaca, `paca:${p.id}`); // el código de la paca completa
     for (const w of new Set(palabras(p.nombre))) this.nombres.insertar(w, p.id);
   }
 
@@ -30,12 +31,21 @@ export class Catalogo {
     if (!viejo) return;
     this.porId.delete(id);
     if (viejo.codigo) this.codigos.quitarValor(viejo.codigo, (v) => v === id);
+    if (viejo.codigoPaca) this.codigos.quitarValor(viejo.codigoPaca, (v) => v === `paca:${id}`);
     for (const w of new Set(palabras(viejo.nombre))) this.nombres.quitarValor(w, (v) => v === id);
   }
 
   porCodigo(codigo: string): Producto | undefined {
+    return this.leerCodigo(codigo)?.producto;
+  }
+
+  /** El producto de un código, y si el código era el de la paca completa. */
+  leerCodigo(codigo: string): { producto: Producto; paca: boolean } | undefined {
     const id = this.codigos.buscar(codigo.trim());
-    return id ? this.porId.get(id) : undefined;
+    if (!id) return undefined;
+    const paca = id.startsWith('paca:');
+    const producto = this.porId.get(paca ? id.slice(5) : id);
+    return producto ? { producto, paca } : undefined;
   }
 
   /** Cada palabra escrita debe ser el comienzo de alguna palabra del nombre. Resultado en orden alfabético. */

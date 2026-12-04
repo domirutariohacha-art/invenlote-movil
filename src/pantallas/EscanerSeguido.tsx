@@ -13,9 +13,11 @@ import { textoError, useApp } from './contexto';
 
 type Ultimo = { bien: true; texto: string; n: number } | { bien: false; texto: string; codigo: string; n: number };
 
-export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerrar }: {
+export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, alCobrar, alCerrar }: {
   carrito: Carrito;
   alAgregar: (p: Producto) => void;
+  /** Se escaneó el código de la paca completa. */
+  alAgregarPaca: (p: Producto) => void;
   /** Producto a granel: hay que preguntar cuánto, la cámara se cierra. */
   alGranel: (p: Producto) => void;
   alCobrar: () => void;
@@ -33,15 +35,16 @@ export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerra
   const cerrarCamara = useRef<(() => Promise<void>) | null>(null);
   const cuenta = useRef(0);
   // lo que cambia entre lecturas, a mano para que la cámara no tenga que reiniciarse
-  const manos = useRef({ alAgregar, alGranel, catalogo });
-  manos.current = { alAgregar, alGranel, catalogo };
+  const manos = useRef({ alAgregar, alAgregarPaca, alGranel, catalogo });
+  manos.current = { alAgregar, alAgregarPaca, alGranel, catalogo };
   usarAtras(PRIORIDAD.ventana, alCerrar);
 
   useEffect(() => {
     let vivo = true;
     abrirEscaneoSeguido((codigo) => {
       if (!lector.current.aceptar(codigo, Date.now())) return;
-      const p = manos.current.catalogo.porCodigo(codigo);
+      const leido = manos.current.catalogo.leerCodigo(codigo);
+      const p = leido?.producto;
       cuenta.current++;
       if (!p) {
         avisarLectura(false);
@@ -49,6 +52,10 @@ export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerra
       } else if (p.unidad !== 'UND') {
         avisarLectura(true);
         manos.current.alGranel(p);
+      } else if (leido?.paca && p.paca) {
+        avisarLectura(true);
+        manos.current.alAgregarPaca(p);
+        setUltimo({ bien: true, texto: `Paca de ${p.paca} · ${p.nombre}`, n: cuenta.current });
       } else {
         avisarLectura(true);
         manos.current.alAgregar(p);

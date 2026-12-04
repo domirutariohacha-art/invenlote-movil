@@ -33,7 +33,7 @@ describe('productos', () => {
   it('no deja códigos de barras repetidos', async () => {
     await guardarProducto(t.db, t.dueno, { nombre: 'A', precioVenta: 1, codigo: '770' });
     await expect(guardarProducto(t.db, t.dueno, { nombre: 'B', precioVenta: 1, codigo: '770' }))
-      .rejects.toThrow('Ya existe un producto con ese código');
+      .rejects.toThrow('Ya existe un producto con el código 770');
   });
 
   it('editar conserva el id y no cambia el stock', async () => {

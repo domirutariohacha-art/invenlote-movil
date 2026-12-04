@@ -256,6 +256,21 @@ select pg_temp.igual((select f ->> 'foto' from public.bajar('categorias', 0, 100
 select pg_temp.igual((select f ->> 'nombre' from public.bajar('categorias', 0, 100) f where f ->> 'id' = '80000000-0000-0000-0000-000000000001'),
   'Bebidas frías', 'el nombre sí cambia');
 
+-- 17. Pacas: la tendera edita la paca; una app vieja (sin esas columnas) no la borra
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '90000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'a', 'nombre', 'Costeña', 'unidad', 'UND', 'precio_venta', 3500, 'stock_minimo', 0,
+  'activo', 1, 'borrado', 0, 'paca', 6, 'codigo_paca', '770106', 'precio_paca', 19000)));
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '90000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'b', 'nombre', 'Costeña lata', 'unidad', 'UND', 'precio_venta', 3600, 'stock_minimo', 0,
+  'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select (f ->> 'paca')::int from public.bajar('productos', 0, 500) f where f ->> 'id' = '90000000-0000-0000-0000-000000000001'), 6, 'la paca sigue');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '90000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'c', 'nombre', 'Costeña lata', 'unidad', 'UND', 'precio_venta', 3600, 'stock_minimo', 0,
+  'activo', 1, 'borrado', 0, 'paca', 12, 'codigo_paca', '770112', 'precio_paca', null, 'controla_vence', 0)));
+select pg_temp.igual((select (f ->> 'paca')::int from public.bajar('productos', 0, 500) f where f ->> 'id' = '90000000-0000-0000-0000-000000000001'), 12, 'la tendera cambia la paca');
+
 -- 12. La administradora ve y desvincula celulares; un celular desvinculado ya no baja nada
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select pg_temp.igual((select count(*) from public.mis_celulares())::int, 3, 'tres celulares');

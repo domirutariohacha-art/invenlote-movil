@@ -27,7 +27,7 @@ export function Pagina({ titulo, alVolver, children }: { titulo: string; alVolve
 const hora = (iso: string) => new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' });
 
 export function Nube({ alVolver }: { alVolver?: () => void }) {
-  const { db, tienda, recargarCatalogo } = useApp();
+  const { db, tienda, usuario, recargarCatalogo } = useApp();
   const [faltan, setFaltan] = useState<number | null>(null);
   const [ultima, setUltima] = useState<string | null>(null);
   const [paso, setPaso] = useState('');
@@ -38,7 +38,7 @@ export function Nube({ alVolver }: { alVolver?: () => void }) {
   async function ir() {
     setResultado(null);
     try {
-      const r = await sincronizarAhora(db, setPaso);
+      const r = await sincronizarAhora(db, setPaso, usuario);
       await recargarCatalogo();
       setResultado({ tipo: 'bien', texto: r.subidas > 0 ? `Listo: se enviaron ${r.subidas} datos y todo quedó al día.` : 'Listo: todo quedó al día.' });
     } catch (e) {

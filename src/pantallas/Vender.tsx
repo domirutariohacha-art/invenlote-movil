@@ -13,6 +13,7 @@ import { turnoAbierto, type Turno } from '../nucleo/turnos';
 import { hayEscaner } from '../plataforma/escaner';
 import { EscanerSeguido } from './EscanerSeguido';
 import { rapidosSinCodigo } from '../nucleo/reportes';
+import { alertasTrasVenta, resumenAlertas } from '../nucleo/alertas';
 import { textoError, useApp } from './contexto';
 import Cobrar from './Cobrar';
 import type { Ruta } from './contexto';
@@ -33,6 +34,9 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const [error, setError] = useState('');
   const buscador = useRef<HTMLInputElement>(null);
   const [camara, setCamara] = useState(false);
+  const [agotado, setAgotado] = useState<{ p: Producto; paca: boolean } | null>(null);
+  const [alertas, setAlertas] = useState<{ agotados: number; seAcaban: number }>({ agotados: 0, seAcaban: 0 });
+  useEffect(() => { resumenAlertas(db, usuario).then((r) => setAlertas({ agotados: r.agotados.length, seAcaban: r.seAcaban.length })).catch(() => {}); }, [db, usuario, catalogo]);
   const [rapidos, setRapidos] = useState<{ id: string; nombre: string }[]>([]);
   const [cats, setCats] = useState<Categoria[]>([]);
   const [grilla, setGrilla] = useState<Categoria | null>(null);
@@ -67,18 +71,24 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
 
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 20) : []), [texto, catalogo]);
 
-  function escoger(p: Producto) {
+  /** Lo que hay de un producto en este momento (lo que había menos lo que ya va en esta venta). */
+  const queda = (p: Producto) => ((p as ProductoConStock).stock ?? Infinity) - carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + l.cantidad, 0);
+
+  function escoger(p: Producto, paca = false, confirmado = false) {
     setTexto('');
-    if (p.unidad !== 'UND') setGranel(p);
+    if (!confirmado && queda(p) <= 0) return setAgotado({ p, paca }); // no hay en el inventario: se pregunta
+    if (paca) void cambio((c) => c.agregarPaca(p));
+    else if (p.unidad !== 'UND') setGranel(p);
     else void cambio((c) => c.agregar(p));
     buscador.current?.focus();
   }
 
-  // Un lector de códigos USB o Bluetooth escribe el código y Enter
+  // Un lector de códigos USB o Bluetooth escribe el código y Enter (el código de la paca vende la paca completa)
   function alEnter() {
-    const p = catalogo.porCodigo(texto) ?? (resultados.length === 1 ? resultados[0] : undefined);
-    if (p) escoger(p);
-    else if (/^\d{6,}$/.test(texto.trim())) setError(`No hay ningún producto con el código ${texto.trim()}`);
+    const leido = catalogo.leerCodigo(texto);
+    if (leido) return escoger(leido.producto, leido.paca);
+    if (resultados.length === 1) return escoger(resultados[0]);
+    if (/^\d{6,}$/.test(texto.trim())) setError(`No hay ningún producto con el código ${texto.trim()}`);
   }
 
   async function dejarEnEspera() {
@@ -129,7 +139,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               <li key={p.id}>
                 <BotonProducto alTocar={() => escoger(p)} alMantener={() => void abrirFicha(p)} className="flex min-h-14 w-full items-center gap-3 border-b border-linea px-2 py-1.5 text-left">
                   <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={40} />
-                  <span className="flex-1">{p.nombre}</span>
+                  <span className="flex-1">{p.nombre}{queda(p) <= 0 && <b className="ml-2 text-[12px] text-error">Agotado</b>}</span>
                   <span className="font-semibold">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[12px] text-suave">/{UNIDAD[p.unidad]}</span>}</span>
                 </BotonProducto>
               </li>
@@ -160,6 +170,12 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               })}
             </div>
           </div>
+        )}
+        {!texto.trim() && (alertas.agotados > 0 || alertas.seAcaban > 0) && (
+          <button onClick={() => irA('faltantes')} className="mt-2 flex min-h-10 w-full items-center gap-2 rounded-m bg-white px-3 text-left text-[13px] font-semibold text-aviso">
+            ⚠ {[alertas.seAcaban > 0 && `${alertas.seAcaban} se están acabando`, alertas.agotados > 0 && `${alertas.agotados} agotados`].filter(Boolean).join(' · ')}
+            <span className="ml-auto text-azul">Ver ›</span>
+          </button>
         )}
         {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
         {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
@@ -202,6 +218,16 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         </div>
       </div>
 
+      {agotado && (
+        <Hoja titulo="No hay en el inventario" alCerrar={() => setAgotado(null)}>
+          <p className="text-[15px]">Según la app no queda <b>{agotado.p.nombre}</b>. A veces hay en la bodega y no se ha registrado lo que llegó.</p>
+          <div className="mt-3 flex flex-col gap-2">
+            <Boton variante="secundario" ancho onClick={() => { const a = agotado; setAgotado(null); escoger(a.p, a.paca, true); }}>Vender igual</Boton>
+            <Boton variante="texto" ancho onClick={() => setAgotado(null)}>No vender</Boton>
+          </div>
+        </Hoja>
+      )}
+
       {grilla && (
         <Hoja titulo={grilla.nombre} alCerrar={() => setGrilla(null)}>
           <p className="mb-2 text-[13px] text-suave">Toque para vender · mantenga presionado para editar</p>
@@ -235,6 +261,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
       {camara && (
         <EscanerSeguido carrito={carrito} alCerrar={() => setCamara(false)}
           alAgregar={(p) => void cambio((c) => c.agregar(p))}
+          alAgregarPaca={(p) => void cambio((c) => c.agregarPaca(p))}
           alGranel={(p) => { setCamara(false); setGranel(p); }}
           alCobrar={() => { setCamara(false); setCobrando(true); }} />
       )}
@@ -256,7 +283,14 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
 
       {cobrando && turno && (
         <Cobrar carrito={carrito} turnoId={turno.id} alCerrar={() => setCobrando(false)}
-          alTerminar={async () => { setCobrando(false); await cambio((c) => c.vaciar()); }} />
+          alTerminar={async () => {
+            const vendidos = carrito.lineas.map((l) => l.productoId);
+            setCobrando(false);
+            await cambio((c) => c.vaciar());
+            // lo que quedó en su mínimo o se acabó con esta venta: se avisa de una
+            const a = await alertasTrasVenta(db, usuario, vendidos).catch(() => []);
+            if (a.length) avisar(a.join(' · '), 'error');
+          }} />
       )}
 
       {espera && (

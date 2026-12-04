@@ -12,6 +12,7 @@ import { Permiso, puede } from '../nucleo/permisos';
 import { textoVence } from '../componentes/formularios';
 import { ahora, dia } from '../nucleo/tiempo';
 import { porVencer, type PorVencer } from '../nucleo/lotes';
+import { resumenAlertas } from '../nucleo/alertas';
 
 const campoPesos = 'h-14 w-full rounded-m border border-borde bg-white px-3 text-right font-titulo text-[22px] font-semibold outline-none focus:outline-2 focus:outline-azul';
 
@@ -21,6 +22,7 @@ export default function Turno() {
   const [fijos, setFijos] = useState<FijoConFecha[]>([]);
   const [vencen, setVencen] = useState<PorVencer[]>([]);
   const [sacando, setSacando] = useState(false);
+  const [stock, setStock] = useState<{ agotados: number; seAcaban: number }>({ agotados: 0, seAcaban: 0 });
   const [turno, setTurno] = useState<TurnoT | null | undefined>(undefined);
   const [resumen, setResumen] = useState<ResumenTurno | null>(null);
   const [valor, setValor] = useState(0);
@@ -36,6 +38,7 @@ export default function Turno() {
   useEffect(() => {
     void leer();
     porVencer(db, dia(ahora()), 7).then(setVencen).catch(() => {});
+    resumenAlertas(db, usuario).then((r) => setStock({ agotados: r.agotados.length, seAcaban: r.seAcaban.length })).catch(() => {});
     if (puede(usuario, Permiso.REGISTRAR_GASTOS)) fijosPorVencer(db, dia(ahora())).then(setFijos).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -59,7 +62,7 @@ export default function Turno() {
       const r = await cerrarTurno(db, usuario, turno.id, valor, nota);
       let enviado = 'Se envió a la nube.';
       try {
-        await sincronizarAhora(db);
+        await sincronizarAhora(db, undefined, usuario);
       } catch (e) {
         enviado = `No se pudo enviar todavía (${textoError(e)}). Use «Más › Enviar» cuando haya internet.`;
       }
@@ -78,6 +81,12 @@ export default function Turno() {
     <>
       <Cabecera titulo="Turno" />
       <div className="flex flex-col gap-3 p-3">
+        {(stock.agotados > 0 || stock.seAcaban > 0) && (
+          <button onClick={() => irA('faltantes')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <span className="font-semibold">{[stock.seAcaban > 0 && `${stock.seAcaban} producto${stock.seAcaban === 1 ? '' : 's'} se están acabando`, stock.agotados > 0 && `${stock.agotados} agotado${stock.agotados === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+            <span className="mt-1 text-[13px] font-semibold text-azul">Ver y armar el pedido ›</span>
+          </button>
+        )}
         {vencen.length > 0 && (
           <button onClick={() => irA('vencer')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-error bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{vencen.length === 1 ? 'Hay un producto que vence esta semana' : `Hay ${vencen.length} lotes que vencen esta semana`}</span>

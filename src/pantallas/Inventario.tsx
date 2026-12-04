@@ -7,6 +7,7 @@ import { pesos } from '../nucleo/pesos';
 import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
 import { FotoEditor } from '../componentes/FotoEditor';
+import { Calculadora } from '../componentes/Calculadora';
 import { textoError, useApp } from './contexto';
 import { porVencer, retirarVencido, type PorVencer as PorVencerT } from '../nucleo/lotes';
 import { Permiso, puede } from '../nucleo/permisos';
@@ -209,6 +210,16 @@ export function PorVencer() {
           );
         })}
       </ul>
+    </Pagina>
+  );
+}
+
+/** Inventario › Calculadora de precios: probar costos, precios y porcentajes sin tocar ningún producto. */
+export function CalculadoraPrecios() {
+  return (
+    <Pagina titulo="Calculadora de precios">
+      <p className="text-[13px] text-suave">Ejemplo: llegaron 24 kilos de arroz y costaron $ 85.000. Pruebe con el precio de venta o con el porcentaje que quiere ganar.</p>
+      <Tarjeta><Calculadora /></Tarjeta>
     </Pagina>
   );
 }

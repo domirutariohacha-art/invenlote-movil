@@ -21,6 +21,12 @@ export interface Producto {
   foto: string | null;
   /** Se le lleva la fecha de vencimiento por lote (arroz, leche…). */
   controlaVence?: boolean;
+  /** Cuántas unidades trae la paca (6, 12, 30…); null si no viene en paca. */
+  paca?: number | null;
+  /** Código de barras de la paca completa (es distinto al de la unidad). */
+  codigoPaca?: string | null;
+  /** Precio especial de la paca completa sin abrir (null = las unidades a su precio). */
+  precioPaca?: number | null;
   /** Foto de su categoría: se muestra cuando el producto no tiene foto propia. */
   fotoCategoria?: string | null;
 }
@@ -38,12 +44,12 @@ export interface Categoria {
 
 interface Fila {
   id: string; nombre: string; codigo: string | null; categoria_id: string | null; unidad: Unidad; precio_venta: number;
-  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; stock?: number;
+  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; paca?: number | null; codigo_paca?: string | null; precio_paca?: number | null; stock?: number;
 }
 
 const deFila = (f: Fila, verCosto: boolean): ProductoConStock => ({
   id: f.id, nombre: f.nombre, codigo: f.codigo, categoriaId: f.categoria_id, unidad: f.unidad, precioVenta: f.precio_venta,
-  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null, controlaVence: f.controla_vence === 1,
+  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null, controlaVence: f.controla_vence === 1, paca: f.paca || null, codigoPaca: f.codigo_paca || null, precioPaca: f.precio_paca || null,
   stock: Math.round((f.stock ?? 0) * 1000) / 1000,
 });
 
@@ -86,9 +92,13 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
   if (!(d.precioVenta > 0)) throw new Error('El precio de venta debe ser mayor que cero');
   if (stockInicial < 0) throw new Error('El stock inicial no puede ser negativo');
   const codigo = d.codigo?.trim() || null;
-  if (codigo) {
-    const [rep] = await db.consultar('select 1 from productos where codigo = ? and borrado = 0 and id <> ?', [codigo, d.id ?? '']);
-    if (rep) throw new Error('Ya existe un producto con ese código');
+  const paca = d.paca && d.paca > 1 ? d.paca : null;
+  const codigoPaca = paca ? (d.codigoPaca?.trim() || null) : null;
+  const precioPaca = paca && d.precioPaca && d.precioPaca > 0 ? Math.round(d.precioPaca) : null;
+  if (codigoPaca && codigoPaca === codigo) throw new Error('El código de la paca debe ser distinto al de la unidad');
+  for (const c of [codigo, codigoPaca].filter(Boolean)) {
+    const [rep] = await db.consultar('select 1 from productos where (codigo = ? or codigo_paca = ?) and borrado = 0 and id <> ?', [c, c, d.id ?? '']);
+    if (rep) throw new Error(`Ya existe un producto con el código ${c}`);
   }
   const t = ahora();
   const verCosto = await puedeVerCostos(db, quien);
@@ -103,20 +113,22 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
       const costoCambiado = costo !== antes.costo ? t : antes.costo_cambiado;
       await db.ejecutar(
         `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?, costo_cambiado = ?,
-         stock_minimo = ?, activo = ?, foto = ?, controla_vence = ?, cambiado = ?, pendiente = 1 where id = ?`,
+         stock_minimo = ?, activo = ?, foto = ?, controla_vence = ?, paca = ?, codigo_paca = ?, precio_paca = ?, cambiado = ?, pendiente = 1 where id = ?`,
         [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo, costoCambiado,
           d.stockMinimo ?? viejo.stockMinimo, (d.activo ?? viejo.activo) ? 1 : 0, d.foto ?? viejo.foto,
-          (d.controlaVence ?? viejo.controlaVence) ? 1 : 0, t, d.id]);
+          (d.controlaVence ?? viejo.controlaVence) ? 1 : 0,
+          d.paca === undefined ? viejo.paca ?? null : paca, d.paca === undefined ? viejo.codigoPaca ?? null : codigoPaca,
+          d.paca === undefined ? viejo.precioPaca ?? null : precioPaca, t, d.id]);
       return buscarProducto(db, quien, d.id);
     }
     const id = nuevoId();
     const tienda = await tiendaId(db);
     await db.ejecutar(
       `insert into productos (id, tienda_id, creado, cambiado, nombre, codigo, categoria_id, unidad, precio_venta, costo,
-       costo_cambiado, stock_minimo, activo, foto, controla_vence) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       costo_cambiado, stock_minimo, activo, foto, controla_vence, paca, codigo_paca, precio_paca) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, tienda, t, t, nombre, codigo, d.categoriaId ?? null, d.unidad ?? 'UND', Math.round(d.precioVenta),
         verCosto ? (d.costo ?? null) : null, verCosto && d.costo != null ? t : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null,
-        (d.controlaVence || venceInicial) ? 1 : 0]);
+        (d.controlaVence || venceInicial) ? 1 : 0, paca, codigoPaca, precioPaca]);
     if (stockInicial > 0) {
       await agregarMovimiento(db, { tipo: 'INICIAL', productoId: id, cantidad: stockInicial, costoUnit: d.costo ?? null, usuarioId: quien.id });
       if (venceInicial) await agregarLote(db, { productoId: id, cantidad: stockInicial, vence: venceInicial, usuarioId: quien.id });

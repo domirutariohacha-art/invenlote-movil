@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
-import { IcoX } from '../componentes/iconos';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { IcoX, IconoDR } from '../componentes/iconos';
+import { guardarProducto, listarProductos, type Producto, type ProductoConStock } from '../nucleo/productos';
+import { costoPorUnidad, ganancia, nivelGanancia, precioConPorcentaje } from '../nucleo/precios';
+import { Lector } from '../nucleo/lector';
+import { abrirEscaneoSeguido, avisarLectura, hayEscaner } from '../plataforma/escaner';
+import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import {
   guardarProveedor, listarCompras, listarProveedores, registrarCompra,
   type CompraEnLista, type FormaPago, type Proveedor,
@@ -47,7 +52,9 @@ export default function Compras({ alVolver }: { alVolver?: () => void }) {
   );
 }
 
-interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string; vence: string; conFecha: boolean }
+interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string; vence: string; conFecha: boolean;
+  /** Unidades por paca del producto (null si no viene en paca) y si esta línea se escribe en pacas. */
+  paca: number | null; porPaca: boolean }
 
 export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
   const { db, usuario, catalogo, recargarCatalogo, avisar } = useApp();
@@ -65,6 +72,21 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 8) : []), [texto, catalogo]);
   const num = (s: string) => Number(s.replace(',', '.')) || 0;
   const total = lineas.reduce((s, l) => s + Math.round(num(l.cantidad) * leerPesos(l.costo)), 0);
+  const [escaneando, setEscaneando] = useState(false);
+  const [revisar, setRevisar] = useState<ProductoConStock[] | null>(null);
+
+  /** Agrega el producto (o suma uno si ya estaba). Con el código de la paca, la línea va en pacas. */
+  function agregarLinea(p: Producto, porPaca = false) {
+    setLineas((ls) => {
+      const i = ls.findIndex((l) => l.productoId === p.id && l.porPaca === porPaca);
+      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, cantidad: String(num(l.cantidad) + 1) } : l));
+      const paca = p.paca && p.paca > 1 ? p.paca : null;
+      const enPaca = porPaca && !!paca;
+      const costo = p.costo ? String(enPaca ? Math.round(p.costo * paca!) : p.costo) : '';
+      return [...ls, { productoId: p.id, nombre: p.nombre, cantidad: porPaca ? '1' : '', costo, vence: '', conFecha: !!p.controlaVence, paca, porPaca: enPaca }];
+    });
+    setTexto('');
+  }
 
   async function crearProveedor() {
     setError('');
@@ -83,11 +105,19 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
     try {
       const sinFecha = lineas.find((l) => l.conFecha && !l.vence);
       if (sinFecha) throw new Error(`Escriba cuándo vence ${sinFecha.nombre}`);
+      // en pacas: se guarda en unidades y el costo por unidad sale del costo de la paca
       await registrarCompra(db, usuario, { proveedorId, factura, forma,
-        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: num(l.cantidad), costoUnit: leerPesos(l.costo), vence: l.vence || null })) });
+        lineas: lineas.map((l) => {
+          const k = l.porPaca && l.paca ? l.paca : 1;
+          return { productoId: l.productoId, cantidad: num(l.cantidad) * k, costoUnit: leerPesos(l.costo) / k, vence: l.vence || null };
+        }) });
       await recargarCatalogo();
       avisar('Compra guardada. La mercancía ya entró al inventario.');
-      alVolver();
+      // ¿quedó alguno ganando poco o perdiendo con el costo nuevo? se ofrece cambiar el precio ahí mismo
+      const ids = [...new Set(lineas.map((l) => l.productoId))];
+      const bajos = (await listarProductos(db, usuario)).filter((p) => ids.includes(p.id)
+        && ['poco', 'pierde'].includes(nivelGanancia(ganancia(p.precioVenta, p.costo ?? 0))));
+      if (bajos.length) setRevisar(bajos); else alVolver();
     } catch (e) {
       setError(textoError(e));
     }
@@ -134,12 +164,18 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
 
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Productos</TituloSeccion>
-          <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar producto para agregar" aria-label="Buscar producto"
-            className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+          <div className="flex gap-2">
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar producto para agregar" aria-label="Buscar producto"
+              onKeyDown={(e) => { if (e.key === 'Enter') { const x = catalogo.leerCodigo(texto); if (x) agregarLinea(x.producto, x.paca); } }}
+              className="h-12 w-full flex-1 rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+            {(hayEscaner() || (import.meta.env.DEV && location.search.includes('demo'))) && (
+              <button onClick={() => setEscaneando(true)} aria-label="Escanear lo que llegó" className="grid h-12 w-12 shrink-0 place-items-center rounded-m bg-azul text-white">
+                <IconoDR nombre="codigo" tam={24} /></button>
+            )}
+          </div>
           {resultados.map((p) => (
-            <button key={p.id} className="min-h-12 rounded-m border border-linea px-3 text-left"
-              onClick={() => { setLineas([...lineas, { productoId: p.id, nombre: p.nombre, cantidad: '', costo: p.costo ? String(p.costo) : '', vence: '', conFecha: !!p.controlaVence }]); setTexto(''); }}>
-              {p.nombre}
+            <button key={p.id} className="min-h-12 rounded-m border border-linea px-3 text-left" onClick={() => agregarLinea(p, !!p.paca)}>
+              {p.nombre}{p.paca ? <span className="text-suave"> · paca de {p.paca}</span> : null}
             </button>
           ))}
           {lineas.map((l, i) => (
@@ -149,12 +185,24 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
                 <button aria-label={`Quitar ${l.nombre}`} className="grid h-10 w-10 place-items-center text-suave"
                   onClick={() => setLineas(lineas.filter((_, j) => j !== i))}><IcoX tam={20} /></button>
               </div>
+              {l.paca && (
+                <div className="mb-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={`Cómo llegó ${l.nombre}`}>
+                  {([[true, `En pacas de ${l.paca}`], [false, 'Por unidades']] as const).map(([k, t]) => (
+                    <button key={t} role="radio" aria-checked={l.porPaca === k} className={`min-h-10 rounded-m border-2 text-[13px] font-semibold ${l.porPaca === k ? 'border-azul text-azul' : 'border-linea'}`}
+                      onClick={() => setLineas(lineas.map((x, j) => (j === i && x.porPaca !== k
+                        ? { ...x, porPaca: k, costo: x.costo ? String(k ? Math.round(leerPesos(x.costo) * l.paca!) : Math.round(leerPesos(x.costo) / l.paca!)) : '' } : x)))}>{t}</button>
+                  ))}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
-                <Campo etiqueta="Cantidad" value={l.cantidad} inputMode="decimal"
+                <Campo etiqueta={l.porPaca ? 'Pacas' : 'Cantidad'} value={l.cantidad} inputMode="decimal"
                   onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
-                <Campo etiqueta="Costo c/u" value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
+                <Campo etiqueta={l.porPaca ? 'Costo por paca' : 'Costo c/u'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
                   onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, costo: e.target.value } : x)))} />
               </div>
+              {l.porPaca && l.paca && num(l.cantidad) > 0 && (
+                <p className="mt-1 text-[13px] text-suave">Son <b>{String(num(l.cantidad) * l.paca).replace('.', ',')} unidades</b>{leerPesos(l.costo) > 0 && <> a <b>{pesos(costoPorUnidad(leerPesos(l.costo), l.paca))}</b> cada una</>}.</p>
+              )}
               {l.conFecha
                 ? <div className="mt-2"><Campo etiqueta="¿Cuándo vence?" type="date" value={l.vence}
                     onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, vence: e.target.value } : x)))} /></div>
@@ -170,7 +218,97 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho disabled={!proveedorId || lineas.length === 0} onClick={guardar}>Guardar compra</Boton>
       </div>
+      {escaneando && <EscanerCompra alLeer={(codigo) => {
+        const x = catalogo.leerCodigo(codigo);
+        if (!x) return { bien: false, texto: `No hay ningún producto con el código ${codigo}` };
+        agregarLinea(x.producto, x.paca);
+        return { bien: true, texto: `${x.paca ? `Paca de ${x.producto.paca} · ` : ''}${x.producto.nombre}` };
+      }} lineas={lineas.length} alCerrar={() => setEscaneando(false)} />}
+      {revisar && <RevisarPrecios productos={revisar} alTerminar={async () => { await recargarCatalogo(); alVolver(); }} />}
     </div>
+  );
+}
+
+/** La cámara abierta para ir pasando lo que llegó (pacas o unidades), como en Vender. */
+function EscanerCompra({ alLeer, lineas, alCerrar }: { alLeer: (c: string) => { bien: boolean; texto: string }; lineas: number; alCerrar: () => void }) {
+  const [ultimo, setUltimo] = useState<{ bien: boolean; texto: string; n: number } | null>(null);
+  const [error, setError] = useState('');
+  const lector = useRef(new Lector());
+  const leer = useRef(alLeer);
+  leer.current = alLeer;
+  usarAtras(PRIORIDAD.ventana, alCerrar);
+  useEffect(() => {
+    let cerrar: (() => Promise<void>) | null = null;
+    let vivo = true;
+    let n = 0;
+    abrirEscaneoSeguido((c) => {
+      if (!lector.current.aceptar(c, Date.now())) return;
+      const r = leer.current(c);
+      avisarLectura(r.bien);
+      setUltimo({ ...r, n: ++n });
+    }).then((f) => { if (!vivo) void f(); else cerrar = f; }).catch((e) => setError(textoError(e)));
+    return () => { vivo = false; void cerrar?.(); };
+  }, []);
+  return (
+    <div className="escaner-panel fixed inset-0 z-50 flex flex-col" role="dialog" aria-label="Escanear lo que llegó">
+      <div className={`relative flex flex-1 flex-col ${hayEscaner() ? '' : 'bg-[#1b2430]'}`} style={{ paddingTop: 'var(--sat)' }}>
+        <p className="m-3 self-center rounded-full bg-black/55 px-3 py-1.5 text-[13px] font-semibold text-white">Pase cada paca o producto que llegó</p>
+        <div className="mx-auto my-auto aspect-[2.2/1] w-[78%] max-w-sm rounded-m border-4 border-white/90" />
+        <div className="flex min-h-16 items-end justify-center p-3" aria-live="assertive">
+          {error ? <p className="rounded-m bg-error px-3 py-2 text-[14px] font-semibold text-white">{error}</p>
+            : ultimo && <p key={ultimo.n} className={`rounded-m px-3 py-2 text-[15px] font-semibold text-white ${ultimo.bien ? 'bg-exito' : 'bg-error'}`} data-prueba="leido-compra">{ultimo.bien ? '✓ ' : ''}{ultimo.texto}</p>}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 rounded-t-[12px] bg-white px-3 pt-3" style={{ paddingBottom: 'calc(var(--sab) + 12px)' }}>
+        <span className="text-[14px] text-suave">{lineas} producto{lineas === 1 ? '' : 's'} en la compra</span>
+        <Boton variante="principal" onClick={alCerrar}>Listo</Boton>
+      </div>
+    </div>
+  );
+}
+
+/** Después de la compra: los que quedaron ganando poco o perdiendo con el costo nuevo, para subirles el precio ahí mismo. */
+function RevisarPrecios({ productos, alTerminar }: { productos: ProductoConStock[]; alTerminar: () => void }) {
+  const { db, usuario, avisar } = useApp();
+  const [precios, setPrecios] = useState<Record<string, number>>(() => Object.fromEntries(productos.map((p) => [p.id, p.precioVenta])));
+  const [error, setError] = useState('');
+  async function guardar() {
+    try {
+      for (const p of productos) if (precios[p.id] !== p.precioVenta) await guardarProducto(db, usuario, { ...p, precioVenta: precios[p.id] });
+      avisar('Precios actualizados');
+      alTerminar();
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Hoja titulo="Revise estos precios" alCerrar={alTerminar}>
+      <p className="mb-2 text-[14px] text-suave">Con lo que costó esta compra, estos productos quedaron ganando muy poco o perdiendo:</p>
+      <ul className="flex flex-col gap-3">
+        {productos.map((p) => {
+          const g = ganancia(precios[p.id], p.costo ?? 0);
+          return (
+            <li key={p.id} className="rounded-m border border-linea p-3">
+              <p className="font-semibold">{p.nombre}</p>
+              <p className="text-[13px] text-suave">Ahora cuesta {pesos(p.costo ?? 0)} · <b className={g && g.pesos < 0 ? 'text-error' : g && g.sobreVenta < 10 ? 'text-aviso' : 'text-exito'}>
+                {g ? (g.pesos < 0 ? `pierde ${pesos(-g.pesos)}` : `gana ${pesos(g.pesos)} (${g.sobreVenta} %)`) : ''}</b></p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <input aria-label={`Precio de ${p.nombre}`} value={precios[p.id] ? pesos(precios[p.id]) : ''} inputMode="numeric"
+                  onChange={(e) => setPrecios({ ...precios, [p.id]: leerPesos(e.target.value) })}
+                  className="h-11 w-32 rounded-m border border-borde bg-white px-2 text-right font-semibold" />
+                {[20, 25, 30].map((x) => (
+                  <button key={x} className="min-h-10 rounded-m border border-linea bg-white px-2 text-[13px]" onClick={() => setPrecios({ ...precios, [p.id]: precioConPorcentaje(p.costo ?? 0, x) })}>
+                    {x} % · {pesos(precioConPorcentaje(p.costo ?? 0, x))}</button>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
+      <div className="mt-3 flex flex-col gap-2">
+        <Boton variante="principal" ancho onClick={() => void guardar()}>Guardar precios</Boton>
+        <Boton variante="texto" ancho onClick={alTerminar}>Dejarlos así</Boton>
+      </div>
+    </Hoja>
   );
 }
 

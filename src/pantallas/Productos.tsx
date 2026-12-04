@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { AZUL, Barras } from '../componentes/graficas';
+import { Calculadora } from '../componentes/Calculadora';
+import { costoPorUnidad, enPacas, ganancia, nivelGanancia } from '../nucleo/precios';
+import { estadoStock, minimoSugerido, pedidoSugerido, textoPedido, type LineaPedido } from '../nucleo/alertas';
+import { compartirTexto } from '../plataforma/compartir';
 import { fechaCorta } from '../componentes/formularios';
 import { lotesDe, retirarVencido } from '../nucleo/lotes';
 import { ritmoProducto, type RitmoProducto } from '../nucleo/finanzas';
@@ -21,7 +25,11 @@ import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
 
 const UNIDADES: { u: Unidad; texto: string }[] = [{ u: 'UND', texto: 'Unidad' }, { u: 'LB', texto: 'Libra' }, { u: 'KG', texto: 'Kilo' }];
-const stockTexto = (p: ProductoConStock) => `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
+const stockTexto = (p: ProductoConStock) => {
+  const base = `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
+  const pacas = enPacas(p.stock, p.paca);
+  return pacas ? `${base} (${pacas})` : base;
+};
 
 /** Foto del producto; si no tiene, la de su categoría; si tampoco, la caja de DomiRuta. */
 export function FotoProducto({ foto: propia, respaldo, tam = 48 }: { foto: string | null; respaldo?: string | null; tam?: number }) {
@@ -43,6 +51,7 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
   const [cat, setCat] = useState<string>('');
   const [texto, setTexto] = useState('');
   const [soloFaltan, setSoloFaltan] = useState(inicial);
+  const [filtro, setFiltro] = useState<'' | 'agotados' | 'poco' | 'sincosto'>('');
   const [abierto, setAbierto] = useState<ProductoConStock | 'nuevo' | null>(codigoNuevo ? 'nuevo' : null);
   const [codigoInicial, setCodigoInicial] = useState(codigoNuevo ?? '');
   useEffect(() => { if (codigoNuevo) alUsarCodigo?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,9 +64,12 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
 
   const visibles = useMemo(() => {
     const ws = normalizar(texto).split(/\s+/).filter(Boolean);
-    return lista.filter((p) => (!soloFaltan || (p.stockMinimo > 0 && p.stock <= p.stockMinimo)) && (!cat || p.categoriaId === cat)
+    return lista.filter((p) => (!soloFaltan || estadoStock(p) !== 'bien') && (!cat || p.categoriaId === cat)
+      && (filtro !== 'agotados' || (p.activo && p.stock <= 0))
+      && (filtro !== 'poco' || ['poco', 'pierde'].includes(nivelGanancia(ganancia(p.precioVenta, p.costo ?? 0))))
+      && (filtro !== 'sincosto' || !p.costo)
       && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w)));
-  }, [lista, texto, soloFaltan, cat]);
+  }, [lista, texto, soloFaltan, cat, filtro]);
   /** Escanea: si el producto existe lo abre; si no, abre «Nuevo producto» con el código ya puesto. */
   async function escanearAqui() {
     setAviso('');
@@ -70,7 +82,10 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
       else setAviso(`No hay ningún producto con el código ${c}`);
     } catch (e) { setAviso(textoError(e)); }
   }
-  const faltan = lista.filter((p) => p.activo && p.stockMinimo > 0 && p.stock <= p.stockMinimo).length;
+  const faltan = lista.filter((p) => p.activo && estadoStock(p) !== 'bien').length;
+  const agotados = lista.filter((p) => p.activo && p.stock <= 0).length;
+  const verGanancia = lista.some((p) => p.costo != null); // solo quien ve costos, en el celular de la administradora
+  const [pedido, setPedido] = useState(false);
 
   if (abierto) {
     return <FormProducto producto={abierto === 'nuevo' ? null : abierto} codigo={codigoInicial} alCerrar={async () => { setAbierto(null); setCodigoInicial(''); await leer(); }} />;
@@ -95,10 +110,14 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
           {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')} aria-label="Nuevo producto"><IcoMas tam={20} /> Nuevo</Boton>}
         </div>
         {aviso && <Mensaje tipo="error">{aviso}</Mensaje>}
+        {soloFaltan && faltan > 0 && <Boton variante="secundario" ancho onClick={() => setPedido(true)}>Armar pedido</Boton>}
         <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Filtrar">
           <button className={chip(soloFaltan)} onClick={() => setSoloFaltan(!soloFaltan)}>
             Se acaban{faltan > 0 && ` (${faltan})`}
           </button>
+          {agotados > 0 && <button className={chip(filtro === 'agotados')} onClick={() => setFiltro(filtro === 'agotados' ? '' : 'agotados')}>Agotados ({agotados})</button>}
+          {verGanancia && <button className={chip(filtro === 'poco')} onClick={() => setFiltro(filtro === 'poco' ? '' : 'poco')}>Ganan poco</button>}
+          {verGanancia && <button className={chip(filtro === 'sincosto')} onClick={() => setFiltro(filtro === 'sincosto' ? '' : 'sincosto')}>Sin costo</button>}
           <button className={chip(!cat)} onClick={() => setCat('')}>Todas</button>
           {cats.map((c) => <button key={c.id} className={chip(cat === c.id)} onClick={() => setCat(cat === c.id ? '' : c.id)}>{c.nombre}</button>)}
         </div>
@@ -109,14 +128,18 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
                 <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} />
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate font-semibold ${p.activo ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
-                  <span className={`text-[13px] ${p.stockMinimo > 0 && p.stock <= p.stockMinimo ? 'font-semibold text-aviso' : 'text-suave'}`}>
-                    Quedan {stockTexto(p)}
+                  <span className={`text-[13px] ${estadoStock(p) === 'agotado' ? 'font-semibold text-error' : estadoStock(p) === 'poco' ? 'font-semibold text-aviso' : 'text-suave'}`}>
+                    {estadoStock(p) === 'agotado' ? 'Agotado' : `Quedan ${stockTexto(p)}`}
                   </span>
                 </span>
-                <span className="font-semibold">{pesos(p.precioVenta)}</span>
+                <span className="text-right">
+                  <span className="block font-semibold">{pesos(p.precioVenta)}</span>
+                  {verGanancia && <GananciaChica precio={p.precioVenta} costo={p.costo} />}
+                </span>
               </button>
             </li>
           ))}
+          {pedido && <HojaPedido alCerrar={() => setPedido(false)} />}
           {visibles.length === 0 && <li className="py-8 text-center text-[14px] text-suave">
             {lista.length === 0 ? (editar ? 'Todavía no hay productos. Oprima «Nuevo».' : 'Todavía no hay productos.') : 'Nada coincide.'}
           </li>}
@@ -137,7 +160,10 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
     stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
     controla: producto?.controlaVence ?? false, venceInicial: '', costoEntrada: '', venceEntrada: '',
+    paca: producto?.paca ? String(producto.paca) : '', codigoPaca: producto?.codigoPaca ?? '', precioPaca: producto?.precioPaca ? String(producto.precioPaca) : '',
+    entradaPacas: false,
   });
+  const [calculando, setCalculando] = useState(false);
   const [error, setError] = useState('');
   const [nuevaCat, setNuevaCat] = useState('');
   const [errorCat, setErrorCat] = useState('');
@@ -173,6 +199,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
       const p = await guardarProducto(db, usuario, {
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
         costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo, foto: d.foto || null, controlaVence: d.controla,
+        paca: num(d.paca) > 1 ? num(d.paca) : null, codigoPaca: d.codigoPaca || null, precioPaca: d.precioPaca ? leerPesos(d.precioPaca) : null,
       }, producto ? 0 : num(d.stock), !producto && d.controla && num(d.stock) > 0 ? (d.venceInicial || null) : null);
       if (producto && d.contado.trim() !== '') {
         // el ajuste se calcula contra el stock de este celular: primero se trae lo último de la nube
@@ -185,7 +212,8 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
       } else if (producto && num(d.entrada) > 0) {
         if (d.controla && !d.venceEntrada) throw new Error('Escriba la fecha de vencimiento de lo que llegó');
         // con costo se saca el costo promedio (lo que había + lo que llegó); con fecha queda su lote
-        await registrarEntrada(db, usuario, p.id, num(d.entrada), { costo: d.costoEntrada ? leerPesos(d.costoEntrada) : null,
+        const porPaca = d.entradaPacas && num(d.paca) > 1 ? num(d.paca) : 1; // llegaron pacas: se guardan en unidades
+        await registrarEntrada(db, usuario, p.id, num(d.entrada) * porPaca, { costo: d.costoEntrada ? Math.round(leerPesos(d.costoEntrada) / porPaca) : null,
           vence: d.controla ? d.venceEntrada : null, motivo: 'Entrada de mercancía' });
       }
       await recargarCatalogo();
@@ -256,7 +284,23 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             value={d.precio ? pesos(leerPesos(d.precio)) : ''} onChange={poner('precio')} inputMode="numeric" />
           {verCosto && <Campo etiqueta="Precio de compra (costo)" value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
             inputMode="numeric" nota={leerPesos(d.costo) > 0 && leerPesos(d.precio) > 0
-              ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()}` : undefined} />}
+              ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()} · ${ganancia(leerPesos(d.precio), leerPesos(d.costo))?.sobreVenta ?? 0} %` : undefined} />}
+          {editar && <Boton variante="texto" onClick={() => setCalculando(true)}>Calculadora de precio</Boton>}
+        </Tarjeta>
+        <Tarjeta className="flex flex-col gap-3">
+          <Campo etiqueta="¿Viene en paca? ¿De cuántas unidades?" value={d.paca} onChange={poner('paca')} inputMode="numeric" placeholder="Ej.: 6, 12, 30"
+            nota="El inventario se lleva por unidades; la paca sirve para registrar lo que llega y vender la paca completa." />
+          {num(d.paca) > 1 && <>
+            <div className="flex items-end gap-2">
+              <div className="flex-1"><Campo etiqueta="Código de barras de la paca (opcional)" value={d.codigoPaca} onChange={poner('codigoPaca')} inputMode="numeric" /></div>
+              {hayEscaner() && editar && (
+                <button onClick={async () => { try { const c = await escanear(); if (c) setD((x) => ({ ...x, codigoPaca: c })); } catch (e) { setError(textoError(e)); } }}
+                  aria-label="Escanear código de la paca" className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IcoEscaner /></button>
+              )}
+            </div>
+            <Campo etiqueta="Precio de la paca completa (opcional)" value={d.precioPaca ? pesos(leerPesos(d.precioPaca)) : ''} onChange={poner('precioPaca')} inputMode="numeric"
+              nota={leerPesos(d.precio) > 0 ? `${d.paca} sueltas valen ${pesos(Math.round(num(d.paca) * leerPesos(d.precio)))}. Vacío = se cobra por unidad.` : undefined} />
+          </>}
         </Tarjeta>
         <Tarjeta className="flex flex-col gap-3">
           {producto
@@ -269,11 +313,19 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             </label>
           )}
           {!producto && d.controla && num(d.stock) > 0 && <Campo etiqueta="¿Cuándo vence lo que hay?" type="date" value={d.venceInicial} onChange={poner('venceInicial')} />}
-          {producto && editar && <Campo etiqueta="Llegó mercancía: ¿cuántos entraron?" value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
-            nota="Si viene con factura de un proveedor, mejor regístrela en Compras." />}
+          {producto && editar && num(d.paca) > 1 && (
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo llegó">
+              {([[false, 'Llegaron unidades'], [true, `Llegaron pacas de ${d.paca}`]] as const).map(([k, t]) => (
+                <button key={t} role="radio" aria-checked={d.entradaPacas === k} onClick={() => setD({ ...d, entradaPacas: k })}
+                  className={`min-h-11 rounded-m border-2 text-[13px] font-semibold ${d.entradaPacas === k ? 'border-azul text-azul' : 'border-linea'}`}>{t}</button>
+              ))}
+            </div>
+          )}
+          {producto && editar && <Campo etiqueta={d.entradaPacas ? 'Llegó mercancía: ¿cuántas pacas?' : 'Llegó mercancía: ¿cuántos entraron?'} value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
+            nota={d.entradaPacas && num(d.entrada) > 0 ? `Son ${String(num(d.entrada) * num(d.paca)).replace('.', ',')} unidades.` : 'Si viene con factura de un proveedor, mejor regístrela en Compras.'} />}
           {producto && editar && num(d.entrada) > 0 && verCosto && (
-            <Campo etiqueta="¿A cuánto le costó cada uno? (opcional)" value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
-              inputMode="numeric" nota="Se promedia con lo que ya había para que la ganancia salga exacta." />
+            <Campo etiqueta={d.entradaPacas ? '¿A cuánto le costó cada paca? (opcional)' : '¿A cuánto le costó cada uno? (opcional)'} value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
+              inputMode="numeric" nota={d.entradaPacas && leerPesos(d.costoEntrada) > 0 ? `Cada unidad sale a ${pesos(costoPorUnidad(leerPesos(d.costoEntrada), num(d.paca)))}. Se promedia con lo que ya había.` : 'Se promedia con lo que ya había para que la ganancia salga exacta.'} />
           )}
           {producto && editar && num(d.entrada) > 0 && d.controla && <Campo etiqueta="¿Cuándo vence lo que llegó?" type="date" value={d.venceEntrada} onChange={poner('venceEntrada')} />}
           {producto && editar && <>
@@ -289,7 +341,14 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             </label>
           )}
         </Tarjeta>
-        {producto && <ExtrasProducto producto={producto} controla={d.controla} verCosto={verCosto} editar={editar} />}
+        {producto && <ExtrasProducto producto={producto} controla={d.controla} verCosto={verCosto} editar={editar}
+          minimo={num(d.minimo)} alSugerirMinimo={(m) => setD((x) => ({ ...x, minimo: String(m) }))} />}
+        {calculando && (
+          <Hoja titulo="Calculadora de precio" alCerrar={() => setCalculando(false)}>
+            <Calculadora unidad={d.unidad === 'UND' ? 'und' : d.unidad.toLowerCase()} inicial={{ costo: leerPesos(d.costo) || null, precio: leerPesos(d.precio) || null, paca: num(d.paca) > 1 ? num(d.paca) : null }}
+              alUsar={({ precio, costo }) => { setD((x) => ({ ...x, precio: String(precio), costo: verCosto ? String(costo) : x.costo })); setCalculando(false); }} />
+          </Hoja>
+        )}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         {editar && <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>}
       </fieldset>
@@ -298,7 +357,8 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
 }
 
 /** Lotes con su vencimiento, «Se dañó / se perdió» y cómo se ha vendido el producto (gráfica de 12 semanas). */
-function ExtrasProducto({ producto, controla, verCosto, editar }: { producto: ProductoConStock; controla: boolean; verCosto: boolean; editar: boolean }) {
+function ExtrasProducto({ producto, controla, verCosto, editar, minimo, alSugerirMinimo }: { producto: ProductoConStock; controla: boolean; verCosto: boolean; editar: boolean;
+  minimo: number; alSugerirMinimo: (m: number) => void }) {
   const { db, usuario, recargarCatalogo, avisar } = useApp();
   const [lotes, setLotes] = useState<Awaited<ReturnType<typeof lotesDe>> | null>(null);
   const [ritmo, setRitmo] = useState<RitmoProducto | null>(null);
@@ -358,6 +418,13 @@ function ExtrasProducto({ producto, controla, verCosto, editar }: { producto: Pr
             <dd className={`text-right font-semibold ${ritmo.alcanzaDias !== null && ritmo.alcanzaDias <= 7 ? 'text-aviso' : ''}`}>
               {ritmo.alcanzaDias === null ? 'No se ha vendido' : `${ritmo.alcanzaDias} días`}
             </dd>
+            {editar && minimo === 0 && minimoSugerido(ritmo.porSemana) > 0 && (
+              <dd className="col-span-2 mt-1 rounded-m bg-fondo p-2 text-[13px]">
+                No tiene aviso de «se está acabando». Se vende como {n(ritmo.porSemana)} {u} por semana:{' '}
+                <button className="font-semibold text-azul" onClick={() => alSugerirMinimo(minimoSugerido(ritmo.porSemana))}>
+                  avisar cuando queden {minimoSugerido(ritmo.porSemana)}</button> (luego toque Guardar).
+              </dd>
+            )}
             {verCosto && <><dt className="text-suave">Ganancia (12 semanas)</dt><dd className="text-right font-semibold">{ritmo.semanas.some((s) => s.ganancia === null && s.ventas > 0)
               ? 'Falta el costo' : pesos(ritmo.semanas.reduce((a, s) => a + (s.ganancia ?? 0), 0))}</dd></>}
           </dl>
@@ -399,6 +466,41 @@ function HojaPerdida({ producto, stock, alCerrar }: { producto: ProductoConStock
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho onClick={guardar}>Sacar del inventario</Boton>
       </div>
+    </Hoja>
+  );
+}
+
+/** «Gana $ 900 · 26 %» debajo del precio, con color si deja poco o se pierde. */
+function GananciaChica({ precio, costo }: { precio: number; costo: number | null }) {
+  const g = ganancia(precio, costo ?? 0);
+  const nivel = nivelGanancia(g);
+  if (nivel === 'sin-costo') return <span className="block text-[12px] text-suave">sin costo</span>;
+  const clase = nivel === 'pierde' ? 'text-error font-semibold' : nivel === 'poco' ? 'text-aviso font-semibold' : 'text-exito';
+  return <span className={`block text-[12px] ${clase}`}>{nivel === 'pierde' ? `¡Pierde ${pesos(-g!.pesos)}!` : `Gana ${pesos(g!.pesos)} · ${g!.sobreVenta} %`}</span>;
+}
+
+/** Lo que hay que pedir para que alcance dos semanas (en pacas si viene en paca), para mandarlo por WhatsApp. */
+function HojaPedido({ alCerrar }: { alCerrar: () => void }) {
+  const { db, usuario, tienda } = useApp();
+  const [lineas, setLineas] = useState<LineaPedido[] | null>(null);
+  useEffect(() => { pedidoSugerido(db, usuario, dia(ahora())).then(setLineas); }, [db, usuario]);
+  const num = (x: number) => String(x).replace('.', ',');
+  return (
+    <Hoja titulo="Pedido sugerido" alCerrar={alCerrar}>
+      <p className="mb-2 text-[13px] text-suave">Para que alcance unas dos semanas, según lo que se vende. Revíselo antes de mandarlo.</p>
+      {lineas === null ? <p className="text-suave">Calculando…</p> : lineas.length === 0 ? <p>No hay nada por pedir.</p> : (
+        <>
+          <ul className="flex flex-col gap-1 text-[14px]" data-prueba="pedido">
+            {lineas.map((l) => (
+              <li key={l.productoId} className="flex justify-between gap-2 border-b border-linea py-1.5">
+                <span className="min-w-0 truncate">{l.nombre} <span className="text-suave">· hay {num(Math.max(l.hay, 0))}</span></span>
+                <b className="shrink-0">{l.pacas ? `${l.pacas} paca${l.pacas === 1 ? '' : 's'} (${num(l.pedir)})` : num(l.pedir)}</b>
+              </li>
+            ))}
+          </ul>
+          <Boton variante="principal" ancho className="mt-3" onClick={() => void compartirTexto('Pedido', textoPedido(lineas, tienda.tienda)).catch(() => {})}>Mandar por WhatsApp</Boton>
+        </>
+      )}
     </Hoja>
   );
 }

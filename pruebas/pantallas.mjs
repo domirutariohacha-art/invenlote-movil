@@ -249,6 +249,17 @@ await p.getByLabel('Buscar producto').fill('leche');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 await p.getByLabel('Cantidad').fill('12');
 await p.getByLabel('¿Cuándo vence?').fill('2027-02-15'); // la leche lleva fecha de vencimiento
+// pacas: se escanea el código de la paca y la línea va en pacas (12 gaseosas por paca)
+await p.getByRole('button', { name: 'Escanear lo que llegó' }).click();
+await p.waitForFunction(() => typeof window.__codigo === 'function');
+await p.evaluate(() => window.__codigo('7702090012999'));
+await p.getByText('Paca de 12 · Gaseosa Postobón 1,5 L').waitFor();
+await p.evaluate(() => window.__codigo('7702090012999')); // la misma paca quieta frente a la cámara no suma
+await p.waitForTimeout(1300);
+await p.evaluate(() => window.__codigo('7702090012999')); // otra paca
+await p.getByRole('button', { name: 'Listo' }).click();
+assert.equal(await p.getByLabel('Pacas').inputValue(), '2');
+await p.getByText('Son 24 unidades').waitFor();
 await foto(p, '16_compra');
 await p.getByRole('button', { name: 'Guardar compra' }).click();
 await p.getByText('A crédito, vence').first().waitFor();
@@ -354,6 +365,32 @@ await p.getByRole('dialog').getByLabel(/¿Cuántos\?/).fill('1');
 await p.getByRole('button', { name: 'Sacar del inventario' }).click();
 await p.getByText(/Cuenta como pérdida/).first().waitFor();
 await p.getByRole('button', { name: 'Volver' }).click();
+// cambio de pacas y precios: la calculadora
+await ir(p, 'Inventario', 'Calculadora de precios');
+await p.getByLabel('Cuántos llegaron').fill('24');
+await p.getByLabel('Cuánto costó todo').fill('85000');
+assert.equal(await p.locator('[data-prueba=costo-unidad]').textContent(), '$ 3.542');
+await p.getByLabel('Porcentaje de ganancia').fill('25');
+assert.equal(await p.getByLabel('Precio de venta').inputValue(), '$ 4.800');
+await p.getByText(/Gana \$ 1\.258 por unidad/).waitFor();
+await foto(p, '40_calculadora');
+// la paca en el producto y la ganancia en la lista
+await p.getByRole('button', { name: 'Productos', exact: true }).click();
+await p.getByText(/Gana \$ 900 · 20 %/).first().waitFor();
+await p.getByLabel('Buscar').fill('gaseosa');
+await foto(p, '41_lista_con_ganancia');
+await p.getByRole('button', { name: /Gaseosa/ }).click();
+assert.equal(await p.getByLabel('¿Viene en paca? ¿De cuántas unidades?').inputValue(), '12');
+await p.getByText('12 sueltas valen $ 54.000. Vacío = se cobra por unidad.').waitFor();
+await foto(p, '42_producto_paca');
+await p.getByRole('button', { name: 'Volver' }).click();
+// alertas: lo que se acaba y el pedido sugerido
+await ir(p, 'Inventario', 'Lo que se está acabando');
+await p.getByRole('button', { name: 'Armar pedido' }).click();
+await p.locator('[data-prueba=pedido]').waitFor();
+await p.getByText(/Aceite Gourmet/).last().waitFor();
+await foto(p, '43_pedido');
+await p.keyboard.press('Escape');
 await ir(p, 'Configuración', 'Mi negocio');
 assert.equal(await p.getByLabel('Nombre del negocio').inputValue(), 'Tienda La Florida');
 await p.getByLabel('Nota al final (opcional)').fill('Cambios con la factura dentro de 8 días');
