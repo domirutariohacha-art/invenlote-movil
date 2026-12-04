@@ -9,6 +9,8 @@ import Turno from './Turno';
 import Clientes from './Clientes';
 import Compras, { NuevaCompra, Proveedores } from './Compras';
 import { Categorias, Kardex, Valor } from './Inventario';
+import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
+import { Flujo, PorPagar } from './Cuentas';
 import { Celulares, Nube, Reportes, Usuarios, VentasHoy } from './Mas';
 
 /** Abajo, lo que se usa a cada rato (máximo 4, como pide el manual); lo demás en el menú lateral. */
@@ -46,6 +48,12 @@ export default function Principal() {
           {ruta === 'compras' && <Compras />}
           {ruta === 'proveedores' && <Proveedores />}
           {ruta === 'clientes' && <Clientes />}
+          {ruta === 'porPagar' && <PorPagar />}
+          {ruta === 'flujo' && <Flujo />}
+          {ruta === 'gastos' && <Gastos />}
+          {ruta === 'gastosFijos' && <GastosFijos />}
+          {ruta === 'gastoCategorias' && <CategoriasGasto />}
+          {ruta === 'presupuesto' && <Presupuesto />}
           {ruta === 'turno' && <Turno />}
           {ruta === 'ventas' && <VentasHoy />}
           {ruta === 'reportes' && <Reportes />}

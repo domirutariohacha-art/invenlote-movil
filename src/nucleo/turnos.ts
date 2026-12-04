@@ -39,6 +39,8 @@ export interface ResumenTurno {
   base: number;
   /** Abonos de clientes recibidos en el turno (todos los medios). */
   abonos: number;
+  /** Plata en efectivo que salió de la caja (gastos y pagos a proveedores). */
+  salidas: number;
   efectivoEsperado: number;
 }
 
@@ -59,8 +61,12 @@ export async function resumenTurno(db: Db, turnoId: string): Promise<ResumenTurn
   const [ab] = await db.consultar<{ total: number; efectivo: number }>(
     `select coalesce(sum(valor), 0) total, coalesce(sum(case when medio = 'EFECTIVO' then valor else 0 end), 0) efectivo
      from abonos where turno_id = ? and borrado = 0`, [turnoId]);
-  return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base, abonos: ab.total,
-    efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) + ab.efectivo };
+  const [sal] = await db.consultar<{ s: number }>(
+    `select coalesce((select sum(g.valor) from gastos g where g.turno_id = ? and g.borrado = 0
+        and not exists (select 1 from gasto_anulaciones a where a.gasto_id = g.id and a.borrado = 0)), 0)
+      + coalesce((select sum(p.valor) from pagos p where p.turno_id = ? and p.medio = 'EFECTIVO' and p.borrado = 0), 0) s`, [turnoId, turnoId]);
+  return { ventas: v.total, cantidadVentas: v.n, anuladas: an.n, porMedio, base: tu.base, abonos: ab.total, salidas: sal.s,
+    efectivoEsperado: tu.base + (porMedio.EFECTIVO ?? 0) + ab.efectivo - sal.s };
 }
 
 export async function cerrarTurno(db: Db, quien: Usuario, turnoId: string, contado: number, nota?: string): Promise<{ diferencia: number }> {

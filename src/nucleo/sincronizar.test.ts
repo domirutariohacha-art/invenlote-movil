@@ -13,6 +13,8 @@ import { abonar, guardarCliente, saldoCliente } from './clientes';
 import { abrirTurno } from './turnos';
 import { bajarTodo, pendientes, sincronizar, ultimaSincronizacion, type Remoto } from './sincronizar';
 import type { Db } from './db';
+import { guardarCategoriaGasto, listarGastos, registrarGasto } from './gastos';
+import { cuentasPorPagar } from './cartera';
 
 
 describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
@@ -181,6 +183,23 @@ describe.skipIf(!hayNubeLocal())('sincronizar con la nube', () => {
     await sincronizar(dbA, remA);
     expect(await saldoCliente(dbA, rosa.id)).toBe(7000);
     expect(await stockDe(dbA, p.id)).toBe(6);
+  });
+
+  it('el gasto de la tendera llega a la administradora y su deuda aparece en cuentas por pagar', async () => {
+    const [{ id: anaId }] = await dbA.consultar<{ id: string }>("select id from usuarios where usuario = 'ana'");
+    await cambiarPermisos(dbA, duena, anaId, [Permiso.REGISTRAR_GASTOS]);
+    const cat = await guardarCategoriaGasto(dbA, duena, { nombre: 'Servicios' });
+    await sincronizar(dbA, remA);
+    await sincronizar(dbT, remT);
+    const ana = await tenderaEn(dbT);
+    const turno = await abrirTurno(dbT, ana, 0);
+    await registrarGasto(dbT, ana, { categoriaId: cat.id, descripcion: 'Bolsas', valor: 3000, medio: 'EFECTIVO', forma: 'CONTADO', turnoId: turno.id });
+    await registrarGasto(dbT, ana, { categoriaId: cat.id, descripcion: 'Gas', valor: 50000, medio: 'EFECTIVO', forma: 'CREDITO' });
+    await sincronizar(dbT, remT);
+    await sincronizar(dbA, remA);
+    expect((await listarGastos(dbA, duena, '2000-01-01', '2999-12-31')).map((g) => g.valor).sort()).toEqual([3000, 50000]);
+    const hoy = new Date().toISOString().slice(0, 10);
+    expect((await cuentasPorPagar(dbA, duena, hoy)).map((d) => d.saldo)).toEqual([50000]);
   });
 
   it('el costo nuevo de la administradora no se pierde si la tendera editó el producto después', async () => {

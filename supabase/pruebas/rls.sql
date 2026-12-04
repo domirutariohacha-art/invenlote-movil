@@ -195,6 +195,36 @@ select pg_temp.igual((select (f ->> 'cupo')::int from public.bajar('clientes', 0
 select pg_temp.igual((select f ->> 'celular' from public.bajar('clientes', 0, 100) f where f ->> 'nombre' = 'Doña Rosa'), '300', 'el celular sí cambia');
 select pg_temp.igual((select (f ->> 'cupo')::int from public.bajar('clientes', 0, 100) f where f ->> 'nombre' = 'Luis'), 0, 'cliente nuevo de la tendera sin cupo');
 
+-- 14. Tanda 3: la tendera registra gastos pero no anula ni paga cuentas
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.subir('gasto_categorias', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'nombre', 'Servicios', 'inversion', 0, 'activo', 1, 'borrado', 0)));
+select public.subir('gastos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-000000000002',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'categoria_id', '70000000-0000-0000-0000-000000000001',
+  'descripcion', 'Bolsas', 'valor', 3000, 'medio', 'EFECTIVO', 'forma', 'CONTADO', 'fecha', '2026-12-03',
+  'usuario_id', gen_random_uuid(), 'borrado', 0)));
+-- un gasto no se cambia: subirlo otra vez con otro valor no lo toca
+select public.subir('gastos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-000000000002',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'z', 'categoria_id', '70000000-0000-0000-0000-000000000001',
+  'descripcion', 'Bolsas', 'valor', 1, 'medio', 'EFECTIVO', 'forma', 'CONTADO', 'fecha', '2026-12-03',
+  'usuario_id', gen_random_uuid(), 'borrado', 0)));
+select pg_temp.debe_fallar(format($$select public.subir('gasto_anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'gasto_id', '70000000-0000-0000-0000-000000000002', 'usuario_id', gen_random_uuid(),
+  'motivo', 'x', 'fecha', 'x', 'borrado', 0)))$$, :'tienda_a'), 'Anular gastos solo se puede hacer en el celular de la administradora');
+select pg_temp.debe_fallar(format($$select public.subir('pagos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+  'tienda_id', %L, 'creado', 't', 'cambiado', 't', 'tipo', 'COMPRA', 'documento_id', '60000000-0000-0000-0000-000000000001',
+  'valor', 1000, 'medio', 'EFECTIVO', 'usuario_id', gen_random_uuid(), 'fecha', 'x', 'borrado', 0)))$$, :'tienda_a'),
+  'Pagar cuentas solo se puede hacer en el celular de la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select (f ->> 'valor')::int from public.bajar('gastos', 0, 100) f), 3000, 'la admin baja el gasto de la tendera sin cambios');
+select public.subir('pagos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-000000000003',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'tipo', 'COMPRA', 'documento_id', '60000000-0000-0000-0000-000000000001',
+  'valor', 1000, 'medio', 'NEQUI', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-03', 'borrado', 0)));
+select pg_temp.igual((select count(*) from public.bajar('pagos', 0, 100))::int, 1, 'la admin baja sus pagos');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual((select count(*) from public.bajar('pagos', 0, 100))::int, 0, 'la tendera no baja pagos');
+select pg_temp.igual((select count(*) from public.bajar('gasto_categorias', 0, 100))::int, 1, 'la tendera baja categorías de gasto');
+
 -- 12. La administradora ve y desvincula celulares; un celular desvinculado ya no baja nada
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select pg_temp.igual((select count(*) from public.mis_celulares())::int, 3, 'tres celulares');

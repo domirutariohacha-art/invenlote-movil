@@ -32,8 +32,16 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'compras', texto: 'Historial de compras', ver: true },
       { ruta: 'proveedores', texto: 'Proveedores', ver: true },
     ] },
+    { id: 'gastos', texto: 'Gastos', icono: 'subir', ver: p(Permiso.REGISTRAR_GASTOS), opciones: [
+      { ruta: 'gastos', texto: 'Gastos del mes', ver: true },
+      { ruta: 'gastosFijos', texto: 'Gastos fijos', ver: true },
+      { ruta: 'presupuesto', texto: 'Presupuesto', ver: true },
+      { ruta: 'gastoCategorias', texto: 'Categorías de gastos', ver: true },
+    ] },
     { id: 'cuentas', texto: 'Cuentas', icono: 'notas', ver: true, opciones: [
       { ruta: 'clientes', texto: 'Cuentas por cobrar (fiado)', ver: true },
+      { ruta: 'porPagar', texto: 'Cuentas por pagar', ver: p(Permiso.VER_CARTERA) && admin },
+      { ruta: 'flujo', texto: 'Flujo de efectivo', ver: p(Permiso.VER_CARTERA) && admin },
     ] },
     { id: 'caja', texto: 'Caja', icono: 'calendario', ver: true, opciones: [
       { ruta: 'turno', texto: 'Turno y cierre de caja', ver: true },

@@ -6,12 +6,17 @@ import { MEDIOS } from '../nucleo/ventas';
 import { leerPesos, pesos } from '../nucleo/pesos';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
+import { fijosPorVencer, type FijoConFecha } from '../nucleo/gastos';
+import { Permiso, puede } from '../nucleo/permisos';
+import { textoVence } from '../componentes/formularios';
+import { ahora, dia } from '../nucleo/tiempo';
 
 const campoPesos = 'h-14 w-full rounded-m border border-borde bg-white px-3 text-right font-titulo text-[22px] font-semibold outline-none focus:outline-2 focus:outline-azul';
 
 /** Abrir el turno con la base y cerrarlo contando el efectivo. Al cerrar, se envía a la nube si hay internet. */
 export default function Turno() {
-  const { db, usuario, avisar } = useApp();
+  const { db, usuario, avisar, irA } = useApp();
+  const [fijos, setFijos] = useState<FijoConFecha[]>([]);
   const [turno, setTurno] = useState<TurnoT | null | undefined>(undefined);
   const [resumen, setResumen] = useState<ResumenTurno | null>(null);
   const [valor, setValor] = useState(0);
@@ -24,7 +29,10 @@ export default function Turno() {
     setTurno(t);
     setResumen(t ? await resumenTurno(db, t.id) : null);
   };
-  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    void leer();
+    if (puede(usuario, Permiso.REGISTRAR_GASTOS)) fijosPorVencer(db, dia(ahora())).then(setFijos).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function abrir() {
     setError('');
@@ -65,6 +73,16 @@ export default function Turno() {
     <>
       <Cabecera titulo="Turno" />
       <div className="flex flex-col gap-3 p-3">
+        {fijos.length > 0 && (
+          <button onClick={() => irA('gastosFijos')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <span className="font-semibold">{fijos.length === 1 ? 'Hay un gasto fijo por pagar' : `Hay ${fijos.length} gastos fijos por pagar`}</span>
+            {fijos.slice(0, 3).map((f) => {
+              const v = textoVence(f.diasPara);
+              return <span key={f.id} className="text-[13px]"><span className="text-suave">{f.nombre} · {pesos(f.valor)} · </span><b className={v.clase}>{v.texto}</b></span>;
+            })}
+            <span className="mt-1 text-[13px] font-semibold text-azul">Ver gastos fijos ›</span>
+          </button>
+        )}
         {cerrado && (
           <Tarjeta className="flex flex-col gap-1">
             <p className="font-titulo text-[16px] font-semibold">Turno cerrado</p>
@@ -97,6 +115,7 @@ export default function Turno() {
                   <Fragment key={m.medio}><dt className="pl-3 text-suave">{m.texto}</dt><dd className="text-right">{pesos(resumen.porMedio[m.medio]!)}</dd></Fragment>
                 ))}
                 {resumen.abonos > 0 && <><dt className="text-suave">Abonos de clientes</dt><dd className="text-right">{pesos(resumen.abonos)}</dd></>}
+                {resumen.salidas > 0 && <><dt className="text-suave">Gastos y pagos en efectivo</dt><dd className="text-right">− {pesos(resumen.salidas)}</dd></>}
                 <dt className="text-suave">Base</dt><dd className="text-right">{pesos(resumen.base)}</dd>
                 <dt className="font-semibold">Efectivo que debe haber</dt><dd className="text-right font-titulo text-[18px] font-bold">{pesos(resumen.efectivoEsperado)}</dd>
               </dl>

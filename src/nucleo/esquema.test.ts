@@ -36,7 +36,7 @@ describe('migración a la fase 2', () => {
     await migrar(db, 1);
     await db.ejecutar("insert into categorias (id, creado, cambiado, nombre) values ('c1', 't', 't', 'Granos')");
     const v = await migrar(db);
-    expect(v).toBe(2);
+    expect(v).toBe(3);
     expect(await db.consultar('select nombre from categorias')).toEqual([{ nombre: 'Granos' }]);
     for (const t of ['clientes', 'abonos', 'proveedores', 'compras', 'compra_lineas']) {
       expect(TABLAS_SYNC).toContain(t);
@@ -44,5 +44,16 @@ describe('migración a la fase 2', () => {
     }
     const cols = (await db.consultar<{ name: string }>('PRAGMA table_info(ventas)')).map((c) => c.name);
     expect(cols).toContain('cliente_id');
+  });
+});
+
+describe('migración a la tanda 3', () => {
+  it('agrega gastos, fijos, presupuestos y pagos', async () => {
+    const db = dbEnMemoria();
+    expect(await migrar(db)).toBe(3);
+    for (const t of ['gasto_categorias', 'gastos', 'gasto_anulaciones', 'gastos_fijos', 'presupuestos', 'pagos']) {
+      expect(TABLAS_SYNC).toContain(t);
+      expect(await db.consultar(`select * from ${t}`)).toEqual([]);
+    }
   });
 });

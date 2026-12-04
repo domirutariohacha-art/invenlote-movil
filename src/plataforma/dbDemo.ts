@@ -7,7 +7,12 @@ import { crearTiendaLocal } from '../nucleo/sesion';
 import { crearUsuario } from '../nucleo/usuarios';
 import { guardarProducto } from '../nucleo/productos';
 import { guardarCliente } from '../nucleo/clientes';
-import { guardarProveedor } from '../nucleo/compras';
+import { guardarProveedor, registrarCompra } from '../nucleo/compras';
+import { guardarCategoriaGasto, guardarFijo, registrarGasto } from '../nucleo/gastos';
+import { asignarPresupuesto } from '../nucleo/cartera';
+import { listarProductos } from '../nucleo/productos';
+import { ahora, dia } from '../nucleo/tiempo';
+import { sumarDias } from '../nucleo/fechas';
 
 export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   const SQL = await initSqlJs({ locateFile: () => wasm });
@@ -39,6 +44,20 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   }
   await guardarCliente(db, duena, { nombre: 'Doña Rosa', celular: '3001234567', cupo: 30000 });
   await guardarCliente(db, duena, { nombre: 'Andrés el de la esquina', cupo: 0 });
-  await guardarProveedor(db, duena, { nombre: 'Distribuidora La Costa', plazoDias: 15 });
+  const costa = await guardarProveedor(db, duena, { nombre: 'Distribuidora La Costa', plazoDias: 15 });
+  const [arroz] = await listarProductos(db, duena);
+  await registrarCompra(db, duena, { proveedorId: costa.id, factura: 'FC-118', forma: 'CREDITO', lineas: [{ productoId: arroz.id, cantidad: 20, costoUnit: 2100 }] });
+  // gastos de muestra: categorías, unos gastos del mes, un fijo que vence pronto y presupuesto
+  const hoy = dia(ahora());
+  const servicios = await guardarCategoriaGasto(db, duena, { nombre: 'Servicios (luz, agua, gas, internet)' });
+  const bolsas = await guardarCategoriaGasto(db, duena, { nombre: 'Bolsas y empaques' });
+  const arriendo = await guardarCategoriaGasto(db, duena, { nombre: 'Arriendo' });
+  await guardarCategoriaGasto(db, duena, { nombre: 'Equipos y muebles', inversion: true });
+  await registrarGasto(db, duena, { categoriaId: bolsas.id, descripcion: 'Paquete de bolsas', valor: 12000, medio: 'EFECTIVO', forma: 'CONTADO' });
+  await registrarGasto(db, duena, { categoriaId: servicios.id, descripcion: 'Recibo de la luz', valor: 85000, medio: 'NEQUI', forma: 'CONTADO' });
+  await registrarGasto(db, duena, { categoriaId: servicios.id, descripcion: 'Pipeta de gas', valor: 98000, medio: 'EFECTIVO', forma: 'CREDITO', vence: sumarDias(hoy, 3) });
+  await guardarFijo(db, duena, { nombre: 'Arriendo del local', categoriaId: arriendo.id, valor: 600000, dia: Number(sumarDias(hoy, 2).slice(8, 10)), medio: 'TRANSFERENCIA' });
+  await asignarPresupuesto(db, duena, servicios.id, hoy.slice(0, 7), 200000, true);
+  await asignarPresupuesto(db, duena, bolsas.id, hoy.slice(0, 7), 15000, true);
   return db;
 }

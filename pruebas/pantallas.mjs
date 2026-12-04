@@ -146,7 +146,7 @@ await p.getByRole('button', { name: /Leche Alpina/ }).click();
 await p.getByLabel('Cantidad').fill('12');
 await foto(p, '16_compra');
 await p.getByRole('button', { name: 'Guardar compra' }).click();
-await p.getByText('A crédito, vence').waitFor();
+await p.getByText('A crédito, vence').first().waitFor();
 await foto(p, '17_compras');
 // inventario: kárdex, valor y categorías
 await ir(p, 'Inventario', 'Movimientos (kárdex)');
@@ -164,6 +164,46 @@ await p.getByRole('dialog').getByLabel('Nombre').fill('Granos');
 await p.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
 await p.getByText('0 productos').waitFor();
 await foto(p, '23_categorias');
+// tanda 3: gastos, fijos, presupuesto, cuentas por pagar y flujo
+await ir(p, 'Gastos', 'Gastos del mes');
+await p.getByText('Recibo de la luz').waitFor();
+await p.getByRole('button', { name: 'Anotar un gasto' }).click();
+const hojaGasto = p.getByRole('dialog', { name: 'Anotar un gasto' });
+await hojaGasto.getByRole('radio', { name: 'Bolsas y empaques' }).click();
+await hojaGasto.getByLabel('¿En qué se gastó?').fill('Rollo de bolsas');
+await hojaGasto.getByLabel('Valor').fill('8000');
+await foto(p, '24_nuevo_gasto');
+await hojaGasto.getByRole('button', { name: 'Guardar gasto' }).click();
+await p.getByText('Rollo de bolsas').waitFor();
+assert.equal(await p.locator('[data-prueba=total-gastos]').textContent(), '$ 203.000'); // 12.000 + 85.000 + 98.000 + 8.000
+await foto(p, '25_gastos');
+await p.getByRole('button', { name: /Rollo de bolsas/ }).click();
+await p.getByRole('button', { name: 'Anular este gasto' }).click();
+await p.getByRole('dialog').getByLabel('¿Por qué se anula?').fill('Me equivoqué');
+await p.getByRole('button', { name: 'Confirmar anulación' }).click();
+await p.getByText('Anulado').first().waitFor();
+assert.equal(await p.locator('[data-prueba=total-gastos]').textContent(), '$ 195.000', 'lo anulado no cuenta');
+await ir(p, 'Gastos', 'Gastos fijos');
+await p.getByText('Arriendo del local').waitFor();
+await p.getByText('Vence en 2 días').waitFor();
+await foto(p, '26_fijos');
+await ir(p, 'Gastos', 'Presupuesto');
+await p.getByText('92% usado').waitFor(); // servicios: 85.000 + 98.000 de 200.000
+await foto(p, '27_presupuesto');
+await ir(p, 'Cuentas', 'Cuentas por pagar');
+await p.getByText('Pipeta de gas').waitFor();
+await foto(p, '28_por_pagar');
+await p.getByRole('button', { name: /Pipeta de gas/ }).click();
+await p.getByRole('dialog').getByLabel('¿Cuánto va a pagar?').fill('50000');
+await p.getByRole('dialog').getByRole('radio', { name: 'Nequi' }).click();
+await p.getByRole('button', { name: 'Guardar pago' }).click();
+await p.getByText('de $ 98.000').waitFor();
+await ir(p, 'Cuentas', 'Flujo de efectivo');
+await p.getByText('Del día a día').waitFor();
+await foto(p, '29_flujo');
+await ir(p, 'Caja', 'Turno y cierre de caja');
+await p.getByText('Hay un gasto fijo por pagar').waitFor();
+await foto(p, '30_aviso_fijos');
 await p.close();
 
 // 5. Celular con notch y barra de gestos: Capacitor pone estas variables; aquí se imitan

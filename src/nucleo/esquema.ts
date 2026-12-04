@@ -10,6 +10,7 @@ const COMUNES = `id TEXT PRIMARY KEY, tienda_id TEXT NOT NULL DEFAULT '',
 export const TABLAS_SYNC = [
   'usuarios', 'categorias', 'productos', 'clientes', 'proveedores', 'turnos', 'ventas', 'venta_lineas', 'venta_pagos',
   'anulaciones', 'abonos', 'compras', 'compra_lineas', 'movimientos',
+  'gasto_categorias', 'gastos_fijos', 'presupuestos', 'gastos', 'gasto_anulaciones', 'pagos',
 ] as const;
 
 /** Todas las tablas locales. */
@@ -64,6 +65,23 @@ const MIGRACIONES: string[] = [
   ALTER TABLE movimientos ADD COLUMN compra_id TEXT;
   CREATE INDEX abonos_cliente ON abonos(cliente_id);
   CREATE INDEX ventas_cliente ON ventas(cliente_id);
+  `,
+  // Tanda 3: gastos, gastos fijos, presupuesto y pagos de cuentas por pagar
+  `
+  CREATE TABLE gasto_categorias (${COMUNES}, nombre TEXT NOT NULL, inversion INTEGER NOT NULL DEFAULT 0,
+    activo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE gastos (${COMUNES}, categoria_id TEXT NOT NULL, proveedor_id TEXT, descripcion TEXT NOT NULL,
+    valor INTEGER NOT NULL, medio TEXT NOT NULL, forma TEXT NOT NULL, vence TEXT, fecha TEXT NOT NULL,
+    turno_id TEXT, usuario_id TEXT NOT NULL, fijo_id TEXT);
+  CREATE TABLE gasto_anulaciones (${COMUNES}, gasto_id TEXT NOT NULL, usuario_id TEXT NOT NULL, motivo TEXT NOT NULL,
+    fecha TEXT NOT NULL);
+  CREATE TABLE gastos_fijos (${COMUNES}, nombre TEXT NOT NULL, categoria_id TEXT NOT NULL, valor INTEGER NOT NULL,
+    medio TEXT NOT NULL DEFAULT 'EFECTIVO', dia INTEGER NOT NULL, activo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE presupuestos (${COMUNES}, categoria_id TEXT NOT NULL, mes TEXT NOT NULL, valor INTEGER NOT NULL);
+  CREATE TABLE pagos (${COMUNES}, tipo TEXT NOT NULL, documento_id TEXT NOT NULL, valor INTEGER NOT NULL,
+    medio TEXT NOT NULL, turno_id TEXT, usuario_id TEXT NOT NULL, nota TEXT, fecha TEXT NOT NULL);
+  CREATE INDEX gastos_fecha ON gastos(fecha);
+  CREATE INDEX pagos_documento ON pagos(documento_id);
   `,
 ];
 

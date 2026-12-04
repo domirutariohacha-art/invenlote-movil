@@ -5,6 +5,7 @@ import { Permiso, exigir } from './permisos';
 import { ahora, dia } from './tiempo';
 import { exigirCelularAdmin, tiendaId } from './ajustes';
 import { agregarMovimiento } from './productos';
+import { sumarDias } from './fechas';
 import type { Usuario } from './usuarios';
 
 export interface Proveedor {
@@ -64,10 +65,6 @@ export interface NuevaCompra {
   lineas: { productoId: string; cantidad: number; costoUnit: number }[];
 }
 
-function sumarDias(diaIso: string, n: number): string {
-  const [a, m, d] = diaIso.split('-').map(Number);
-  return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
-}
 
 /** Guarda la compra, entra la mercancía al inventario y deja el costo nuevo en cada producto. */
 export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): Promise<Compra> {
