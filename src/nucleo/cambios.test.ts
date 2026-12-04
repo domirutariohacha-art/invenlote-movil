@@ -61,3 +61,35 @@ describe('botones rápidos', () => {
     expect(r.map((p) => p.nombre)).toEqual(['Pan', 'Bolsa de hielo']); // el arroz tiene código: se escanea
   });
 });
+
+describe('sesión guardada y huella', async () => {
+  const { recordarSesion, sesionAbierta, olvidarSesion, usaHuella, cambiarHuella, yaSePreguntoHuella } = await import('./sesion');
+  const { cambiarActivo } = await import('./usuarios');
+  it('al volver a abrir la app sigue la misma persona, hasta 12 horas sin usarla', async () => {
+    const t = await tiendaPrueba();
+    const hora = 3600_000;
+    await recordarSesion(t.db, t.cajera.id, 0);
+    expect((await sesionAbierta(t.db, 11 * hora))?.nombre).toBe('Ana');
+    expect(await sesionAbierta(t.db, 13 * hora)).toBeNull();
+  });
+
+  it('«Cambiar de persona» o un usuario desactivado cierran la sesión', async () => {
+    const t = await tiendaPrueba();
+    await recordarSesion(t.db, t.cajera.id);
+    await olvidarSesion(t.db);
+    expect(await sesionAbierta(t.db)).toBeNull();
+    await recordarSesion(t.db, t.cajera.id);
+    await cambiarActivo(t.db, t.dueno, t.cajera.id, false);
+    expect(await sesionAbierta(t.db)).toBeNull();
+  });
+
+  it('la huella se activa por persona y se recuerda si ya se preguntó', async () => {
+    const t = await tiendaPrueba();
+    expect(await yaSePreguntoHuella(t.db, t.cajera.id)).toBe(false);
+    await cambiarHuella(t.db, t.cajera.id, false);
+    expect([await yaSePreguntoHuella(t.db, t.cajera.id), await usaHuella(t.db, t.cajera.id)]).toEqual([true, false]);
+    await cambiarHuella(t.db, t.cajera.id, true);
+    expect(await usaHuella(t.db, t.cajera.id)).toBe(true);
+    expect(await usaHuella(t.db, t.dueno.id)).toBe(false);
+  });
+});

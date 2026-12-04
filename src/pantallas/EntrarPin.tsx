@@ -4,10 +4,33 @@ import { crearUsuario, entrar, listarUsuarios, type Usuario } from '../nucleo/us
 import type { Db } from '../nucleo/db';
 import { textoError } from './contexto';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
+import { cambiarHuella, usaHuella, yaSePreguntoHuella } from '../nucleo/sesion';
+import { hayHuella, pedirHuella } from '../plataforma/huella';
 
 /** Cada persona escoge su nombre y escribe su PIN (sirve sin internet). */
-export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActualizar }:
+export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrarYa, alActualizar }:
   { db: Db; tienda: string; esCelularAdmin: boolean; alEntrar: (u: Usuario) => void; alActualizar: () => Promise<void> }) {
+  const [celularConHuella, setCelularConHuella] = useState(false);
+  const [conHuella, setConHuella] = useState<Set<string>>(new Set());
+  const [preguntar, setPreguntar] = useState<Usuario | null>(null);
+  useEffect(() => { hayHuella().then(setCelularConHuella); }, []);
+
+  /** Entró con su PIN: la primera vez se le ofrece la huella para las próximas. */
+  async function alEntrar(u: Usuario) {
+    if (celularConHuella && !(await yaSePreguntoHuella(db, u.id))) return setPreguntar(u);
+    entrarYa(u);
+  }
+  async function conLaHuella(u: Usuario) {
+    setError('');
+    if (await pedirHuella(u.nombre)) entrarYa(u);
+    else setError('No se reconoció. Intente otra vez o escriba su PIN.');
+  }
+  async function escoger(u: Usuario) {
+    setQuien(u);
+    setPin('');
+    setError('');
+    if (conHuella.has(u.id)) void conLaHuella(u); // la huella sale sola; el PIN sigue sirviendo
+  }
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [quien, setQuien] = useState<Usuario | null>(null);
   const [pin, setPin] = useState('');
@@ -15,7 +38,13 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
   const [cargando, setCargando] = useState(false);
   usarAtras(PRIORIDAD.pantalla, () => { setQuien(null); setPin(''); setError(''); }, !!quien);
 
-  const leer = () => listarUsuarios(db).then((l) => setUsuarios(l.filter((u) => u.activo)));
+  const leer = () => listarUsuarios(db).then(async (l) => {
+    const activos = l.filter((u) => u.activo);
+    setUsuarios(activos);
+    const con = new Set<string>();
+    for (const u of activos) if (await usaHuella(db, u.id)) con.add(u.id);
+    setConHuella(con);
+  });
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function tocar(t: string) {
@@ -47,6 +76,26 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
     }
   }
 
+  if (preguntar) {
+    const responder = async (si: boolean) => {
+      if (si && !(await pedirHuella(preguntar.nombre))) return setError('No se pudo comprobar la huella. Puede activarla después desde el menú.');
+      await cambiarHuella(db, preguntar.id, si);
+      entrarYa(preguntar);
+    };
+    return (
+      <main className="flex min-h-full flex-col items-center justify-center gap-4 bg-fondo p-6 text-center pb-seguro">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#005198" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 11v3a8 8 0 0 1-1.5 4.6M8.5 7.7A5 5 0 0 1 17 11v2c0 1.7-.3 3.3-.9 4.8M7 11a5 5 0 0 1 .3-1.6M7 14c0 2-.6 3.8-1.6 5.3M15 13.5c0 2.4-.6 4.6-1.7 6.5M4.6 15A9 9 0 0 1 4 11a8 8 0 0 1 13-6.2M20 11v1" />
+        </svg>
+        <h2 className="font-titulo text-[20px] font-semibold">¿Entrar con huella la próxima vez?</h2>
+        <p className="text-[15px] text-suave">{preguntar.nombre}, en vez de escribir el PIN puede poner el dedo (o usar el bloqueo de su celular). El PIN sigue sirviendo.</p>
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={() => void responder(true)}>Sí, usar huella</Boton>
+        <Boton variante="texto" ancho onClick={() => void responder(false)}>Ahora no</Boton>
+      </main>
+    );
+  }
+
   return (
     <main className="flex min-h-full flex-col gap-4 bg-fondo p-4 pt-6 pb-seguro">
       <div className="flex flex-col items-center gap-1">
@@ -59,9 +108,9 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
           <ul className="flex flex-col gap-2">
             {usuarios.map((u) => (
               <li key={u.id}>
-                <button onClick={() => { setQuien(u); setPin(''); }}
+                <button onClick={() => void escoger(u)}
                   className="flex min-h-14 w-full items-center justify-between rounded-m bg-white px-4 text-left shadow-[0_2px_8px_rgba(0,0,0,.08)]">
-                  <span className="font-semibold">{u.nombre}</span>
+                  <span className="font-semibold">{u.nombre}{celularConHuella && conHuella.has(u.id) && <span className="ml-2 text-[13px] font-normal text-azul">· huella</span>}</span>
                   <span className="text-[13px] text-suave">{u.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</span>
                 </button>
               </li>
@@ -91,6 +140,9 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar, alActu
             <Boton variante="secundario" ancho onClick={async () => {
               try { alEntrar(await entrar(db, quien.usuario, pin)); } catch (e) { setError(textoError(e)); setPin(''); }
             }}>Entrar</Boton>
+          )}
+          {celularConHuella && conHuella.has(quien.id) && (
+            <Boton variante="secundario" ancho onClick={() => void conLaHuella(quien)}>Entrar con huella</Boton>
           )}
           <Boton variante="texto" onClick={() => { setQuien(null); setError(''); }}>No soy yo</Boton>
         </>

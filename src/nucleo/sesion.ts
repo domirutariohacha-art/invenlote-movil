@@ -2,7 +2,7 @@
 import type { Db } from './db';
 import { TABLAS } from './esquema';
 import { guardarAjuste, leerAjuste } from './ajustes';
-import { crearUsuario, validarDatosUsuario, type Usuario } from './usuarios';
+import { buscarUsuario, crearUsuario, validarDatosUsuario, type Usuario } from './usuarios';
 import type { Rol } from './permisos';
 
 export type EstadoCelular = 'NUEVO' | 'VINCULADO';
@@ -58,4 +58,46 @@ export async function olvidarCelular(db: Db): Promise<void> {
   await db.transaccion(async (db) => {
     for (const t of TABLAS) await db.ejecutar(`delete from ${t}`);
   });
+}
+
+// ---------- Sesión guardada: Android cierra la app para ahorrar batería; al abrirla sigue la misma persona ----------
+
+export const HORAS_SESION = 12;
+
+interface Guardada { usuarioId: string; ultimo: number }
+
+export async function recordarSesion(db: Db, usuarioId: string, ahora = Date.now()): Promise<void> {
+  await guardarAjuste(db, 'sesion', JSON.stringify({ usuarioId, ultimo: ahora } satisfies Guardada));
+}
+
+/** La persona que estaba usando la app, si no han pasado 12 horas sin usarla y sigue activa. */
+export async function sesionAbierta(db: Db, ahora = Date.now()): Promise<Usuario | null> {
+  const t = await leerAjuste(db, 'sesion');
+  if (!t) return null;
+  let s: Guardada;
+  try { s = JSON.parse(t); } catch { return null; }
+  if (!(ahora - s.ultimo < HORAS_SESION * 3600_000)) return null;
+  try {
+    const u = await buscarUsuario(db, s.usuarioId);
+    return u.activo ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function olvidarSesion(db: Db): Promise<void> {
+  await guardarAjuste(db, 'sesion', '');
+}
+
+// ---------- Entrar con huella (o con el bloqueo del celular): cada persona lo activa en su celular ----------
+
+export async function usaHuella(db: Db, usuarioId: string): Promise<boolean> {
+  return (await leerAjuste(db, `huella:${usuarioId}`)) === '1';
+}
+export async function cambiarHuella(db: Db, usuarioId: string, si: boolean): Promise<void> {
+  await guardarAjuste(db, `huella:${usuarioId}`, si ? '1' : '0');
+}
+/** Ya se le preguntó si quería usar la huella (para no preguntar cada vez). */
+export async function yaSePreguntoHuella(db: Db, usuarioId: string): Promise<boolean> {
+  return (await leerAjuste(db, `huella:${usuarioId}`)) !== null;
 }

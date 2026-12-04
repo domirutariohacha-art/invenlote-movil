@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Db } from './nucleo/db';
 import { migrar } from './nucleo/esquema';
-import { datosTienda, estadoCelular, type DatosTienda } from './nucleo/sesion';
+import { datosTienda, estadoCelular, olvidarSesion, recordarSesion, sesionAbierta, type DatosTienda } from './nucleo/sesion';
+import { App as AppCap } from '@capacitor/app';
 import { Catalogo } from './nucleo/catalogo';
 import { listarProductos } from './nucleo/productos';
 import type { Usuario } from './nucleo/usuarios';
@@ -28,8 +29,33 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
 
   const revisar = useCallback(async (base: Db) => {
     if ((await estadoCelular(base)) === 'NUEVO') return setFase({ cual: 'nuevo' });
-    setFase({ cual: 'pin', tienda: (await datosTienda(base))! });
+    const tienda = (await datosTienda(base))!;
+    // Android pudo cerrar la app para ahorrar batería: si la persona la estaba usando hace poco, sigue adentro
+    const u = await sesionAbierta(base);
+    if (u) {
+      setCatalogo(new Catalogo(await listarProductos(base, u, true)));
+      await recordarSesion(base, u.id);
+      return setFase({ cual: 'dentro', tienda, usuario: u });
+    }
+    setFase({ cual: 'pin', tienda });
   }, []);
+
+  // mientras se usa, la sesión se mantiene fresca; al volver a la app después de 12 horas, pide entrar otra vez
+  const dentroDe = fase.cual === 'dentro' ? fase.usuario.id : null;
+  useEffect(() => {
+    if (!db || !dentroDe || fase.cual !== 'dentro') return;
+    const tienda = fase.tienda;
+    const fresca = () => void recordarSesion(db, dentroDe);
+    const reloj = window.setInterval(fresca, 5 * 60_000);
+    const alVolver = async () => {
+      if (await sesionAbierta(db)) fresca();
+      else setFase({ cual: 'pin', tienda });
+    };
+    const oyente = AppCap.addListener('resume', () => void alVolver()).catch(() => null);
+    const visible = () => { if (document.visibilityState === 'visible') void alVolver(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { window.clearInterval(reloj); document.removeEventListener('visibilitychange', visible); void oyente.then((o) => o?.remove()); };
+  }, [db, dentroDe]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     (async () => {
@@ -71,13 +97,13 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   if (fase.cual === 'pin') {
     return <EntrarPin db={db} tienda={fase.tienda.tienda} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
       alActualizar={async () => { await sincronizarAhora(db); }}
-      alEntrar={async (u) => { await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />;
+      alEntrar={async (u) => { await recordarSesion(db, u.id); await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />;
   }
 
   const ctx: Ctx = {
     db, tienda: fase.tienda, usuario: fase.usuario, catalogo,
     recargarCatalogo: () => recargarCatalogo(fase.usuario),
-    salir: () => setFase({ cual: 'pin', tienda: fase.tienda }),
+    salir: () => { void olvidarSesion(db); try { localStorage.removeItem('ruta'); } catch { /* nada */ } setFase({ cual: 'pin', tienda: fase.tienda }); },
     avisar,
     abrirMenu: () => undefined, // los pone Principal
     irA: () => undefined, nuevoProductoConCodigo: () => undefined,

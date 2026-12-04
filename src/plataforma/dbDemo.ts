@@ -11,7 +11,7 @@ import { guardarProveedor, registrarCompra } from '../nucleo/compras';
 import { guardarCategoriaGasto, guardarFijo, registrarGasto } from '../nucleo/gastos';
 import { asignarPresupuesto } from '../nucleo/cartera';
 import { guardarNegocio } from '../nucleo/negocio';
-import { listarProductos } from '../nucleo/productos';
+import { guardarCategoria, listarProductos } from '../nucleo/productos';
 import { ahora, dia } from '../nucleo/tiempo';
 import { sumarDias } from '../nucleo/fechas';
 
@@ -40,8 +40,17 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
     ['Panela redonda', 2000, 1500, 15, 'UND'], ['Huevo', 600, 450, 60, 'UND'], ['Frijol cargamanto', 6000, 4800, 12, 'LB'],
     ['Gaseosa Postobón 1,5 L', 4500, 3600, 3, 'UND', '7702090012345'], ['Pan tajado Bimbo', 5800, 4700, 8, 'UND', '7705326000017'],
   ];
+  // categorías de muestra con su imagen (un dibujo sencillo de color con la inicial)
+  const dibujo = (color: string, letra: string) => 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${color}"/><text x="32" y="43" font-size="30" text-anchor="middle" fill="#fff" font-family="Arial" font-weight="bold">${letra}</text></svg>`);
+  const cat: Record<string, string> = {};
+  for (const [n, color] of [['Granos', '#8d6e3f'], ['Lácteos y huevos', '#3a7bd5'], ['Bebidas', '#d64545'], ['Panadería', '#e0a030'], ['Aceites', '#5a9e3a']]) {
+    cat[n] = (await guardarCategoria(db, duena, { nombre: n, foto: dibujo(color, n[0]) })).id;
+  }
+  const catDe: Record<string, string> = { 'Arroz Diana 500 g': 'Granos', 'Azúcar': 'Granos', 'Frijol cargamanto': 'Granos', 'Panela redonda': 'Granos',
+    'Leche Alpina 1 L': 'Lácteos y huevos', 'Huevo': 'Lácteos y huevos', 'Gaseosa Postobón 1,5 L': 'Bebidas', 'Pan tajado Bimbo': 'Panadería', 'Aceite Gourmet 1 L': 'Aceites' };
   for (const [nombre, precioVenta, costo, stock, unidad, codigo] of productos) {
-    await guardarProducto(db, duena, { nombre, precioVenta, costo, unidad, codigo, stockMinimo: 5 }, stock);
+    await guardarProducto(db, duena, { nombre, precioVenta, costo, unidad, codigo, stockMinimo: 5, categoriaId: cat[catDe[nombre]] }, stock);
   }
   await guardarCliente(db, duena, { nombre: 'Doña Rosa', celular: '3001234567', cupo: 30000 });
   await guardarCliente(db, duena, { nombre: 'Andrés el de la esquina', cupo: 0 });

@@ -18,6 +18,16 @@ export async function escanear(qr = false): Promise<string | null> {
   return barcodes[0]?.rawValue ?? null;
 }
 
+/** La persona no dio permiso de cámara (o Android ya no vuelve a preguntar). */
+export class SinPermisoCamara extends Error {
+  constructor() { super('Para escanear, la app necesita permiso para usar la cámara.'); }
+}
+
+/** Abre directo la pantalla de permisos de InvenLote (para cuando Android ya no pregunta). */
+export async function abrirPermisos(): Promise<void> {
+  await BarcodeScanner.openSettings();
+}
+
 const FORMATOS = [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Code128, BarcodeFormat.Code39, BarcodeFormat.Itf];
 
 /**
@@ -38,7 +48,7 @@ export function abrirEscaneoSeguido(alLeer: (codigo: string) => void): Promise<(
     }
     let { camera } = await BarcodeScanner.checkPermissions();
     if (camera !== 'granted') ({ camera } = await BarcodeScanner.requestPermissions());
-    if (camera !== 'granted') throw new Error('Sin permiso de cámara no se puede escanear. Actívelo en Ajustes › Aplicaciones › InvenLote › Permisos.');
+    if (camera !== 'granted') throw new SinPermisoCamara();
     const yo = ++turnoCamara;
     document.documentElement.classList.add('escaneando');
     await BarcodeScanner.removeAllListeners();

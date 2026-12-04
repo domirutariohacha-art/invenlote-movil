@@ -24,7 +24,9 @@ const ABAJO: { ruta: Ruta | 'menu'; texto: string }[] = [
 
 export default function Principal() {
   const app = useApp();
-  const [ruta, setRuta] = useState<Ruta>('vender');
+  // si Android cerró la app, al volver queda en la misma parte donde estaba
+  const [ruta, setRutaEstado] = useState<Ruta>(() => { try { return (localStorage.getItem('ruta') as Ruta) || 'vender'; } catch { return 'vender'; } });
+  const setRuta = (r: Ruta) => { setRutaEstado(r); try { localStorage.setItem('ruta', r); } catch { /* sin almacenamiento */ } };
   const [menu, setMenu] = useState(false);
   const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
   // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo

@@ -90,6 +90,10 @@ const MIGRACIONES: string[] = [
     gracias TEXT NOT NULL DEFAULT '', pie TEXT NOT NULL DEFAULT '', logo TEXT);
   ALTER TABLE gastos ADD COLUMN periodo TEXT;
   `,
+  // Foto por categoría (como en DomiRuta): la usan los productos sin foto propia
+  `
+  ALTER TABLE categorias ADD COLUMN foto TEXT;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

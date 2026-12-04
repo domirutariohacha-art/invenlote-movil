@@ -41,7 +41,7 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
     await db.ejecutar(`update ${t} set tienda_id = ? where tienda_id = ''`, [tienda]);
     for (;;) {
       // los productos pueden llevar foto (unos 20 KB cada uno): se envían de a pocos
-      const lote = t === 'productos' ? 40 : t === 'negocio' ? 1 : LOTE;
+      const lote = t === 'productos' || t === 'categorias' ? 40 : t === 'negocio' ? 1 : LOTE;
       const filas = await db.consultar<Record<string, unknown>>(`select * from ${t} where pendiente = 1 limit ${lote}`);
       if (filas.length === 0) break;
       alAvanzar?.(`Enviando ${t}…`);

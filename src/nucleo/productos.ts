@@ -19,6 +19,8 @@ export interface Producto {
   stockMinimo: number;
   activo: boolean;
   foto: string | null;
+  /** Foto de su categoría: se muestra cuando el producto no tiene foto propia. */
+  fotoCategoria?: string | null;
 }
 
 export type ProductoConStock = Producto & { stock: number };
@@ -28,22 +30,25 @@ export interface Categoria {
   nombre: string;
   /** Cuántos productos tiene (solo al listar). */
   productos?: number;
+  /** Foto de la categoría (la usan sus productos que no tienen foto). */
+  foto?: string | null;
 }
 
 interface Fila {
   id: string; nombre: string; codigo: string | null; categoria_id: string | null; unidad: Unidad; precio_venta: number;
-  costo: number | null; stock_minimo: number; activo: number; foto: string | null; stock?: number;
+  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; stock?: number;
 }
 
 const deFila = (f: Fila, verCosto: boolean): ProductoConStock => ({
   id: f.id, nombre: f.nombre, codigo: f.codigo, categoriaId: f.categoria_id, unidad: f.unidad, precioVenta: f.precio_venta,
-  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto,
+  costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null,
   stock: Math.round((f.stock ?? 0) * 1000) / 1000,
 });
 
 // El stock no se guarda: es la suma de los movimientos (entradas positivas, ventas negativas).
 const CON_STOCK = `select p.*, coalesce((select sum(m.cantidad) from movimientos m
-  where m.producto_id = p.id and m.borrado = 0), 0) as stock from productos p`;
+  where m.producto_id = p.id and m.borrado = 0), 0) as stock,
+  (select c.foto from categorias c where c.id = p.categoria_id and c.borrado = 0) as foto_categoria from productos p`;
 
 /** Los costos se ven con el permiso y solo en el celular de la administradora (el de la tendera no los tiene). */
 export async function puedeVerCostos(db: Db, quien: Usuario): Promise<boolean> {
@@ -142,7 +147,7 @@ export async function faltantes(db: Db, quien: Usuario): Promise<ProductoConStoc
   return (await listarProductos(db, quien, true)).filter((p) => p.stockMinimo > 0 && p.stock <= p.stockMinimo);
 }
 
-export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string; nombre: string }): Promise<Categoria> {
+export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string; nombre: string; foto?: string | null }): Promise<Categoria> {
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
   const nombre = c.nombre.trim();
   if (!nombre) throw new Error('Escriba el nombre de la categoría');
@@ -151,18 +156,22 @@ export async function guardarCategoria(db: Db, quien: Usuario, c: { id?: string;
   if (rep) throw new Error(`Ya existe la categoría «${rep.nombre}»`);
   const t = ahora();
   if (c.id) {
-    await db.ejecutar('update categorias set nombre = ?, cambiado = ?, pendiente = 1 where id = ?', [nombre, t, c.id]);
-    return { id: c.id, nombre };
+    if (c.foto !== undefined) {
+      await db.ejecutar('update categorias set nombre = ?, foto = ?, cambiado = ?, pendiente = 1 where id = ?', [nombre, c.foto || null, t, c.id]);
+    } else {
+      await db.ejecutar('update categorias set nombre = ?, cambiado = ?, pendiente = 1 where id = ?', [nombre, t, c.id]);
+    }
+    return { id: c.id, nombre, foto: c.foto ?? undefined };
   }
   const id = nuevoId();
-  await db.ejecutar('insert into categorias (id, tienda_id, creado, cambiado, nombre) values (?, ?, ?, ?, ?)',
-    [id, await tiendaId(db), t, t, nombre]);
-  return { id, nombre };
+  await db.ejecutar('insert into categorias (id, tienda_id, creado, cambiado, nombre, foto) values (?, ?, ?, ?, ?, ?)',
+    [id, await tiendaId(db), t, t, nombre, c.foto || null]);
+  return { id, nombre, foto: c.foto || null };
 }
 
 export async function listarCategorias(db: Db): Promise<Categoria[]> {
   return db.consultar<Categoria>(
-    `select c.id, c.nombre, (select count(*) from productos p where p.categoria_id = c.id and p.borrado = 0) productos
+    `select c.id, c.nombre, c.foto, (select count(*) from productos p where p.categoria_id = c.id and p.borrado = 0) productos
      from categorias c where c.borrado = 0 order by c.nombre collate nocase`);
 }
 

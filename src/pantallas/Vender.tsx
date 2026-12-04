@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
 import { IcoEspera, IcoMas, IcoMenos, IconoDR } from '../componentes/iconos';
-import { FotoProducto } from './Productos';
+import { FotoProducto, FormProducto } from './Productos';
+import { usarPresion } from '../componentes/presion';
+import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock } from '../nucleo/productos';
 import { Carrito } from '../nucleo/carrito';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import type { Producto } from '../nucleo/productos';
@@ -32,6 +34,18 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const buscador = useRef<HTMLInputElement>(null);
   const [camara, setCamara] = useState(false);
   const [rapidos, setRapidos] = useState<{ id: string; nombre: string }[]>([]);
+  const [cats, setCats] = useState<Categoria[]>([]);
+  const [grilla, setGrilla] = useState<Categoria | null>(null);
+  const [ficha, setFicha] = useState<ProductoConStock | null>(null);
+  useEffect(() => { listarCategorias(db).then((l) => setCats(l.filter((c) => (c.productos ?? 0) > 0))).catch(() => {}); }, [db, catalogo]);
+  /** Mantener presionado un producto: se abre para cambiarle precio, foto o lo que haga falta. */
+  async function abrirFicha(p: Producto) {
+    try { setFicha(await buscarProducto(db, usuario, p.id)); } catch (e) { setError(textoError(e)); }
+  }
+  /** Agregar desde la cuadrícula (sin abrir el teclado). */
+  function agregarDirecto(p: Producto) {
+    if (p.unidad !== 'UND') { setGrilla(null); setGranel(p); } else void cambio((c) => c.agregar(p));
+  }
   useEffect(() => { rapidosSinCodigo(db, 10).then(setRapidos).catch(() => {}); }, [db, catalogo]);
   const conCamara = hayEscaner() || (import.meta.env.DEV && location.search.includes('demo')); // en pruebas se muestra igual
 
@@ -113,26 +127,38 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <ul className="mt-2 max-h-72 overflow-y-auto rounded-m bg-white shadow-[0_2px_8px_rgba(0,0,0,.12)]">
             {resultados.map((p) => (
               <li key={p.id}>
-                <button onClick={() => escoger(p)} className="flex min-h-14 w-full items-center gap-3 border-b border-linea px-2 py-1.5 text-left">
-                  <FotoProducto foto={p.foto} tam={40} />
+                <BotonProducto alTocar={() => escoger(p)} alMantener={() => void abrirFicha(p)} className="flex min-h-14 w-full items-center gap-3 border-b border-linea px-2 py-1.5 text-left">
+                  <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={40} />
                   <span className="flex-1">{p.nombre}</span>
                   <span className="font-semibold">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[12px] text-suave">/{UNIDAD[p.unidad]}</span>}</span>
-                </button>
+                </BotonProducto>
               </li>
             ))}
           </ul>
         )}
-        {!texto.trim() && rapidos.length > 0 && (
-          <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Productos sin código">
-            {rapidos.map((r) => {
-              const p = catalogo.todos().find((x) => x.id === r.id);
-              return p && (
-                <button key={r.id} onClick={() => escoger(p)}
-                  className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border border-linea bg-white py-1 pr-3 pl-1 text-[14px] font-semibold">
-                  <FotoProducto foto={p.foto} tam={36} /> {p.nombre}
+        {!texto.trim() && (cats.length > 0 || rapidos.length > 0) && (
+          <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1">
+            {/* categorías con su foto: se toca y salen sus productos en cuadros, como en la caja de DomiRuta */}
+            <div className="flex shrink-0 gap-2" role="group" aria-label="Categorías">
+              {cats.map((c) => (
+                <button key={c.id} onClick={() => setGrilla(c)}
+                  className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border-2 border-azul/30 bg-white py-1 pr-3 pl-1 text-[14px] font-semibold text-azul">
+                  <FotoProducto foto={c.foto ?? null} tam={36} /> {c.nombre}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            {cats.length > 0 && rapidos.length > 0 && <span className="w-px shrink-0 self-stretch bg-linea" />}
+            <div className="flex shrink-0 gap-2" role="group" aria-label="Productos sin código">
+              {rapidos.map((r) => {
+                const p = catalogo.todos().find((x) => x.id === r.id);
+                return p && (
+                  <BotonProducto key={r.id} alTocar={() => escoger(p)} alMantener={() => void abrirFicha(p)}
+                    className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border border-linea bg-white py-1 pr-3 pl-1 text-[14px] font-semibold">
+                    <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={36} /> {p.nombre}
+                  </BotonProducto>
+                );
+              })}
+            </div>
           </div>
         )}
         {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
@@ -175,6 +201,36 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>Cobrar</Boton>
         </div>
       </div>
+
+      {grilla && (
+        <Hoja titulo={grilla.nombre} alCerrar={() => setGrilla(null)}>
+          <p className="mb-2 text-[13px] text-suave">Toque para vender · mantenga presionado para editar</p>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Productos de ${grilla.nombre}`}>
+            {catalogo.todos().filter((p) => p.categoriaId === grilla.id && p.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)).map((p) => {
+              const llevo = carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
+              return (
+                <BotonProducto key={p.id} alTocar={() => agregarDirecto(p)} alMantener={() => { setGrilla(null); void abrirFicha(p); }}
+                  className="relative flex flex-col items-center gap-1 rounded-m border border-linea bg-white p-1.5 text-center">
+                  <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={64} />
+                  <span className="line-clamp-2 text-[12.5px] leading-tight font-semibold">{p.nombre}</span>
+                  <span className="text-[13px] text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && `/${UNIDAD[p.unidad]}`}</span>
+                  {llevo > 0 && <span className="absolute top-1 right-1 grid h-6 min-w-6 place-items-center rounded-full bg-naranja px-1 text-[12px] font-bold text-texto" aria-label={`Lleva ${cant(llevo)}`}>{cant(llevo)}</span>}
+                </BotonProducto>
+              );
+            })}
+          </div>
+          <div className="sticky bottom-0 mt-3 flex items-center justify-between bg-white py-2">
+            <span className="font-titulo text-[20px] font-bold">{pesos(carrito.total())}</span>
+            <Boton variante="secundario" onClick={() => setGrilla(null)}>Listo</Boton>
+          </div>
+        </Hoja>
+      )}
+
+      {ficha && (
+        <div className="fixed inset-0 z-40 overflow-y-auto bg-fondo" style={{ paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
+          <FormProducto producto={ficha} alCerrar={() => setFicha(null)} />
+        </div>
+      )}
 
       {camara && (
         <EscanerSeguido carrito={carrito} alCerrar={() => setCamara(false)}
@@ -265,4 +321,11 @@ function HojaLinea({ linea, alCerrar, alGuardar, alQuitar }:
       </div>
     </Hoja>
   );
+}
+
+/** Botón de producto: un toque lo vende, mantenerlo presionado lo abre para editar. */
+function BotonProducto({ alTocar, alMantener, className, children }:
+  { alTocar: () => void; alMantener: () => void; className: string; children: React.ReactNode }) {
+  const presion = usarPresion(alTocar, alMantener);
+  return <button type="button" {...presion} className={`select-none ${className}`} style={{ WebkitTouchCallout: 'none' }}>{children}</button>;
 }

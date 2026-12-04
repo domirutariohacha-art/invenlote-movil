@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { cambiarHuella, usaHuella } from '../nucleo/sesion';
+import { hayHuella, pedirHuella } from '../plataforma/huella';
 import { Logo } from '../componentes/ui';
 import { IcoChev, IcoNube, IcoSalir, IcoUsuarios, IconoDR, type NombreIconoDR } from '../componentes/iconos';
 import { Permiso, puede } from '../nucleo/permisos';
@@ -118,6 +120,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
         <div className="mt-auto border-t border-white/20 pt-3 pl-3 text-white">
           <p className="text-[14px] font-semibold">{usuario.nombre}</p>
           <p className="text-[12.5px] text-white/70">{tienda.tienda} · {usuario.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</p>
+          <BotonHuella />
           <button onClick={() => { alCerrar(); salir(); }} className="mt-2 flex min-h-11 items-center gap-2 text-[14px] font-semibold">
             <IcoSalir tam={20} /> Cambiar de persona
           </button>
@@ -125,5 +128,27 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       </nav>
       <div className="flex-1 bg-black/40" />
     </div>
+  );
+}
+
+/** Activar o quitar la entrada con huella de quien está usando la app (solo si el celular la tiene). */
+function BotonHuella() {
+  const { db, usuario, avisar } = useApp();
+  const [hay, setHay] = useState(false);
+  const [activa, setActiva] = useState(false);
+  useEffect(() => {
+    hayHuella().then(async (h) => { setHay(h); if (h) setActiva(await usaHuella(db, usuario.id)); });
+  }, [db, usuario.id]);
+  if (!hay) return null;
+  async function cambiar() {
+    if (!activa && !(await pedirHuella(usuario.nombre))) return avisar('No se pudo comprobar la huella', 'error');
+    await cambiarHuella(db, usuario.id, !activa);
+    setActiva(!activa);
+    avisar(activa ? 'Ya no entrará con huella' : 'Listo: la próxima vez entra con la huella');
+  }
+  return (
+    <button onClick={() => void cambiar()} className="mt-1 flex min-h-11 items-center gap-2 text-[14px] font-semibold" aria-pressed={activa}>
+      <span aria-hidden="true">{activa ? '✓' : '○'}</span> Entrar con huella
+    </button>
   );
 }

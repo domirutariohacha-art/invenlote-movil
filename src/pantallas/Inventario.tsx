@@ -6,6 +6,7 @@ import { guardarCategoria, listarCategorias, type Categoria, type TipoMovimiento
 import { pesos } from '../nucleo/pesos';
 import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
+import { FotoEditor } from '../componentes/FotoEditor';
 import { textoError, useApp } from './contexto';
 
 /** Inventario › Categorías: crear, cambiar el nombre y borrar (como Categorías en DomiRuta). */
@@ -33,12 +34,13 @@ export function Categorias() {
       <ul className="flex flex-col gap-2">
         {lista.length === 0 && <li className="py-8 text-center text-[14px] text-suave">Todavía no hay categorías.</li>}
         {lista.map((c) => (
-          <li key={c.id} className="flex min-h-14 items-center gap-1 rounded-m bg-white pl-4 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
-            <span className="flex-1">
+          <li key={c.id} className="flex min-h-14 items-center gap-1 rounded-m bg-white pl-2 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+            <FotoProducto foto={c.foto ?? null} tam={44} />
+            <span className="flex-1 pl-2">
               <span className="block font-semibold">{c.nombre}</span>
               <span className="text-[13px] text-suave">{c.productos} producto{c.productos === 1 ? '' : 's'}</span>
             </span>
-            <button aria-label={`Cambiar el nombre de ${c.nombre}`} onClick={() => setEditando(c)} className="grid h-12 w-12 place-items-center text-azul">
+            <button aria-label={`Editar ${c.nombre}`} onClick={() => setEditando(c)} className="grid h-12 w-12 place-items-center text-azul">
               <IconoDR nombre="editar" tam={22} />
             </button>
             <button aria-label={`Borrar ${c.nombre}`} onClick={() => borrar(c)} className="grid h-12 w-12 place-items-center text-error">
@@ -55,19 +57,25 @@ export function Categorias() {
 function HojaCategoria({ c, alCerrar }: { c: Categoria | null; alCerrar: (ok?: boolean) => void }) {
   const { db, usuario, avisar } = useApp();
   const [nombre, setNombre] = useState(c?.nombre ?? '');
+  const [foto, setFoto] = useState(c?.foto ?? '');
   const [error, setError] = useState('');
   async function guardar() {
     try {
-      await guardarCategoria(db, usuario, { id: c?.id, nombre });
-      avisar(c ? 'Nombre cambiado' : 'Categoría creada');
+      await guardarCategoria(db, usuario, { id: c?.id, nombre, foto: foto || null });
+      avisar(c ? 'Categoría guardada' : 'Categoría creada');
       alCerrar(true);
     } catch (e) {
       setError(textoError(e));
     }
   }
   return (
-    <Hoja titulo={c ? 'Cambiar nombre' : 'Nueva categoría'} alCerrar={() => alCerrar()}>
+    <Hoja titulo={c ? 'Editar categoría' : 'Nueva categoría'} alCerrar={() => alCerrar()}>
       <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <FotoProducto foto={foto || null} tam={88} />
+          <FotoEditor foto={foto} alCambiar={setFoto} alError={setError} />
+        </div>
+        <p className="text-[13px] text-suave">Los productos de esta categoría que no tengan foto propia mostrarán esta.</p>
         <Campo etiqueta="Nombre" value={nombre} autoFocus onChange={(e) => setNombre(e.target.value)} />
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
@@ -100,13 +108,13 @@ export function Kardex() {
       {resultados.map((p) => (
         <button key={p.id} onClick={() => { setProdId(p.id); setTexto(''); }}
           className="flex min-h-12 items-center gap-3 rounded-m bg-white px-3 text-left">
-          <FotoProducto foto={p.foto} tam={36} />{p.nombre}
+          <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={36} />{p.nombre}
         </button>
       ))}
       {prod ? (
         <Tarjeta>
           <div className="mb-2 flex items-center gap-3">
-            <FotoProducto foto={prod.foto} tam={44} />
+            <FotoProducto foto={prod.foto} respaldo={prod.fotoCategoria} tam={44} />
             <span className="flex-1 font-titulo text-[16px] font-semibold">{prod.nombre}</span>
           </div>
           {lineas.length === 0 && <p className="text-[14px] text-suave">Sin movimientos.</p>}

@@ -108,6 +108,29 @@ await foto(p, '07e_rapidos');
 await p.getByRole('button', { name: 'Huevo', exact: false }).first().waitFor();
 await p.getByRole('button', { name: 'Una menos de Huevo' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+// cambio de categorías: se toca la categoría y salen sus productos en cuadros; un toque vende
+await p.getByRole('group', { name: 'Categorías' }).getByRole('button', { name: /Bebidas/ }).click();
+const cuadros = p.getByRole('group', { name: 'Productos de Bebidas' });
+await cuadros.getByRole('button', { name: /Gaseosa/ }).click();
+await cuadros.getByRole('button', { name: /Gaseosa/ }).click();
+await cuadros.getByLabel('Lleva 2').waitFor();
+await foto(p, '07f_cuadros_categoria');
+await p.getByRole('button', { name: 'Listo' }).click();
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 9.000');
+// mantener presionado abre el producto (sin venderlo)
+const gaseosa = p.getByRole('button', { name: /Gaseosa/ });
+await p.getByLabel('Buscar producto').fill('gase');
+const cajaGaseosa = await p.locator('ul.max-h-72').getByRole('button', { name: /Gaseosa/ }).boundingBox();
+await p.mouse.move(cajaGaseosa.x + 20, cajaGaseosa.y + 10); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up();
+await p.getByText('Gaseosa Postobón 1,5 L', { exact: true }).first().waitFor();
+await foto(p, '07g_mantener_presionado');
+await p.keyboard.press('Escape');
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 9.000', 'mantener presionado no vendió');
+void gaseosa;
+await p.getByLabel('Buscar producto').fill('');
+await p.getByRole('button', { name: 'Una menos de Gaseosa Postobón 1,5 L' }).click();
+await p.getByRole('button', { name: 'Una menos de Gaseosa Postobón 1,5 L' }).click();
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
 
 // 2b. Venta fiada a Doña Rosa y abono
 await p.getByLabel('Buscar producto').fill('panela');
@@ -211,7 +234,7 @@ await p.getByText('Lo que costó la mercancía').waitFor();
 await foto(p, '22_valor');
 await ir(p, 'Inventario', 'Categorías');
 await p.getByRole('button', { name: 'Nueva categoría' }).click();
-await p.getByRole('dialog').getByLabel('Nombre').fill('Granos');
+await p.getByRole('dialog').getByLabel('Nombre').fill('Snacks');
 await p.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
 await p.getByText('0 productos').waitFor();
 await foto(p, '23_categorias');

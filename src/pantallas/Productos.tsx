@@ -17,9 +17,10 @@ import { sincronizarAhora } from './sincronizarAhora';
 const UNIDADES: { u: Unidad; texto: string }[] = [{ u: 'UND', texto: 'Unidad' }, { u: 'LB', texto: 'Libra' }, { u: 'KG', texto: 'Kilo' }];
 const stockTexto = (p: ProductoConStock) => `${String(p.stock).replace('.', ',')} ${p.unidad === 'UND' ? 'und' : p.unidad.toLowerCase()}`;
 
-/** Foto del producto (o la caja de DomiRuta si no tiene). */
-export function FotoProducto({ foto, tam = 48 }: { foto: string | null; tam?: number }) {
+/** Foto del producto; si no tiene, la de su categoría; si tampoco, la caja de DomiRuta. */
+export function FotoProducto({ foto: propia, respaldo, tam = 48 }: { foto: string | null; respaldo?: string | null; tam?: number }) {
   const [mala, setMala] = useState(false);
+  const foto = propia || respaldo || null;
   return (
     <span className="grid shrink-0 place-items-center overflow-hidden rounded-m bg-fondo" style={{ width: tam, height: tam }}>
       <img src={foto && !mala ? foto : 'img/caja.png'} alt="" onError={() => setMala(true)}
@@ -99,7 +100,7 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
           {visibles.map((p) => (
             <li key={p.id}>
               <button onClick={() => setAbierto(p)} className="flex min-h-16 w-full items-center gap-3 rounded-m bg-white p-2 pr-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
-                <FotoProducto foto={p.foto} />
+                <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} />
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate font-semibold ${p.activo ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
                   <span className={`text-[13px] ${p.stockMinimo > 0 && p.stock <= p.stockMinimo ? 'font-semibold text-aviso' : 'text-suave'}`}>
@@ -119,7 +120,7 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
   );
 }
 
-function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }: { producto: ProductoConStock | null; codigo?: string; alCerrar: () => void }) {
+export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }: { producto: ProductoConStock | null; codigo?: string; alCerrar: () => void }) {
   const { db, usuario, tienda, recargarCatalogo, avisar } = useApp();
   const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
   const verCosto = puede(usuario, Permiso.VER_COSTOS) && tienda.rol === 'ADMIN'; // el celular de la tendera no tiene costos
@@ -201,7 +202,7 @@ function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }: { prod
       <fieldset disabled={!editar} className="flex flex-col gap-3 p-3">
         <Tarjeta className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
-            <FotoProducto foto={d.foto || null} tam={88} />
+            <FotoProducto foto={d.foto || null} respaldo={cats.find((c) => c.id === d.categoriaId)?.foto} tam={88} />
             {editar && <FotoEditor foto={d.foto} alCambiar={(foto) => setD((x) => ({ ...x, foto }))} alError={setError} />}
           </div>
           <Campo etiqueta="Nombre" value={d.nombre} onChange={poner('nombre')} />

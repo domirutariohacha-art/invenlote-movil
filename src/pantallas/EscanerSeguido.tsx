@@ -7,7 +7,7 @@ import type { Producto } from '../nucleo/productos';
 import { Lector } from '../nucleo/lector';
 import { pesos } from '../nucleo/pesos';
 import { Permiso, puede } from '../nucleo/permisos';
-import { abrirEscaneoSeguido, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible } from '../plataforma/escaner';
+import { abrirEscaneoSeguido, abrirPermisos, avisarLectura, cambiarLinterna, hayEscaner, linternaDisponible, SinPermisoCamara } from '../plataforma/escaner';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { textoError, useApp } from './contexto';
 
@@ -24,6 +24,9 @@ export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerra
   const { catalogo, usuario, nuevoProductoConCodigo } = useApp();
   const [ultimo, setUltimo] = useState<Ultimo | null>(null);
   const [error, setError] = useState('');
+  const [sinPermiso, setSinPermiso] = useState(false);
+  const [activa, setActiva] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [linterna, setLinterna] = useState(false);
   const [hayLinterna, setHayLinterna] = useState(false);
   const lector = useRef(new Lector());
@@ -54,17 +57,28 @@ export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerra
     }).then(async (cerrar) => {
       if (!vivo) return void cerrar();
       cerrarCamara.current = cerrar;
+      setActiva(true);
+      setError('');
+      setSinPermiso(false);
       setHayLinterna(await linternaDisponible().catch(() => false));
-    }).catch((e) => setError(textoError(e)));
-    return () => { vivo = false; void cerrarCamara.current?.(); };
-  }, []);
+    }).catch((e) => { setSinPermiso(e instanceof SinPermisoCamara); setError(textoError(e)); });
+    return () => { vivo = false; void cerrarCamara.current?.(); cerrarCamara.current = null; setActiva(false); };
+  }, [intento]);
+
+  // volvió de la pantalla de permisos: se intenta abrir la cámara otra vez
+  useEffect(() => {
+    if (!sinPermiso) return;
+    const alVolver = () => { if (document.visibilityState === 'visible') setIntento((n) => n + 1); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [sinPermiso]);
 
   const unidades = carrito.lineas.reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
   const recientes = [...carrito.lineas].reverse().slice(0, 4);
   return (
     <div className="escaner-panel fixed inset-0 z-50 flex flex-col" role="dialog" aria-label="Escaneo seguido">
       {/* arriba: la cámara se ve a través (en el navegador, fondo oscuro de muestra) */}
-      <div className={`relative flex flex-1 flex-col ${hayEscaner() ? '' : 'bg-[#1b2430]'}`} style={{ paddingTop: 'var(--sat)' }}>
+      <div className={`relative flex flex-1 flex-col ${hayEscaner() && activa ? '' : 'bg-[#1b2430]'}`} style={{ paddingTop: 'var(--sat)' }}>
         <div className="flex items-center justify-between p-3">
           <button onClick={alCerrar} aria-label="Cerrar cámara" className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-white"><IcoX /></button>
           <span className="rounded-full bg-black/55 px-3 py-1.5 text-[13px] font-semibold text-white">Pase los productos uno tras otro</span>
@@ -83,7 +97,17 @@ export function EscanerSeguido({ carrito, alAgregar, alGranel, alCobrar, alCerra
           <span className="absolute top-1/2 right-3 left-3 h-0.5 bg-naranja/80" />
         </div>
         <div className="flex min-h-16 items-end justify-center p-3" aria-live="assertive">
-          {error ? <p className="rounded-m bg-error px-3 py-2 text-[14px] font-semibold text-white">{error}</p>
+          {error ? (
+            <div className="flex flex-col items-center gap-2 rounded-m bg-error px-3 py-3 text-center text-[14px] font-semibold text-white">
+              <p>{error}</p>
+              {sinPermiso && (
+                <div className="flex gap-2">
+                  <button className="min-h-11 rounded-[4px] bg-white px-4 font-semibold text-error" onClick={() => setIntento((n) => n + 1)}>Intentar otra vez</button>
+                  <button className="min-h-11 rounded-[4px] border-2 border-white px-4 font-semibold" onClick={() => void abrirPermisos()}>Dar permiso</button>
+                </div>
+              )}
+            </div>
+          )
             : ultimo && (
               <div key={ultimo.n} className={`flex max-w-full items-center gap-2 rounded-m px-3 py-2 text-[15px] font-semibold text-white ${ultimo.bien ? 'bg-exito' : 'bg-error'}`} data-prueba="ultimo-leido">
                 <span className="truncate">{ultimo.bien ? '✓ ' : ''}{ultimo.texto}</span>
