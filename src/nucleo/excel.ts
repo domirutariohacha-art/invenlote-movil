@@ -68,11 +68,16 @@ function leerXlsx(bytes: Uint8Array): Celda[][] {
   try { zip = unzipSync(bytes); } catch { throw new Error('No se pudo leer el archivo. Guárdelo como Excel (.xlsx) o CSV.'); }
   // algunos programas escriben las etiquetas con prefijo (<x:row>): se quita para leer igual
   const texto = (n: string) => (zip[n] ? strFromU8(zip[n]).replace(/<(\/?)[A-Za-z]\w*:(?=[A-Za-z])/g, '<$1') : null);
-  // primera hoja según el libro (puede no llamarse sheet1)
+  // la hoja de «Inventario» o «Productos» si el libro la tiene (el Excel que exporta la app trae varias);
+  // si no, la primera hoja según el libro (puede no llamarse sheet1)
   const libro = texto('xl/workbook.xml');
   const rels = texto('xl/_rels/workbook.xml.rels');
   let ruta = 'xl/worksheets/sheet1.xml';
-  const id = libro?.match(/<sheet\b[^>]*\br:id="([^"]+)"/)?.[1];
+  const hojas = [...(libro ?? '').matchAll(/<sheet\b[^>]*>/g)].map((m) => ({
+    nombre: desesc(/\bname="([^"]*)"/.exec(m[0])?.[1] ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(),
+    id: /\br:id="([^"]+)"/.exec(m[0])?.[1],
+  }));
+  const id = (hojas.find((h) => h.nombre === 'inventario' || h.nombre === 'productos') ?? hojas[0])?.id;
   const destino = id && rels ? new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*Target="([^"]+)"`).exec(rels)?.[1]
     ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${id}"`).exec(rels)?.[1] : undefined;
   if (destino) ruta = destino.startsWith('/') ? destino.slice(1) : `xl/${destino.replace(/^\.\//, '')}`;

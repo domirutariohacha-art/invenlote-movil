@@ -7,6 +7,7 @@ import { IcoChev, IcoNube, IcoSalir, IcoUsuarios, IconoDR, type NombreIconoDR } 
 import { Permiso, puede } from '../nucleo/permisos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { useApp, type Ruta } from './contexto';
+import { textoEstadoNube, usarEstadoNube } from './sincronizacionAuto';
 
 interface Opcion { ruta: Ruta; texto: string; ver: boolean }
 interface Grupo { id: string; texto: string; icono?: NombreIconoDR; ruta?: Ruta; opciones?: Opcion[]; ver: boolean }
@@ -116,7 +117,8 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       <nav aria-label="Menú principal" onClick={(e) => e.stopPropagation()}
         className="flex h-full w-[84%] max-w-80 flex-col overflow-y-auto bg-azul shadow-2xl"
         style={{ paddingTop: 'calc(var(--sat) + 20px)', paddingLeft: 'calc(var(--sal) + 12px)', paddingRight: 12, paddingBottom: 'calc(var(--sab) + 12px)' }}>
-        <div className="mb-6 pl-3"><Logo tam={30} blanco /></div>
+        <div className="mb-2 pl-3"><Logo tam={30} blanco /></div>
+        <EstadoNubeChico />
         <p className="mb-1 pl-3 text-[12px] font-semibold tracking-[.08em] text-white/70 uppercase">Tienda</p>
         <ul className="flex flex-col gap-0.5">{tiendaGrupos.map(pintar)}</ul>
         <p className="mt-5 mb-1 pl-3 text-[12px] font-semibold tracking-[.08em] text-white/70 uppercase">Ajustes</p>
@@ -184,5 +186,20 @@ function BotonHuella() {
         </div>
       )}
     </>
+  );
+}
+
+/** «Al día · hace 1 min» o «3 cambios sin enviar», debajo del logo. */
+function EstadoNubeChico() {
+  const e = usarEstadoNube();
+  const [, setReloj] = useState(0);
+  useEffect(() => { const r = window.setInterval(() => setReloj((n) => n + 1), 30_000); return () => window.clearInterval(r); }, []);
+  if (e.ultima === null && !e.problema && !e.enCurso && e.pendientes === 0) return <div className="mb-4" />;
+  const mal = !!e.problema || e.pendientes > 0;
+  return (
+    <p className="mb-4 flex items-center gap-1.5 pl-3 text-[12.5px] font-semibold" data-prueba="estado-nube">
+      <span className={`inline-block h-2 w-2 rounded-full ${mal ? 'bg-naranja' : 'bg-[#7ee2a8]'}`} />
+      <span className={mal ? 'text-naranja' : 'text-white/85'}>{e.enCurso && !mal ? 'Actualizando…' : textoEstadoNube(e, Date.now())}</span>
+    </p>
   );
 }

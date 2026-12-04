@@ -10,7 +10,15 @@ import { notificar } from '../plataforma/notificaciones';
  * Envía y recibe con la nube. Falla con un mensaje claro si no hay sesión o internet.
  * En el celular de la administradora, después avisa con una notificación lo que se acabó con las ventas de la tendera.
  */
-export async function sincronizarAhora(db: Db, alAvanzar?: (t: string) => void, quien?: Usuario) {
+let fila: Promise<unknown> = Promise.resolve();
+/** Una sola sincronización a la vez: si ya hay una (la automática o el botón), esta espera su turno. */
+export function sincronizarAhora(db: Db, alAvanzar?: (t: string) => void, quien?: Usuario) {
+  const r = fila.then(() => sincronizarYa(db, alAvanzar, quien), () => sincronizarYa(db, alAvanzar, quien));
+  fila = r.catch(() => {});
+  return r;
+}
+
+async function sincronizarYa(db: Db, alAvanzar?: (t: string) => void, quien?: Usuario) {
   const { data } = await nube().auth.getSession();
   if (!data.session) throw new Error('Este celular perdió la sesión con la nube. Vuelva a vincularlo.');
   const r = await sincronizar(db, remotoSupabase, alAvanzar);

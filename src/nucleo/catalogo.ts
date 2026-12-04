@@ -35,6 +35,11 @@ export class Catalogo {
     for (const w of new Set(palabras(viejo.nombre))) this.nombres.quitarValor(w, (v) => v === id);
   }
 
+  /** El producto por su id (con su stock, si se cargó con él). */
+  deId(id: string): Producto | undefined {
+    return this.porId.get(id);
+  }
+
   porCodigo(codigo: string): Producto | undefined {
     return this.leerCodigo(codigo)?.producto;
   }

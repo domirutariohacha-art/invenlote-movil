@@ -118,6 +118,20 @@ await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Exa
 await p.getByRole('dialog', { name: 'Cobrar' }).getByRole('button', { name: 'Cobrar $ 9.200' }).click();
 await p.getByRole('button', { name: 'Nueva venta' }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
+// cambio de agotados: no se vende más de lo que hay
+for (let i = 0; i < 12 && !(await p.locator('[data-prueba=no-alcanza]').count()); i++) {
+  await p.getByLabel('Buscar producto').fill('aceite');
+  await p.getByRole('button', { name: /Aceite Gourmet/ }).first().click();
+}
+const noAlcanza = await p.locator('[data-prueba=no-alcanza]').textContent();
+assert.match(noAlcanza, /^Solo quedan \d+ de Aceite Gourmet 1 L\.$/);
+await foto(p, '07e0_no_alcanza');
+await p.getByRole('button', { name: 'Entendido' }).click();
+await p.getByRole('button', { name: 'Una más de Aceite Gourmet 1 L' }).click();
+await p.getByText(/^Solo quedan \d+ de Aceite Gourmet 1 L\.$/).first().waitFor();
+await p.getByRole('button', { name: /^Aceite Gourmet 1 L/ }).last().click();
+await p.getByRole('button', { name: 'Quitar de la venta' }).click();
+assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 0');
 // botones rápidos de lo que no tiene código
 await p.getByRole('group', { name: 'Productos sin código' }).getByRole('button', { name: /Huevo/ }).click();
 assert.equal(await p.locator('[data-prueba=total]').textContent(), '$ 600');

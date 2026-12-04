@@ -11,7 +11,7 @@ import { type Recuadro, abrirEscaneoSeguido, recuadroDe, abrirPermisos, avisarLe
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { textoError, useApp } from './contexto';
 
-type Ultimo = { bien: true; texto: string; n: number; productoId?: string } | { bien: false; texto: string; codigo: string; n: number };
+type Ultimo = { bien: true; texto: string; n: number; productoId?: string } | { bien: false; texto: string; codigo?: string; n: number };
 
 /** Cantidades rápidas para el último producto (se ponen de una, no se suman). */
 const RAPIDAS = [2, 3, 6, 12];
@@ -19,10 +19,11 @@ const RAPIDAS = [2, 3, 6, 12];
 export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, alCambiar, alCobrar, alCerrar }: {
   carrito: Carrito;
   /** Cambiar el carrito (la cantidad del último producto) sin cerrar la cámara. */
-  alCambiar: (f: (c: Carrito) => void) => void;
-  alAgregar: (p: Producto) => void;
+  alCambiar: (f: (c: Carrito) => void) => string | null;
+  /** Devuelve el aviso si no alcanza el inventario (y no lo agrega). */
+  alAgregar: (p: Producto) => string | null;
   /** Se escaneó el código de la paca completa. */
-  alAgregarPaca: (p: Producto) => void;
+  alAgregarPaca: (p: Producto) => string | null;
   /** Producto a granel: hay que preguntar cuánto, la cámara se cierra. */
   alGranel: (p: Producto) => void;
   alCobrar: () => void;
@@ -62,14 +63,19 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
       } else if (p.unidad !== 'UND') {
         avisarLectura(true);
         manos.current.alGranel(p);
-      } else if (leido?.paca && p.paca) {
-        avisarLectura(true);
-        manos.current.alAgregarPaca(p);
-        setUltimo({ bien: true, texto: `Paca de ${p.paca} · ${p.nombre}`, n: cuenta.current });
       } else {
-        avisarLectura(true);
-        manos.current.alAgregar(p);
-        setUltimo({ bien: true, texto: `${p.nombre} · ${pesos(p.precioVenta)}`, n: cuenta.current, productoId: p.id });
+        // no se vende lo que no hay: suena el pito grave y sale en rojo
+        const paca = !!(leido?.paca && p.paca);
+        const problema = paca ? manos.current.alAgregarPaca(p) : manos.current.alAgregar(p);
+        if (problema) {
+          avisarLectura(false);
+          resultado.current.set(codigo, false);
+          setUltimo({ bien: false, texto: problema.replace(' Si llegó mercancía, regístrela primero.', ' (agotado)'), n: cuenta.current });
+        } else {
+          avisarLectura(true);
+          setUltimo(paca ? { bien: true, texto: `Paca de ${p.paca} · ${p.nombre}`, n: cuenta.current }
+            : { bien: true, texto: `${p.nombre} · ${pesos(p.precioVenta)}`, n: cuenta.current, productoId: p.id });
+        }
       }
     }, (vistos) => {
       const v = vistos[0];
@@ -101,7 +107,9 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
   // la línea del último producto leído (no las pacas ni lo vendido por valor): a esa se le cambia la cantidad
   const iUltima = ultimo?.bien && ultimo.productoId ? carrito.lineas.findIndex((l) => l.productoId === ultimo.productoId && !l.porValor && !l.descuento) : -1;
   const lineaUltima = iUltima >= 0 ? carrito.lineas[iUltima] : null;
-  const ponerCantidad = (n: number) => { if (iUltima >= 0 && n > 0) alCambiar((c) => c.cambiarCantidad(iUltima, n)); };
+  const [aviso, setAviso] = useState('');
+  useEffect(() => setAviso(''), [ultimo?.n]);
+  const ponerCantidad = (n: number) => { if (iUltima >= 0 && n > 0) setAviso(alCambiar((c) => c.cambiarCantidad(iUltima, n)) ?? ''); };
   const recientes = [...carrito.lineas].reverse().slice(0, lineaUltima ? 3 : 4);
   const colorCaja = caja?.bien === false ? '#D64545' : caja?.bien ? '#2E9E5B' : '#FFFFFF';
   const MARGEN = 14; // aire alrededor del código, como en Google Lens
@@ -152,9 +160,9 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
             : ultimo && (
               <div key={ultimo.n} className={`flex max-w-full items-center gap-2 rounded-m px-3 py-2 text-[15px] font-semibold text-white ${ultimo.bien ? 'bg-exito' : 'bg-error'}`} data-prueba="ultimo-leido">
                 <span className="truncate">{ultimo.bien ? '✓ ' : ''}{ultimo.texto}</span>
-                {!ultimo.bien && puede(usuario, Permiso.EDITAR_PRODUCTOS) && (
+                {!ultimo.bien && ultimo.codigo && puede(usuario, Permiso.EDITAR_PRODUCTOS) && (
                   <button className="shrink-0 rounded-[4px] bg-white px-2 py-1 text-[13px] text-error"
-                    onClick={() => { alCerrar(); nuevoProductoConCodigo(ultimo.codigo); }}>Crear producto</button>
+                    onClick={() => { alCerrar(); nuevoProductoConCodigo(ultimo.codigo!); }}>Crear producto</button>
                 )}
               </div>
             )}
@@ -172,6 +180,7 @@ export function EscanerSeguido({ carrito, alAgregar, alAgregarPaca, alGranel, al
               <button type="button" aria-label="Uno más" onClick={() => ponerCantidad(lineaUltima.cantidad + 1)}
                 className="grid h-11 w-11 place-items-center rounded-m border border-borde bg-white text-[22px] font-bold text-azul">+</button>
             </div>
+            {aviso && <p className="mt-1 text-[13px] font-semibold text-error" role="alert">{aviso}</p>}
             <div className="mt-1.5 flex items-center gap-1.5" aria-label="Cantidades rápidas">
               <span className="text-[13px] text-suave">Llevan:</span>
               {RAPIDAS.map((n) => (

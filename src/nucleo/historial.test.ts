@@ -67,9 +67,13 @@ describe('cambio de historial: la deuda como extracto', () => {
     const leche = await guardarProducto(t.db, t.dueno, { nombre: 'Leche', precioVenta: 4000 }, 20);
     const ana = await guardarCliente(t.db, t.dueno, { nombre: 'Ana', cupo: 100000, familia: true });
     const c1 = new Carrito(); c1.agregar(leche, 2);
+    const pausa = () => new Promise((r) => setTimeout(r, 5)); // cada movimiento en su propio momento
     await cobrar(t.db, t.cajera, turno, c1, [{ medio: 'FIADO', valor: 8000 }], ana.id);
+    await pausa();
     await abonar(t.db, t.cajera, turno, ana.id, 5000, 'EFECTIVO');
+    await pausa();
     await registrarRetiro(t.db, t.cajera, turno, ana.id, 10000, 'PRESTAMO', 'Gas');
+    await pausa();
     await abonar(t.db, t.dueno, turno, ana.id, -1000, 'EFECTIVO', 'se anotó de más');
     const m = await movimientosCliente(t.db, ana.id);
     // el más nuevo primero

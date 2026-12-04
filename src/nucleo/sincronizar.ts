@@ -16,6 +16,11 @@ const LOTE = 200;
  * guardada en la nube con un número de versión menor al que ya se bajó. Bajar dos veces lo mismo no hace daño.
  */
 const MARGEN = 500;
+/**
+ * El margen solo hace falta un rato después de que llegó algo nuevo (lo que otro celular estaba enviando en ese momento).
+ * Pasado ese rato se pide solo lo nuevo: si no, cada sincronización volvería a bajar los mismos productos con su foto.
+ */
+export const RATO_MARGEN = 10 * 60_000;
 const columnas = new Map<string, string[]>();
 
 async function columnasDe(db: Db, tabla: string): Promise<string[]> {
@@ -59,13 +64,15 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
   return total;
 }
 
-export async function bajarTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void): Promise<number> {
+export async function bajarTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void, ahoraMs = Date.now()): Promise<number> {
   let total = 0;
   for (const t of TABLAS_SYNC) {
     const cols = await columnasDe(db, t);
     const [estado] = await db.consultar<{ cursor: number }>('select cursor from sync_estado where tabla = ?', [t]);
     let cursor = estado?.cursor ?? 0;
-    let desde = Math.max(0, cursor - MARGEN);
+    const movido = Number(await leerAjuste(db, `sync_movido:${t}`)) || 0;
+    let desde = ahoraMs - movido < RATO_MARGEN ? Math.max(0, cursor - MARGEN) : cursor;
+    const cursorAntes = cursor;
     for (;;) {
       const filas = await remoto.bajar(t, desde, LOTE);
       if (filas.length === 0) break;
@@ -87,6 +94,7 @@ export async function bajarTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
       total += filas.length;
       if (filas.length < LOTE) break;
     }
+    if (cursor > cursorAntes) await guardarAjuste(db, `sync_movido:${t}`, String(ahoraMs));
   }
   return total;
 }

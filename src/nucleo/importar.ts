@@ -3,7 +3,7 @@ import type { Db } from './db';
 import type { Celda } from './excel';
 import { Permiso, exigir } from './permisos';
 import { normalizar } from './catalogo';
-import { guardarCategoria, guardarProducto, listarCategorias, listarProductos, puedeVerCostos, type Unidad } from './productos';
+import { agregarMovimiento, guardarCategoria, guardarProducto, listarCategorias, listarProductos, puedeVerCostos, stockDe, type Unidad } from './productos';
 import type { Usuario } from './usuarios';
 
 /** Las mismas columnas que exporta DomiRuta (productos.csv), para pasar el inventario de una a otra. */
@@ -39,6 +39,10 @@ export interface FilaProducto {
   precioVenta: number;
   costo: number | null;
   cantidad: number;
+  /** La cantidad tal como vino en el archivo (null si la celda estaba vacía). */
+  contado: number | null;
+  /** Lo que hay hoy en la app (solo en los que ya existen). */
+  hayHoy?: number;
   stockMinimo: number;
   /** Vencimiento de lo que hay ('AAAA-MM-DD'), si vino. */
   vence?: string | null;
@@ -46,6 +50,8 @@ export interface FilaProducto {
 export interface Analisis {
   nuevos: FilaProducto[];
   actualizar: FilaProducto[];
+  /** De los que ya existen, los que traen una cantidad distinta a la que hay en la app. */
+  cantidadDistinta: number;
   errores: { fila: number; mensaje: string }[];
 }
 
@@ -73,7 +79,7 @@ function unidad(c: Celda | undefined): Unidad | null | undefined {
 
 export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[][]): Promise<Analisis> {
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
-  const r: Analisis = { nuevos: [], actualizar: [], errores: [] };
+  const r: Analisis = { nuevos: [], actualizar: [], cantidadDistinta: 0, errores: [] };
   if (filas.length === 0) return r;
   // qué columna es cada cosa (por el encabezado); si no se reconoce, el orden de la plantilla
   // «precio_venta», «Precio-de-venta» y «Precio de venta» son lo mismo
@@ -124,20 +130,28 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
     vistos.add(clave);
     const ya = codigo ? porCodigo.get(codigo) : porNombre.get(normalizar(nombre));
     const p: FilaProducto = { fila: n, id: ya ? ya.id : undefined, nombre, codigo, categoria: texto(celda(f, 'categoria')) || null, unidad: u,
-      precioVenta: precio, costo: verCostos && costo ? costo : null, cantidad: cantidad ?? 0, stockMinimo: minimo ?? 0, vence }; // costo 0 = no se sabe
+      precioVenta: precio, costo: verCostos && costo ? costo : null, cantidad: cantidad ?? 0, contado: cantidad, stockMinimo: minimo ?? 0, vence }; // costo 0 = no se sabe
+    if (ya) {
+      p.hayHoy = ya.stock;
+      if (cantidad !== null && Math.round((cantidad - ya.stock) * 1000) !== 0) r.cantidadDistinta++;
+    }
     (ya ? r.actualizar : r.nuevos).push(p);
   });
   return r;
 }
 
-/** Guarda lo revisado: crea categorías que falten y productos nuevos con su cantidad; a los que ya existen les pone los datos nuevos (el stock no se toca). */
-export async function aplicarImportacion(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: number; actualizados: number }> {
+/**
+ * Guarda lo revisado: crea categorías que falten y productos nuevos con su cantidad; a los que ya existen les pone
+ * los datos nuevos. La cantidad de los que ya existen no se toca, salvo con `comoConteo`: entonces la cantidad
+ * del archivo se toma como un conteo (queda un ajuste de inventario, igual que al contar a mano).
+ */
+export async function aplicarImportacion(db: Db, quien: Usuario, a: Analisis, o: { comoConteo?: boolean } = {}): Promise<{ creados: number; actualizados: number; ajustados: number }> {
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
   // todo o nada: si una fila falla no queda la mitad cargada (y al reintentar no se duplica)
-  return db.transaccion((db) => aplicar(db, quien, a));
+  return db.transaccion((db) => aplicar(db, quien, a, !!o.comoConteo));
 }
 
-async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: number; actualizados: number }> {
+async function aplicar(db: Db, quien: Usuario, a: Analisis, comoConteo: boolean): Promise<{ creados: number; actualizados: number; ajustados: number }> {
   const cats = new Map((await listarCategorias(db)).map((c) => [normalizar(c.nombre), c.id]));
   const categoria = async (nombre: string | null) => {
     if (!nombre) return undefined;
@@ -146,6 +160,7 @@ async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: 
     return cats.get(k);
   };
   const actuales = new Map((await listarProductos(db, quien)).map((p) => [p.id, p]));
+  let ajustados = 0;
   for (const p of a.nuevos) {
     await guardarProducto(db, quien, { nombre: p.nombre, codigo: p.codigo ?? undefined, categoriaId: await categoria(p.categoria), unidad: p.unidad ?? 'UND',
       precioVenta: p.precioVenta, costo: p.costo ?? undefined, stockMinimo: p.stockMinimo }, p.cantidad, p.vence ?? null);
@@ -155,8 +170,16 @@ async function aplicar(db: Db, quien: Usuario, a: Analisis): Promise<{ creados: 
     if (!ya) continue;
     await guardarProducto(db, quien, { ...ya, nombre: p.nombre, codigo: p.codigo ?? ya.codigo, unidad: p.unidad ?? ya.unidad, precioVenta: p.precioVenta,
       categoriaId: (await categoria(p.categoria)) ?? ya.categoriaId, costo: p.costo ?? ya.costo, stockMinimo: p.stockMinimo || ya.stockMinimo });
+    if (comoConteo && p.contado !== null) {
+      // contra lo que hay ahora (no lo de cuando se revisó el archivo): el ajuste es la diferencia
+      const dif = Math.round((p.contado - (await stockDe(db, ya.id))) * 1000) / 1000;
+      if (dif !== 0) {
+        await agregarMovimiento(db, { tipo: 'AJUSTE', productoId: ya.id, cantidad: dif, usuarioId: quien.id, motivo: 'Conteo desde Excel' });
+        ajustados++;
+      }
+    }
   }
-  return { creados: a.nuevos.length, actualizados: a.actualizar.length };
+  return { creados: a.nuevos.length, actualizados: a.actualizar.length, ajustados };
 }
 
 /** «2027-03-30», «30/03/2027», «30-3-27» o una fecha de Excel (número de días) → 'AAAA-MM-DD'. */

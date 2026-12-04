@@ -15,6 +15,7 @@ import { compartirArchivo, escogerArchivo, TIPO_XLSX } from '../plataforma/archi
 import { compartirTexto } from '../plataforma/compartir';
 import { achicarLogo } from '../plataforma/fotos';
 import { textoError, useApp } from './contexto';
+import { sincronizarAhora } from './sincronizarAhora';
 import { Pagina } from './Mas';
 
 // ---------------------------------------------------------------- Comprobante
@@ -241,6 +242,7 @@ export function ImportarProductos() {
   const [archivo, setArchivo] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [comoConteo, setComoConteo] = useState(false);
 
   async function plantilla() {
     try {
@@ -261,9 +263,15 @@ export function ImportarProductos() {
     if (!analisis) return;
     setOcupado(true);
     try {
-      const r = await aplicarImportacion(db, usuario, analisis);
+      if (comoConteo) {
+        // el conteo se compara con lo último: primero se trae lo que vendió el otro celular
+        try { await sincronizarAhora(db); } catch {
+          if (!window.confirm('No se pudo actualizar con la nube. El conteo se comparará con el inventario de este celular, que puede estar atrasado. ¿Seguir?')) return;
+        }
+      }
+      const r = await aplicarImportacion(db, usuario, analisis, { comoConteo });
       await recargarCatalogo();
-      avisar(`Listo: ${r.creados} producto(s) nuevo(s) y ${r.actualizados} actualizado(s).`);
+      avisar(`Listo: ${r.creados} producto(s) nuevo(s) y ${r.actualizados} actualizado(s)${r.ajustados ? `; ${r.ajustados} con la cantidad ajustada` : ''}.`);
       irA('productos');
     } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
   }
@@ -277,6 +285,7 @@ export function ImportarProductos() {
             <TituloSeccion>Cómo se hace</TituloSeccion>
             <ol className="flex list-decimal flex-col gap-1 pl-5 text-[14px]">
               <li>Descargue la plantilla y llénela en Excel (o use su propia lista).</li>
+              <li>También sirve el <b>Excel que saca esta app</b> en «Exportar a Excel»: se lee la hoja «Inventario». Cambie ahí los precios y vuelva a cargarlo.</li>
               <li>Sirve tal cual el <b>productos.csv que saca DomiRuta</b>. Columnas: nombre, codigo, unidad (und, lb o kg), precio_venta, precio_compra, stock, minimo y categoria. Solo el nombre y el precio son obligatorios.</li>
               <li>Escoja el archivo: primero se revisa y usted confirma.</li>
             </ol>
@@ -295,8 +304,27 @@ export function ImportarProductos() {
               <dt className={analisis.errores.length ? 'text-error' : ''}>Filas con problemas</dt>
               <dd className={`text-right font-semibold ${analisis.errores.length ? 'text-error' : ''}`}>{analisis.errores.length}</dd>
             </dl>
-            {analisis.actualizar.length > 0 && <p className="mt-2 text-[13px] text-suave">A los que ya existen se les cambia el precio, la categoría y el costo; la cantidad que hay no se toca.</p>}
+            {analisis.actualizar.length > 0 && (
+              <p className="mt-2 text-[13px] text-suave">A los que ya existen se les cambia el nombre, el precio, la categoría, el costo y el mínimo.
+                {!comoConteo && <b className="text-texto"> La cantidad que hay no se toca.</b>}</p>
+            )}
           </Tarjeta>
+          {analisis.cantidadDistinta > 0 && (
+            <Tarjeta className="flex flex-col gap-2">
+              <p className="text-[14px]" data-prueba="cantidad-distinta">En <b>{analisis.cantidadDistinta}</b> producto{analisis.cantidadDistinta === 1 ? '' : 's'} que ya existe{analisis.cantidadDistinta === 1 ? '' : 'n'}, la cantidad del archivo es distinta a la de la app.</p>
+              <ul className="flex max-h-32 flex-col gap-0.5 overflow-y-auto text-[13px]">
+                {analisis.actualizar.filter((p) => p.contado !== null && Math.round((p.contado - (p.hayHoy ?? 0)) * 1000) !== 0).slice(0, 8).map((p) => (
+                  <li key={p.fila} className="flex justify-between gap-2"><span className="truncate">{p.nombre}</span>
+                    <span className="shrink-0 text-suave">app {String(p.hayHoy ?? 0).replace('.', ',')} → archivo <b className="text-texto">{String(p.contado).replace('.', ',')}</b></span></li>
+                ))}
+              </ul>
+              <label className="flex min-h-11 items-start gap-2">
+                <input type="checkbox" checked={comoConteo} onChange={(e) => setComoConteo(e.target.checked)} className="mt-0.5 h-5 w-5 accent-azul" />
+                <span>Usar la cantidad del archivo como conteo
+                  <span className="block text-[13px] text-suave">Solo si la contó hoy en la tienda. Queda como un ajuste de inventario, igual que al contar a mano.</span></span>
+              </label>
+            </Tarjeta>
+          )}
           {analisis.errores.length > 0 && (
             <Tarjeta>
               <TituloSeccion>Estas filas no se cargan</TituloSeccion>

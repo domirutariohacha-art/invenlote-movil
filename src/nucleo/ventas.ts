@@ -4,7 +4,7 @@ import { nuevoId } from './ids';
 import { pesos } from './pesos';
 import { ahora } from './tiempo';
 import { exigirCelularAdmin, guardarAjuste, leerAjuste, tiendaId } from './ajustes';
-import { agregarMovimiento } from './productos';
+import { agregarMovimiento, stockDe } from './productos';
 import { revisarCupo } from './clientes';
 import type { Usuario } from './usuarios';
 
@@ -68,6 +68,37 @@ async function siguienteNumero(db: Db): Promise<string> {
 }
 
 /** Guarda la venta completa (venta, líneas, pagos y salida de inventario) o nada. */
+const UNI: Record<string, string> = { UND: '', LB: ' lb', KG: ' kg' };
+/** «3», «2,5 lb». */
+export const cantidadConUnidad = (n: number, unidad: string) => `${String(Math.round(n * 1000) / 1000).replace('.', ',')}${UNI[unidad] ?? ''}`;
+
+/** El aviso cuando no alcanza: «No queda Aceite» o «Solo quedan 3 de Aceite». */
+export function textoNoAlcanza(nombre: string, hay: number, unidad: string): string {
+  return hay <= 0 ? `No queda ${nombre}. Si llegó mercancía, regístrela primero.` : `Solo quedan ${cantidadConUnidad(hay, unidad)} de ${nombre}.`;
+}
+
+/**
+ * Lo que lleva la venta, producto por producto, contra lo que hay. Devuelve el primer producto que no alcanza
+ * (o null si todo alcanza). `hayDe` dice cuánto hay de cada producto.
+ */
+export function primeroQueNoAlcanza(carrito: Carrito, hayDe: (productoId: string) => number | undefined, antes?: Carrito): string | null {
+  // con `antes`, solo se mira lo que subió (quitar o bajar siempre se deja, aunque ya se hubiera pasado)
+  const tenia = new Map<string, number>();
+  for (const l of antes?.lineas ?? []) tenia.set(l.productoId, (tenia.get(l.productoId) ?? 0) + l.cantidad);
+  const pide = new Map<string, { cantidad: number; nombre: string; unidad: string }>();
+  for (const l of carrito.lineas) {
+    const x = pide.get(l.productoId) ?? { cantidad: 0, nombre: l.nombre, unidad: l.unidad };
+    x.cantidad = Math.round((x.cantidad + l.cantidad) * 1000) / 1000;
+    pide.set(l.productoId, x);
+  }
+  for (const [id, x] of pide) {
+    const hay = hayDe(id);
+    if (antes && x.cantidad <= Math.round((tenia.get(id) ?? 0) * 1000) / 1000) continue;
+    if (hay !== undefined && x.cantidad > Math.round(hay * 1000) / 1000) return textoNoAlcanza(x.nombre, hay, x.unidad);
+  }
+  return null;
+}
+
 export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: Carrito, pagos: Pago[],
   clienteId: string | null = null): Promise<Venta> {
   if (carrito.vacio()) throw new Error('No hay productos en la venta');
@@ -80,6 +111,11 @@ export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: C
   const t = ahora();
   const tienda = await tiendaId(db);
   return db.transaccion(async (db) => {
+    // no se vende lo que no hay: se revisa contra el inventario de ahora (pudo venderse lo último en otra venta)
+    const hay = new Map<string, number>();
+    for (const id of new Set(carrito.lineas.map((l) => l.productoId))) hay.set(id, await stockDe(db, id));
+    const falta = primeroQueNoAlcanza(carrito, (id) => hay.get(id));
+    if (falta) throw new Error(falta);
     if (fiado > 0) await revisarCupo(db, clienteId!, fiado);
     const v: Venta = {
       id: nuevoId(), numero: await siguienteNumero(db), turnoId, usuarioId: quien.id, fecha: t, total,

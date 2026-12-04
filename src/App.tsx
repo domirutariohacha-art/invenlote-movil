@@ -15,6 +15,7 @@ import Vincular from './pantallas/Vincular';
 import EntrarPin from './pantallas/EntrarPin';
 import Principal from './pantallas/Principal';
 import { sincronizarAhora } from './pantallas/sincronizarAhora';
+import { usarSincronizacionAutomatica } from './pantallas/sincronizacionAuto';
 import { Cubo, Mensaje } from './componentes/ui';
 
 type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino }
@@ -114,6 +115,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   return (
     <Contexto.Provider value={ctx}>
       <Principal />
+      <SincronizaSola db={db} usuario={fase.usuario} alBajarAlgo={() => void recargarCatalogo(fase.usuario)} />
       {aviso && (
         <div role="status" style={{ bottom: 'calc(80px + var(--sab))', left: 'calc(12px + var(--sal))', right: 'calc(12px + var(--sar))' }}
           className={`fixed z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg
@@ -121,4 +123,11 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
       )}
     </Contexto.Provider>
   );
+}
+
+/** Mientras alguien esté adentro, la app se junta sola con la nube (en la tienda de ejemplo no hay nube). */
+function SincronizaSola({ db, usuario, alBajarAlgo }: { db: Db; usuario: Usuario; alBajarAlgo: () => void }) {
+  const demo = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
+  usarSincronizacionAutomatica(db, usuario, alBajarAlgo, !demo);
+  return null;
 }

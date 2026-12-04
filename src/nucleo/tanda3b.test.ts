@@ -100,7 +100,7 @@ describe('importar productos', () => {
     const a = await analizarImportacion(t.db, t.dueno, filas);
     expect(a.errores).toEqual([]);
     expect(a.nuevos).toHaveLength(194);
-    expect(await aplicarImportacion(t.db, t.dueno, a)).toEqual({ creados: 194, actualizados: 0 });
+    expect(await aplicarImportacion(t.db, t.dueno, a)).toEqual({ creados: 194, actualizados: 0, ajustados: 0 });
     const lista = await listarProductos(t.db, t.dueno);
     // el 0 del comienzo del código se conserva; el costo 0 queda «sin costo»
     expect(lista.find((p) => p.codigo === '0799192211430')).toMatchObject({ nombre: 'Aceite Mi Palma 3250 ml , Ref 900', precioVenta: 5500, costo: 4160, stock: 19, stockMinimo: 5 });
@@ -150,7 +150,7 @@ describe('importar productos', () => {
       ['Fríjol', '', 'granos', '', 4000, '', '', ''],
     ]);
     const r = await aplicarImportacion(t.db, t.dueno, a);
-    expect(r).toEqual({ creados: 2, actualizados: 1 });
+    expect(r).toEqual({ creados: 2, actualizados: 1, ajustados: 0 });
     const lista = await listarProductos(t.db, t.dueno);
     expect(lista.find((p) => p.id === arroz.id)).toMatchObject({ precioVenta: 2700, stock: 5 });
     const azucar = lista.find((p) => p.nombre === 'Azúcar')!;

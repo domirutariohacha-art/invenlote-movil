@@ -8,7 +8,8 @@ import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock
 import { Carrito } from '../nucleo/carrito';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import type { Producto } from '../nucleo/productos';
-import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, retomar } from '../nucleo/ventas';
+import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
+import { Permiso, puede } from '../nucleo/permisos';
 import { turnoAbierto, type Turno } from '../nucleo/turnos';
 import { hayEscaner } from '../plataforma/escaner';
 import { EscanerSeguido } from './EscanerSeguido';
@@ -34,7 +35,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const [error, setError] = useState('');
   const buscador = useRef<HTMLInputElement>(null);
   const [camara, setCamara] = useState(false);
-  const [agotado, setAgotado] = useState<{ p: Producto; paca: boolean } | null>(null);
+  const [agotado, setAgotado] = useState<{ p: Producto; texto: string } | null>(null);
   const [alertas, setAlertas] = useState<{ agotados: number; seAcaban: number }>({ agotados: 0, seAcaban: 0 });
   useEffect(() => { resumenAlertas(db, usuario).then((r) => setAlertas({ agotados: r.agotados.length, seAcaban: r.seAcaban.length })).catch(() => {}); }, [db, usuario, catalogo]);
   const [rapidos, setRapidos] = useState<{ id: string; nombre: string }[]>([]);
@@ -48,7 +49,8 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   }
   /** Agregar desde la cuadrícula (sin abrir el teclado). */
   function agregarDirecto(p: Producto) {
-    if (p.unidad !== 'UND') { setGrilla(null); setGranel(p); } else void cambio((c) => c.agregar(p));
+    if (queda(p) <= 0) return setAgotado({ p, texto: textoNoAlcanza(p.nombre, hayDe(p.id) ?? 0, p.unidad) });
+    if (p.unidad !== 'UND') { setGrilla(null); setGranel(p); } else vender((c) => c.agregar(p), p);
   }
   useEffect(() => { rapidosSinCodigo(db, 10).then(setRapidos).catch(() => {}); }, [db, catalogo]);
   const conCamara = hayEscaner() || (import.meta.env.DEV && location.search.includes('demo')); // en pruebas se muestra igual
@@ -58,15 +60,34 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     leerCarritoActual(db).then(setCarrito); // si la app se cerró a mitad de una venta, se recupera
   }, [db, usuario]);
 
-  const cambio = async (f: (c: Carrito) => void) => {
+  /** Cuánto hay de un producto según este celular (sin contar lo que va en la venta). */
+  const hayDe = (id: string) => (catalogo.deId(id) as ProductoConStock | undefined)?.stock;
+
+  /**
+   * Cambia la venta. Si con el cambio se pide más de lo que hay, no se hace y devuelve el aviso
+   * («Solo quedan 3 de Aceite»). Quitar o bajar siempre se puede.
+   */
+  const aplicar = (f: (c: Carrito) => void): string | null => {
+    const antes = Carrito.deJson(carrito.aJson());
+    let problema: string | null = null;
     try {
       f(carrito);
-      setError('');
+      problema = primeroQueNoAlcanza(carrito, hayDe, antes);
     } catch (e) {
-      setError(textoError(e));
+      problema = textoError(e);
     }
+    if (problema) carrito.lineas = antes.lineas;
+    setError(problema ?? '');
     setVersion((v) => v + 1);
-    await guardarCarritoActual(db, carrito);
+    void guardarCarritoActual(db, carrito);
+    return problema;
+  };
+  const cambio = async (f: (c: Carrito) => void) => { aplicar(f); };
+  /** Agregar un producto: si no alcanza, sale la hoja de «No hay» (con el botón para registrar lo que llegó). */
+  const vender = (f: (c: Carrito) => void, p: Producto) => {
+    const problema = aplicar(f);
+    if (problema && !/^Escoja|^La cantidad/.test(problema)) { setError(''); setAgotado({ p, texto: problema }); }
+    return problema;
   };
 
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 20) : []), [texto, catalogo]);
@@ -74,12 +95,17 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   /** Lo que hay de un producto en este momento (lo que había menos lo que ya va en esta venta). */
   const queda = (p: Producto) => ((p as ProductoConStock).stock ?? Infinity) - carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + l.cantidad, 0);
 
-  function escoger(p: Producto, paca = false, confirmado = false) {
+  function escoger(p: Producto, paca = false) {
     setTexto('');
-    if (!confirmado && queda(p) <= 0) return setAgotado({ p, paca }); // no hay en el inventario: se pregunta
-    if (paca) void cambio((c) => c.agregarPaca(p));
-    else if (p.unidad !== 'UND') setGranel(p);
-    else void cambio((c) => c.agregar(p));
+    // no se vende lo que no hay: sale el aviso (y quien puede, registra ahí mismo lo que llegó)
+    if (queda(p) <= 0) return setAgotado({ p, texto: textoNoAlcanza(p.nombre, hayDe(p.id) ?? 0, p.unidad) });
+    if (paca) {
+      if (p.paca && queda(p) < p.paca) {
+        return setAgotado({ p, texto: `Solo quedan ${String(queda(p)).replace('.', ',')} de ${p.nombre}: no alcanza para la paca de ${p.paca}.` });
+      }
+      vender((c) => c.agregarPaca(p), p);
+    } else if (p.unidad !== 'UND') setGranel(p);
+    else vender((c) => c.agregar(p), p);
     buscador.current?.focus();
   }
 
@@ -139,7 +165,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               <li key={p.id}>
                 <BotonProducto alTocar={() => escoger(p)} alMantener={() => void abrirFicha(p)} className="flex min-h-14 w-full items-center gap-3 border-b border-linea px-2 py-1.5 text-left">
                   <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={40} />
-                  <span className="flex-1">{p.nombre}{queda(p) <= 0 && <b className="ml-2 text-[12px] text-error">Agotado</b>}</span>
+                  <span className={`flex-1 ${queda(p) <= 0 ? 'text-suave' : ''}`}>{p.nombre}{queda(p) <= 0 && <b className="ml-2 text-[12px] text-error">Agotado</b>}</span>
                   <span className="font-semibold">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[12px] text-suave">/{UNIDAD[p.unidad]}</span>}</span>
                 </BotonProducto>
               </li>
@@ -163,8 +189,8 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
                 const p = catalogo.todos().find((x) => x.id === r.id);
                 return p && (
                   <BotonProducto key={r.id} alTocar={() => escoger(p)} alMantener={() => void abrirFicha(p)}
-                    className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border border-linea bg-white py-1 pr-3 pl-1 text-[14px] font-semibold">
-                    <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={36} /> {p.nombre}
+                    className={`flex min-h-12 shrink-0 items-center gap-2 rounded-m border border-linea bg-white py-1 pr-3 pl-1 text-[14px] font-semibold ${queda(p) <= 0 ? 'opacity-50' : ''}`}>
+                    <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={36} /> {p.nombre}{queda(p) <= 0 && <span className="text-[12px] text-error">Agotado</span>}
                   </BotonProducto>
                 );
               })}
@@ -219,11 +245,18 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
       </div>
 
       {agotado && (
-        <Hoja titulo="No hay en el inventario" alCerrar={() => setAgotado(null)}>
-          <p className="text-[15px]">Según la app no queda <b>{agotado.p.nombre}</b>. A veces hay en la bodega y no se ha registrado lo que llegó.</p>
+        <Hoja titulo="No alcanza el inventario" alCerrar={() => setAgotado(null)}>
+          <p className="text-[15px]" data-prueba="no-alcanza">{agotado.texto}</p>
+          <p className="mt-2 text-[14px] text-suave">
+            {puede(usuario, Permiso.EDITAR_PRODUCTOS)
+              ? 'Si hay en la bodega, registre lo que llegó y después véndalo.'
+              : 'Si hay en la bodega, pídale a la administradora que registre lo que llegó.'}
+          </p>
           <div className="mt-3 flex flex-col gap-2">
-            <Boton variante="secundario" ancho onClick={() => { const a = agotado; setAgotado(null); escoger(a.p, a.paca, true); }}>Vender igual</Boton>
-            <Boton variante="texto" ancho onClick={() => setAgotado(null)}>No vender</Boton>
+            {puede(usuario, Permiso.EDITAR_PRODUCTOS) && (
+              <Boton variante="secundario" ancho onClick={() => { const a = agotado; setAgotado(null); setGrilla(null); void abrirFicha(a.p); }}>Registrar lo que llegó</Boton>
+            )}
+            <Boton variante="texto" ancho onClick={() => setAgotado(null)}>Entendido</Boton>
           </div>
         </Hoja>
       )}
@@ -236,10 +269,12 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               const llevo = carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
               return (
                 <BotonProducto key={p.id} alTocar={() => agregarDirecto(p)} alMantener={() => { setGrilla(null); void abrirFicha(p); }}
-                  className="relative flex flex-col items-center gap-1 rounded-m border border-linea bg-white p-1.5 text-center">
+                  className={`relative flex flex-col items-center gap-1 rounded-m border border-linea bg-white p-1.5 text-center ${queda(p) <= 0 && llevo === 0 ? 'opacity-50' : ''}`}>
                   <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={64} />
                   <span className="line-clamp-2 text-[12.5px] leading-tight font-semibold">{p.nombre}</span>
-                  <span className="text-[13px] text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && `/${UNIDAD[p.unidad]}`}</span>
+                  {queda(p) <= 0 && llevo === 0
+                    ? <span className="text-[13px] font-semibold text-error">Agotado</span>
+                    : <span className="text-[13px] text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && `/${UNIDAD[p.unidad]}`}</span>}
                   {llevo > 0 && <span className="absolute top-1 right-1 grid h-6 min-w-6 place-items-center rounded-full bg-naranja px-1 text-[12px] font-bold text-texto" aria-label={`Lleva ${cant(llevo)}`}>{cant(llevo)}</span>}
                 </BotonProducto>
               );
@@ -260,25 +295,32 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
 
       {camara && (
         <EscanerSeguido carrito={carrito} alCerrar={() => setCamara(false)}
-          alAgregar={(p) => void cambio((c) => c.agregar(p))}
-          alAgregarPaca={(p) => void cambio((c) => c.agregarPaca(p))}
-          alCambiar={(f) => void cambio(f)}
-          alGranel={(p) => { setCamara(false); setGranel(p); }}
+          alAgregar={(p) => aplicar((c) => c.agregar(p))}
+          alAgregarPaca={(p) => aplicar((c) => c.agregarPaca(p))}
+          alCambiar={(f) => aplicar(f)}
+          alGranel={(p) => { setCamara(false); if (queda(p) <= 0) setAgotado({ p, texto: textoNoAlcanza(p.nombre, hayDe(p.id) ?? 0, p.unidad) }); else setGranel(p); }}
           alCobrar={() => { setCamara(false); setCobrando(true); }} />
       )}
 
-      {granel && <HojaGranel p={granel} alCerrar={() => setGranel(null)}
-        alAgregar={(modo, n) => { void cambio((c) => (modo === 'valor' ? c.agregarPorValor(granel, n) : c.agregar(granel, n))); setGranel(null); }} />}
+      {granel && <HojaGranel p={granel} hay={queda(granel)} alCerrar={() => setGranel(null)}
+        alAgregar={(modo, n) => {
+          const problema = aplicar((c) => (modo === 'valor' ? c.agregarPorValor(granel, n) : c.agregar(granel, n)));
+          if (!problema) setGranel(null);
+          else setError('');
+          return problema;
+        }} />}
 
       {editando !== null && carrito.lineas[editando] && (
         <HojaLinea linea={carrito.lineas[editando]} alCerrar={() => setEditando(null)}
           alQuitar={() => { void cambio((c) => c.quitar(editando)); setEditando(null); }}
           alGuardar={(cantidad, descuento) => {
-            void cambio((c) => {
+            const problema = aplicar((c) => {
               if (cantidad !== c.lineas[editando].cantidad) c.cambiarCantidad(editando, cantidad);
               c.descuento(editando, descuento);
             });
-            setEditando(null);
+            if (!problema) setEditando(null);
+            else setError('');
+            return problema;
           }} />
       )}
 
@@ -318,13 +360,14 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   );
 }
 
-function HojaGranel({ p, alCerrar, alAgregar }: { p: Producto; alCerrar: () => void; alAgregar: (modo: 'valor' | 'cantidad', n: number) => void }) {
+function HojaGranel({ p, hay, alCerrar, alAgregar }: { p: Producto; hay: number; alCerrar: () => void; alAgregar: (modo: 'valor' | 'cantidad', n: number) => string | null }) {
   const [modo, setModo] = useState<'valor' | 'cantidad'>('valor');
   const [valor, setValor] = useState('');
+  const [problema, setProblema] = useState<string | null>(null);
   const n = modo === 'valor' ? leerPesos(valor) : Number(valor.replace(',', '.'));
   return (
     <Hoja titulo={p.nombre} alCerrar={alCerrar}>
-      <p className="mb-3 text-[14px] text-suave">{pesos(p.precioVenta)} la {UNIDAD[p.unidad] === 'lb' ? 'libra' : 'unidad de ' + UNIDAD[p.unidad]}</p>
+      <p className="mb-3 text-[14px] text-suave">{pesos(p.precioVenta)} la {UNIDAD[p.unidad] === 'lb' ? 'libra' : 'unidad de ' + UNIDAD[p.unidad]} · quedan {cant(Math.max(0, hay))} {UNIDAD[p.unidad]}</p>
       <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo lo pide">
         {(['valor', 'cantidad'] as const).map((m) => (
           <button key={m} role="radio" aria-checked={modo === m} onClick={() => { setModo(m); setValor(''); }}
@@ -334,16 +377,18 @@ function HojaGranel({ p, alCerrar, alAgregar }: { p: Producto; alCerrar: () => v
         ))}
       </div>
       <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad'} value={valor} autoFocus
-        inputMode={modo === 'valor' ? 'numeric' : 'decimal'} onChange={(e) => setValor(e.target.value)}
+        inputMode={modo === 'valor' ? 'numeric' : 'decimal'} onChange={(e) => { setValor(e.target.value); setProblema(null); }}
         nota={modo === 'valor' && n > 0 ? `Son ${cant(Math.round((n / p.precioVenta) * 1000) / 1000)} ${UNIDAD[p.unidad]}` : undefined} />
-      <Boton variante="principal" ancho className="mt-4" disabled={!(n > 0)} onClick={() => alAgregar(modo, n)}>Agregar</Boton>
+      {problema && <div className="mt-3"><Mensaje tipo="error">{problema}</Mensaje></div>}
+      <Boton variante="principal" ancho className="mt-4" disabled={!(n > 0)} onClick={() => setProblema(alAgregar(modo, n))}>Agregar</Boton>
     </Hoja>
   );
 }
 
 function HojaLinea({ linea, alCerrar, alGuardar, alQuitar }:
-  { linea: Carrito['lineas'][number]; alCerrar: () => void; alGuardar: (c: number, d: number) => void; alQuitar: () => void }) {
+  { linea: Carrito['lineas'][number]; alCerrar: () => void; alGuardar: (c: number, d: number) => string | null; alQuitar: () => void }) {
   const [cantidad, setCantidad] = useState(cant(linea.cantidad));
+  const [problema, setProblema] = useState<string | null>(null);
   const [descuento, setDescuento] = useState(linea.descuento ? String(linea.descuento) : '');
   const c = Number(cantidad.replace(',', '.'));
   return (
@@ -351,7 +396,8 @@ function HojaLinea({ linea, alCerrar, alGuardar, alQuitar }:
       <div className="flex flex-col gap-3">
         <Campo etiqueta={`Cantidad (${UNIDAD[linea.unidad]})`} value={cantidad} inputMode="decimal" onChange={(e) => setCantidad(e.target.value)} />
         <Campo etiqueta="Descuento en pesos" value={descuento} inputMode="numeric" onChange={(e) => setDescuento(e.target.value)} />
-        <Boton variante="principal" ancho disabled={!(c > 0)} onClick={() => alGuardar(c, leerPesos(descuento))}>Guardar</Boton>
+        {problema && <Mensaje tipo="error">{problema}</Mensaje>}
+        <Boton variante="principal" ancho disabled={!(c > 0)} onClick={() => setProblema(alGuardar(c, leerPesos(descuento)))}>Guardar</Boton>
         <Boton variante="peligro" ancho onClick={alQuitar}>Quitar de la venta</Boton>
       </div>
     </Hoja>
