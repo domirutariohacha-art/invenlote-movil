@@ -8,6 +8,22 @@
 <main><div class="caja">
 <h1>La caja y el inventario de la tienda, en el celular</h1>
 <p>InvenLote es una aplicación para Android hecha para las tiendas de barrio de Colombia. La tendera vende desde su celular y la administradora ve todo desde el suyo.</p>
+<div class="tarjeta descarga" id="descargar">
+<h2>Descargar InvenLote</h2>
+<p><a class="boton" href="https://github.com/domirutariohacha-art/invenlote-movil/releases/latest/download/InvenLote.apk">Descargar InvenLote para Android</a></p>
+<p class="suave" id="version">Siempre baja la versión más nueva.</p>
+<h3>Cómo se instala (solo la primera vez)</h3>
+<ol>
+<li>Toque el botón desde el celular donde la va a usar. Si Chrome dice que el archivo puede ser dañino, toque <b>«Descargar de todos modos»</b>.</li>
+<li>Abra el archivo descargado. Si Android pide permiso para instalar apps desde Chrome, actívelo y vuelva atrás.</li>
+<li>Toque <b>«Instalar»</b> y luego <b>«Abrir»</b>.</li>
+<li>Listo: las actualizaciones llegan solas dentro de la app (sale «Hay una versión nueva»). No hay que volver a esta página.</li>
+</ol>
+<div class="qr">
+<img src="qr.svg" alt="Código QR con el enlace de esta página" width="140" height="140">
+<p class="suave">¿Está viendo esto en un computador? Escanee el código con la cámara del celular para abrir esta página allá y descargar desde el celular.</p>
+</div>
+</div>
 <div class="tarjeta">
 <h2>Qué hace</h2>
 <ul>
@@ -23,5 +39,19 @@
 </div>
 <p class="suave">Lea la <a href="privacidad.html">política de privacidad</a> y las <a href="condiciones.html">condiciones del servicio</a>.</p>
 </div></main>
+<script>
+// la versión y el tamaño del APK más nuevo, leídos de GitHub (si no hay internet, queda el texto de siempre)
+fetch('https://api.github.com/repos/domirutariohacha-art/invenlote-movil/releases/latest')
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (v) {
+    if (!v) return;
+    var apk = (v.assets || []).filter(function (a) { return /\.apk$/i.test(a.name); })[0];
+    var n = (v.tag_name || '').replace(/^v/, '');
+    var mb = apk ? ' · ' + (apk.size / 1048576).toFixed(0) + ' MB' : '';
+    var f = v.published_at ? ' · ' + new Date(v.published_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    document.getElementById('version').textContent = 'Versión 1.' + n + mb + f + '. Siempre baja la más nueva.';
+  })
+  .catch(function () {});
+</script>
 <footer><div class="caja">InvenLote · Contacto: <a href="mailto:domiruta.riohacha@gmail.com">domiruta.riohacha@gmail.com</a></div></footer>
 </body></html>
