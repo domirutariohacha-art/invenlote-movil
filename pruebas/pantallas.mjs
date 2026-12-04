@@ -282,6 +282,18 @@ await p.getByRole('dialog', { name: 'Pegar imagen' }).getByRole('button', { name
 await p.locator('[data-prueba=foto-pegada]').waitFor();
 await foto(p, '11b_pegar_imagen');
 await p.getByRole('button', { name: 'Usar esta foto' }).click();
+// cambio de fondo: se le quita el fondo (en la tienda de ejemplo se simula) y se escoge entre las dos
+await p.locator('[data-prueba=foto-sin-fondo]').waitFor();
+await foto(p, '11c_sin_fondo');
+const pixeles = await p.locator('[data-prueba=foto-sin-fondo]').evaluate((img) => {
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  return { esquina: [...g.getImageData(3, 3, 1, 1).data], centro: [...g.getImageData(c.width / 2, c.height / 2, 1, 1).data], lado: c.width };
+});
+assert.equal(pixeles.lado, 320);
+assert.ok(pixeles.esquina.slice(0, 3).every((v) => v > 245), `fondo blanco: ${pixeles.esquina}`);
+assert.ok(pixeles.centro[0] > 220 && pixeles.centro[2] < 80, `el producto conserva su color: ${pixeles.centro}`);
+await p.getByRole('button', { name: 'Usar sin fondo' }).click();
 assert.ok((await p.locator('fieldset img').first().getAttribute('src')).startsWith('data:image/jpeg'), 'quedó en JPEG');
 await p.getByLabel('Enlace de la imagen').count().then((n) => assert.equal(n, 0));
 // un texto que no es enlace avisa claro

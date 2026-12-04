@@ -1,21 +1,26 @@
 // Foto del producto: galería, cámara o pegar lo copiado (imagen o enlace). Todo queda como JPEG dentro del producto.
-import { useState } from 'react';
+// En Android se le quita el fondo y el producto queda sobre blanco; la persona ve las dos y escoge.
+import { useEffect, useState } from 'react';
 import { Boton, Hoja, Mensaje } from './ui';
 import { IconoDR } from './iconos';
-import { desdeCamara, desdeGaleria, desdePegado, desdePortapapeles, desdeTexto } from '../plataforma/imagenes';
+import { desdeCamara, desdeGaleria, desdePegado, desdePortapapeles, desdeTexto, type Imagen } from '../plataforma/imagenes';
+import { puedeQuitarFondo, quitarFondo, usarEstadoHerramienta } from '../plataforma/fondo';
 
 const textoError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function FotoEditor({ foto, alCambiar, alError }: { foto: string; alCambiar: (foto: string) => void; alError: (m: string) => void }) {
   const [pegando, setPegando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [sinFondo, setSinFondo] = useState<Imagen | null>(null);
 
-  async function usar(f: () => Promise<string | null>) {
+  /** Llegó una foto: en Android se ofrece quitarle el fondo; si no, se usa tal cual. */
+  const recibir = (img: Imagen) => (puedeQuitarFondo() ? setSinFondo(img) : alCambiar(img.foto));
+  async function usar(f: () => Promise<Imagen | null>) {
     alError('');
     setOcupado(true);
     try {
       const nueva = await f();
-      if (nueva) alCambiar(nueva);
+      if (nueva) recibir(nueva);
     } catch (e) { alError(textoError(e)); } finally { setOcupado(false); }
   }
   const boton = 'flex min-h-11 items-center gap-2 text-left font-semibold text-azul disabled:opacity-50';
@@ -32,19 +37,20 @@ export function FotoEditor({ foto, alCambiar, alError }: { foto: string; alCambi
       </button>
       {ocupado && <span className="text-[13px] text-suave">Preparando la foto…</span>}
       {foto && !ocupado && <button type="button" className="min-h-9 text-left text-[14px] text-error" onClick={() => alCambiar('')}>Quitar foto</button>}
-      {pegando && <HojaPegar alCerrar={() => setPegando(false)} alListo={(f) => { alCambiar(f); setPegando(false); }} />}
+      {pegando && <HojaPegar alCerrar={() => setPegando(false)} alListo={(f) => { setPegando(false); recibir(f); }} />}
+      {sinFondo && <HojaSinFondo imagen={sinFondo} alCerrar={() => setSinFondo(null)} alUsar={(f) => { setSinFondo(null); alCambiar(f); }} />}
     </div>
   );
 }
 
 /** Pegar lo que se copió en el navegador: la imagen («Copiar imagen») o su dirección. */
-function HojaPegar({ alCerrar, alListo }: { alCerrar: () => void; alListo: (foto: string) => void }) {
+function HojaPegar({ alCerrar, alListo }: { alCerrar: () => void; alListo: (foto: Imagen) => void }) {
   const [enlace, setEnlace] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const [vista, setVista] = useState<string | null>(null);
+  const [vista, setVista] = useState<Imagen | null>(null);
 
-  async function probar(f: () => Promise<string | null>) {
+  async function probar(f: () => Promise<Imagen | null>) {
     setError('');
     setOcupado(true);
     try {
@@ -58,7 +64,7 @@ function HojaPegar({ alCerrar, alListo }: { alCerrar: () => void; alListo: (foto
     <Hoja titulo="Pegar imagen" alCerrar={alCerrar}>
       {vista ? (
         <div className="flex flex-col items-center gap-3">
-          <img src={vista} alt="Foto pegada" className="h-40 w-40 rounded-m object-cover" data-prueba="foto-pegada" />
+           <img src={vista.foto} alt="Foto pegada" className="h-40 w-40 rounded-m object-cover" data-prueba="foto-pegada" />
           <Boton variante="principal" ancho onClick={() => alListo(vista)}>Usar esta foto</Boton>
           <Boton variante="texto" ancho onClick={() => setVista(null)}>Pegar otra</Boton>
         </div>
@@ -83,6 +89,47 @@ function HojaPegar({ alCerrar, alListo }: { alCerrar: () => void; alListo: (foto
           {error && <Mensaje tipo="error">{error}</Mensaje>}
         </div>
       )}
+    </Hoja>
+  );
+}
+
+/** Se le quita el fondo a la foto y se muestran las dos: la persona escoge (a veces el recorte sale mal). */
+function HojaSinFondo({ imagen, alCerrar, alUsar }: { imagen: Imagen; alCerrar: () => void; alUsar: (foto: string) => void }) {
+  const herramienta = usarEstadoHerramienta();
+  const [limpia, setLimpia] = useState<string | null>(null);
+  const [problema, setProblema] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    quitarFondo(imagen.grande)
+      .then((f) => { if (!vivo) return; if (f) setLimpia(f); else setProblema('No se encontró el producto en la foto. Pruebe con el producto más cerca y con luz.'); })
+      .catch((e) => { if (vivo) setProblema(textoError(e)); });
+    return () => { vivo = false; };
+  }, [imagen.grande]);
+
+  const cuadro = 'h-36 w-36 rounded-m border border-linea object-cover';
+  return (
+    <Hoja titulo="Foto del producto" alCerrar={alCerrar}>
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          <figure className="m-0 flex flex-col items-center gap-1">
+            {limpia
+              ? <img src={limpia} alt="Producto sin fondo" className={`${cuadro} bg-white`} data-prueba="foto-sin-fondo" />
+              : <div className={`${cuadro} grid place-items-center bg-fondo p-2 text-center text-[13px] text-suave`} aria-live="polite">
+                  {problema ? 'No se pudo' : herramienta.cual === 'bajando'
+                    ? `Descargando la herramienta (solo la primera vez)… ${herramienta.avance ?? 0} %`
+                    : 'Quitando el fondo…'}
+                </div>}
+            <figcaption className="text-[13px] font-semibold">Sin fondo</figcaption>
+          </figure>
+          <figure className="m-0 flex flex-col items-center gap-1">
+            <img src={imagen.foto} alt="Foto original" className={cuadro} />
+            <figcaption className="text-[13px] font-semibold text-suave">Original</figcaption>
+          </figure>
+        </div>
+        {problema && <Mensaje tipo="error">{problema}</Mensaje>}
+        <Boton variante="principal" ancho disabled={!limpia} onClick={() => limpia && alUsar(limpia)}>Usar sin fondo</Boton>
+        <Boton variante="texto" ancho onClick={() => alUsar(imagen.foto)}>Dejar la original</Boton>
+      </div>
     </Hoja>
   );
 }

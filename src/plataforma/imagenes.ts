@@ -4,18 +4,19 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Camera } from '@capacitor/camera';
 import { Clipboard } from '@capacitor/clipboard';
 import { extraerEnlaceImagen, imagenDePagina } from '../nucleo/enlaces';
-import { achicarDesdeUrl, achicarFoto } from './fotos';
+import { prepararDesdeArchivo, prepararImagen, type Imagen } from './fotos';
+export type { Imagen } from './fotos';
 
 const nativo = () => Capacitor.isNativePlatform();
 const cancelado = (e: unknown) => /cancel|canceled|cancelled|no image|no se escog/i.test(String((e as Error)?.message ?? e));
 
 /** Galería de fotos de Android (no «Archivos»). null si la persona no escogió nada. */
-export async function desdeGaleria(): Promise<string | null> {
+export async function desdeGaleria(): Promise<Imagen | null> {
   if (!nativo()) return elegirArchivoWeb();
   try {
     const { results } = await Camera.chooseFromGallery({ limit: 1, quality: 85, targetWidth: 900, targetHeight: 900 });
     const r = results[0];
-    return r?.webPath ? achicarDesdeUrl(r.webPath) : null;
+    return r?.webPath ? prepararImagen(r.webPath) : null;
   } catch (e) {
     if (cancelado(e)) return null;
     throw e;
@@ -23,66 +24,66 @@ export async function desdeGaleria(): Promise<string | null> {
 }
 
 /** Tomar la foto con la cámara. */
-export async function desdeCamara(): Promise<string | null> {
+export async function desdeCamara(): Promise<Imagen | null> {
   if (!nativo()) return elegirArchivoWeb('environment');
   try {
     const r = await Camera.takePhoto({ quality: 85, targetWidth: 900, targetHeight: 900, correctOrientation: true });
-    return r.webPath ? achicarDesdeUrl(r.webPath) : null;
+    return r.webPath ? prepararImagen(r.webPath) : null;
   } catch (e) {
     if (cancelado(e)) return null;
     throw e;
   }
 }
 
-function elegirArchivoWeb(captura?: string): Promise<string | null> {
+function elegirArchivoWeb(captura?: string): Promise<Imagen | null> {
   return new Promise((ok, mal) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
     if (captura) input.setAttribute('capture', captura);
-    input.onchange = () => { const f = input.files?.[0]; if (!f) ok(null); else achicarFoto(f).then(ok, mal); };
+    input.onchange = () => { const f = input.files?.[0]; if (!f) ok(null); else prepararDesdeArchivo(f).then(ok, mal); };
     input.oncancel = () => ok(null);
     input.click();
   });
 }
 
 /** Lo que haya en el portapapeles: una imagen copiada o un enlace. null si no hay nada que sirva. */
-export async function desdePortapapeles(): Promise<string | null> {
+export async function desdePortapapeles(): Promise<Imagen | null> {
   if (nativo()) {
     const { value } = await Clipboard.read();
     if (!value) return null;
     // «Copiar imagen» en Chrome deja una dirección content:// que la app puede abrir
-    if (/^content:\/\//i.test(value.trim())) return achicarDesdeUrl(Capacitor.convertFileSrc(value.trim()));
+    if (/^content:\/\//i.test(value.trim())) return prepararImagen(Capacitor.convertFileSrc(value.trim()));
     return desdeTexto(value);
   }
   try {
     for (const item of await navigator.clipboard.read()) {
       const tipo = item.types.find((t) => t.startsWith('image/'));
-      if (tipo) return achicarFoto(await item.getType(tipo));
+      if (tipo) return prepararDesdeArchivo(await item.getType(tipo));
     }
   } catch { /* sin permiso: se intenta como texto */ }
   return desdeTexto(await navigator.clipboard.readText().catch(() => ''));
 }
 
 /** Lo que se pegó en el recuadro (imagen o texto con el enlace). */
-export async function desdePegado(datos: DataTransfer): Promise<string | null> {
+export async function desdePegado(datos: DataTransfer): Promise<Imagen | null> {
   const archivo = [...datos.files].find((f) => f.type.startsWith('image/'))
     ?? [...datos.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
-  if (archivo) return achicarFoto(archivo);
+  if (archivo) return prepararDesdeArchivo(archivo);
   const html = datos.getData('text/html');
   const src = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
   return desdeTexto(src ?? datos.getData('text/plain'));
 }
 
 /** Un enlace (o texto que lo trae): se baja la imagen, se convierte y se guarda. */
-export async function desdeTexto(texto: string): Promise<string | null> {
+export async function desdeTexto(texto: string): Promise<Imagen | null> {
   const url = extraerEnlaceImagen(texto);
   if (!url) {
     if (texto.trim()) throw new Error('Lo copiado no es una imagen ni un enlace. En el navegador deje presionada la imagen y toque «Copiar imagen» o «Copiar dirección de la imagen».');
     return null;
   }
-  if (url.startsWith('data:')) return achicarDesdeUrl(url);
-  return achicarFoto(await bajar(url));
+  if (url.startsWith('data:')) return prepararImagen(url);
+  return prepararDesdeArchivo(await bajar(url));
 }
 
 async function bajar(url: string, intento = 0): Promise<Blob> {

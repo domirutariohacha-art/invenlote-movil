@@ -25,6 +25,34 @@ export async function achicarDesdeUrl(src: string, lado = 320): Promise<string> 
   return c.toDataURL('image/jpeg', 0.72);
 }
 
+/** La foto pequeña (la que se guarda) y una grande sin recortar (para quitarle el fondo si se quiere). */
+export interface Imagen { foto: string; grande: string }
+
+/** Las dos versiones de una vez: la de 320 px recortada al centro y una de hasta 900 px completa. */
+export async function prepararImagen(src: string): Promise<Imagen> {
+  const foto = await achicarDesdeUrl(src);
+  const img = await cargar(src);
+  const k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k));
+  c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return { foto, grande: c.toDataURL('image/jpeg', 0.9) };
+}
+
+export async function prepararDesdeArchivo(archivo: Blob): Promise<Imagen> {
+  if (archivo.type && !archivo.type.startsWith('image/')) throw new Error('Escoja una imagen');
+  const url = URL.createObjectURL(archivo);
+  try {
+    return await prepararImagen(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function achicarFoto(archivo: Blob, lado = 320): Promise<string> {
   if (archivo.type && !archivo.type.startsWith('image/')) throw new Error('Escoja una imagen');
   const url = URL.createObjectURL(archivo);

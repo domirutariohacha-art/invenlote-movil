@@ -14,6 +14,7 @@
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor-mlkit/barcode-scanning": "^8.2.2",
+    "@capacitor-mlkit/subject-segmentation": "8.2.2",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/camera": "^8.2.7",

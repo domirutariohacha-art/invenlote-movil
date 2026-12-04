@@ -16,6 +16,8 @@ import EntrarPin from './pantallas/EntrarPin';
 import Principal from './pantallas/Principal';
 import { sincronizarAhora } from './pantallas/sincronizarAhora';
 import { usarSincronizacionAutomatica } from './pantallas/sincronizacionAuto';
+import { prepararHerramienta } from './plataforma/fondo';
+import { Permiso, puede } from './nucleo/permisos';
 import { Cubo, Mensaje } from './componentes/ui';
 
 type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino }
@@ -129,5 +131,11 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
 function SincronizaSola({ db, usuario, alBajarAlgo }: { db: Db; usuario: Usuario; alBajarAlgo: () => void }) {
   const demo = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
   usarSincronizacionAutomatica(db, usuario, alBajarAlgo, !demo);
+  // la herramienta para quitar fondos de las fotos se descarga sola (una vez), para quien puede editar productos
+  useEffect(() => {
+    if (!puede(usuario, Permiso.EDITAR_PRODUCTOS)) return;
+    const r = window.setTimeout(() => void prepararHerramienta(), 15_000);
+    return () => window.clearTimeout(r);
+  }, [usuario]);
   return null;
 }
