@@ -12,7 +12,9 @@ const LADO_FINAL = 320; // como todas las fotos de productos
 
 const esDemo = () => import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
 /** ¿Este celular puede quitar fondos? (Android; en la tienda de ejemplo se simula para las pruebas.) */
-export const puedeQuitarFondo = () => (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') || esDemo();
+// Apagado por ahora en el celular: en algunos teléfonos la herramienta cierra la app al recibir la foto.
+const FONDO_EN_CELULAR = false;
+export const puedeQuitarFondo = () => (FONDO_EN_CELULAR && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') || esDemo();
 
 // ---------- la herramienta de Google: se descarga sola, una vez ----------
 
