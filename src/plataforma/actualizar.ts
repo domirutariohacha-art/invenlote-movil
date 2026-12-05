@@ -1,11 +1,11 @@
 // Actualizar InvenLote desde la misma app: se busca la última versión publicada en GitHub, se descarga el APK
 // y se abre el instalador de Android (Android siempre pide que la persona toque «Instalar»).
 import { useSyncExternalStore } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { App as AppCap } from '@capacitor/app';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { FileOpener } from '@capawesome-team/capacitor-file-opener';
-import { URL_ULTIMA, versionNueva, type Publicada, type VersionNueva } from '../nucleo/actualizar';
+import { URL_ULTIMA, URL_VERSION, versionNueva, type Publicada, type VersionNueva } from '../nucleo/actualizar';
 
 export const puedeActualizarse = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
@@ -24,6 +24,7 @@ let estado: EstadoActualizacion = { instalada: null, nueva: null, buscando: fals
 const oyentes = new Set<() => void>();
 const poner = (c: Partial<EstadoActualizacion>) => { estado = { ...estado, ...c }; for (const o of oyentes) o(); };
 export const usarActualizacion = () => useSyncExternalStore((o) => { oyentes.add(o); return () => oyentes.delete(o); }, () => estado);
+export const estadoActualizacion = () => estado;
 
 export async function versionInstalada(): Promise<number | null> {
   if (!puedeActualizarse()) return null;
@@ -34,18 +35,27 @@ export async function versionInstalada(): Promise<number | null> {
   } catch { return null; }
 }
 
+/** La última versión publicada: primero version.json (sin límite), si no existe, la API de GitHub. */
+async function leerPublicada(): Promise<Publicada | 'ninguna'> {
+  try {
+    const r = await CapacitorHttp.get({ url: `${URL_VERSION}?t=${Date.now()}`, connectTimeout: 15_000, readTimeout: 15_000 });
+    if (r.status === 200) return (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Publicada;
+  } catch { /* se prueba con la API */ }
+  const r = await CapacitorHttp.get({ url: URL_ULTIMA, headers: { Accept: 'application/vnd.github+json' }, connectTimeout: 15_000, readTimeout: 15_000 });
+  if (r.status === 404) return 'ninguna';
+  if (r.status !== 200) throw new Error(`GitHub respondió ${r.status}`);
+  return (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Publicada;
+}
+
 /** Busca si hay una versión más nueva. Sin internet no pasa nada (se busca otro rato). */
 export async function buscarVersionNueva(): Promise<VersionNueva | null> {
   if (!puedeActualizarse() || estado.buscando) return estado.nueva;
   poner({ buscando: true, problema: null });
   try {
     const instalada = await versionInstalada();
-    const control = new AbortController();
-    const reloj = window.setTimeout(() => control.abort(), 15_000);
-    const r = await fetch(URL_ULTIMA, { headers: { Accept: 'application/vnd.github+json' }, signal: control.signal }).finally(() => window.clearTimeout(reloj));
-    if (r.status === 404) { poner({ nueva: null, alDia: true }); return null; } // todavía no hay versiones publicadas
-    if (!r.ok) throw new Error(`GitHub respondió ${r.status}`);
-    const nueva = instalada === null ? null : versionNueva(instalada, (await r.json()) as Publicada);
+    const publicada = await leerPublicada();
+    if (publicada === 'ninguna') { poner({ nueva: null, alDia: true }); return null; } // todavía no hay versiones publicadas
+    const nueva = instalada === null ? null : versionNueva(instalada, publicada);
     poner({ nueva, alDia: !nueva });
     return nueva;
   } catch {

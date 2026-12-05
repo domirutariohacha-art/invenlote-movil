@@ -84,6 +84,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ github.run_number }}" InvenLote.apk \
+          # version.json: la app lo lee por el enlace de descarga (no usa la API de GitHub, que tiene límite de consultas)
+          N=${{ github.run_number }}
+          jq -n --arg n "$N" --arg notas "$(git log -1 --pretty=%s)" --argjson tam "$(stat -c%s InvenLote.apk)" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/v$N/InvenLote.apk" \
+            '{tag_name: ("v" + $n), name: ("InvenLote 1." + $n), body: $notas, assets: [{name: "InvenLote.apk", browser_download_url: $url, size: $tam}]}' > version.json
+          gh release create "v${{ github.run_number }}" InvenLote.apk version.json \
             --title "InvenLote 1.${{ github.run_number }}" \
             --notes "$(git log -1 --pretty=%s)" --latest

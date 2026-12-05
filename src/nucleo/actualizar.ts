@@ -2,6 +2,9 @@
 // Aquí solo se decide si la publicada es más nueva que la instalada.
 
 export const REPO = 'domirutariohacha-art/invenlote-movil';
+/** Archivo que publica cada versión junto al APK. Se lee por el enlace de descarga: no gasta consultas de la API. */
+export const URL_VERSION = `https://github.com/${REPO}/releases/latest/download/version.json`;
+/** Respaldo (versiones viejas sin version.json). La API de GitHub solo deja ~60 consultas por hora por internet. */
 export const URL_ULTIMA = `https://api.github.com/repos/${REPO}/releases/latest`;
 
 export interface VersionNueva {

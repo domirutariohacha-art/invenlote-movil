@@ -2,11 +2,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Boton, Hoja, Mensaje } from '../componentes/ui';
 import { megas } from '../nucleo/actualizar';
-import { buscarVersionNueva, descargarEInstalar, puedeActualizarse, usarActualizacion, versionInstalada } from '../plataforma/actualizar';
+import { buscarVersionNueva, descargarEInstalar, estadoActualizacion, puedeActualizarse, usarActualizacion, versionInstalada } from '../plataforma/actualizar';
 import { sincronizarAhora } from './sincronizarAhora';
 import { useApp } from './contexto';
 
-const CADA = 6 * 3600_000;
+const CADA = 3600_000; // una vez por hora (si falla, se reintenta a los 10 minutos)
+const REINTENTO = 10 * 60_000;
 
 // la hoja se muestra cuando hay versión nueva, hasta que la persona toque «Más tarde» (vuelve a salir al rato)
 let visible = false;
@@ -19,7 +20,9 @@ async function revisar(forzar = false) {
   try { ultima = Number(localStorage.getItem('version_revisada')) || 0; } catch { /* sin almacenamiento */ }
   if (!forzar && Date.now() - ultima < CADA) return;
   const nueva = await buscarVersionNueva();
-  try { localStorage.setItem('version_revisada', String(Date.now())); } catch { /* nada */ }
+  // si no se pudo revisar (sin internet o GitHub no respondió) se vuelve a intentar pronto, no en una hora
+  const marca = estadoActualizacion().problema ? Date.now() - CADA + REINTENTO : Date.now();
+  try { localStorage.setItem('version_revisada', String(marca)); } catch { /* nada */ }
   if (nueva) ponerVisible(true);
 }
 
