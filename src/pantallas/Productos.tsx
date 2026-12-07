@@ -21,6 +21,7 @@ import {
   type Categoria, type ProductoConStock, type Unidad,
 } from '../nucleo/productos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
+import { buscarEnCatalogo, categoriaParecida } from '../plataforma/catalogoComun';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
 
@@ -168,7 +169,20 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
   const [error, setError] = useState('');
   const [nuevaCat, setNuevaCat] = useState('');
   const [errorCat, setErrorCat] = useState('');
+  const [delCatalogo, setDelCatalogo] = useState<'buscando' | 'si' | null>(null);
   useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
+  /** Producto nuevo con código: si está en el catálogo común, llegan solos el nombre, la foto, la categoría y el paquete. */
+  async function delCatalogoComun(c: string) {
+    if (producto || !c) return;
+    setDelCatalogo('buscando');
+    const k = await buscarEnCatalogo(c);
+    if (!k) { setDelCatalogo(null); return; }
+    const cs = await listarCategorias(db);
+    setD((x) => ({ ...x, nombre: x.nombre || k.nombre, codigo: k.codigo, foto: x.foto || k.foto || '', categoriaId: x.categoriaId || categoriaParecida(k.categoria, cs),
+      paca: k.paca ? String(k.paca) : x.paca, codigoPaca: k.codigo_paca ?? x.codigoPaca }));
+    setDelCatalogo('si');
+  }
+  useEffect(() => { if (codigoInicial) void delCatalogoComun(codigoInicial); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Crea la categoría ahí mismo y la deja escogida. */
   async function crearCategoria(): Promise<string | null> {
@@ -227,8 +241,8 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
 
   async function leerCodigo() {
     try {
-      const c = await escanear();
-      if (c) setD({ ...d, codigo: c });
+      const c = (await escanear())?.replace(/\s+/g, '');
+      if (c) { setD((x) => ({ ...x, codigo: c })); void delCatalogoComun(c); }
     } catch (e) {
       setError(textoError(e));
     }
@@ -243,6 +257,8 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             <FotoProducto foto={d.foto || null} respaldo={cats.find((c) => c.id === d.categoriaId)?.foto} tam={88} />
             {editar && <FotoEditor foto={d.foto} alCambiar={(foto) => setD((x) => ({ ...x, foto }))} alError={setError} />}
           </div>
+          {delCatalogo === 'buscando' && <p className="text-[13px] text-suave">Buscando en el catálogo común…</p>}
+          {delCatalogo === 'si' && <p className="text-[13px] font-semibold text-exito">✓ Nombre y foto del catálogo común. Revise y ponga su precio.</p>}
           <Campo etiqueta="Nombre" value={d.nombre} onChange={poner('nombre')} />
           <div className="flex items-end gap-2">
             <div className="flex-1"><Campo etiqueta="Código de barras (opcional)" value={d.codigo} onChange={poner('codigo')} inputMode="numeric" /></div>

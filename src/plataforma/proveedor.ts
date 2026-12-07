@@ -39,6 +39,8 @@ function rpcDemo(nombre: string, args: Record<string, unknown>): unknown {
   if (nombre === 'proveedor_suspender' && t) { t.suspendida = !!args.p_suspender; t.motivo = args.p_suspender ? String(args.p_motivo ?? '') || null : null; }
   if (nombre === 'proveedor_tope' && t) t.tope_mb = Number(args.p_mb);
   if (nombre === 'proveedor_max_tiendas') demo.r.max_tiendas = Number(args.p_max);
+  if (nombre === 'proveedor_catalogo_desde_tienda') return 194;
+  if (nombre === 'proveedor_catalogo_total') return 194;
   return null;
 }
 
@@ -91,6 +93,9 @@ export const suspenderTienda = (tienda: string, suspender: boolean, motivo?: str
   rpc<void>('proveedor_suspender', { p_tienda: tienda, p_suspender: suspender, p_motivo: motivo ?? null });
 export const ponerTope = (tienda: string, mb: number) => rpc<void>('proveedor_tope', { p_tienda: tienda, p_mb: mb });
 export const ponerMaxTiendas = (n: number) => rpc<void>('proveedor_max_tiendas', { p_max: n });
+/** Copia al catálogo común los productos (nombre, foto, categoría y paquete; sin precios) de una tienda. Devuelve cuántos. */
+export const copiarAlCatalogo = (tienda: string) => rpc<number>('proveedor_catalogo_desde_tienda', { p_tienda: tienda });
+export const totalCatalogo = () => rpc<number>('proveedor_catalogo_total');
 
 // ---------- soporte (lado del proveedor) ----------
 export interface ConversacionSoporte { tienda_id: string; tienda: string; sin_leer: number; ultimo: string | null; ultimo_texto: string | null }

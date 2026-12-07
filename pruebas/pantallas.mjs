@@ -339,6 +339,9 @@ await p.getByText('24 unidades', { exact: true }).waitFor();
 await p.getByLabel('Buscar producto').fill('7709999000011');
 await p.getByLabel('Buscar producto').press('Enter');
 await p.getByRole('dialog', { name: 'Producto nuevo' }).waitFor();
+await p.getByText('Encontrado en el catálogo común', { exact: false }).waitFor(); // nombre y paquete llegan solos
+assert.equal(await p.getByLabel('Nombre', { exact: true }).inputValue(), 'Galletas Festival Chocolate');
+await foto(p, '16a_producto_del_catalogo');
 await p.getByLabel('Nombre', { exact: true }).fill('Galletas Festival');
 await p.getByLabel('Precio de venta (de una unidad)').fill('500');
 await p.getByRole('button', { name: 'Crear y agregar a la compra' }).click();

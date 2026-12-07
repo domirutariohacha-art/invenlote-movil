@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { MB, avisosSistema, diasSinUso, nivel, porcentaje, tamano, topesRepartidos, type ResumenSistema, type TiendaDelSistema } from '../nucleo/proveedor';
 import {
-  conversacionesSoporte, correoProveedor, crearCuentaProveedor, entrarProveedor, entrarProveedorConGoogle, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
+  conversacionesSoporte, copiarAlCatalogo, correoProveedor, crearCuentaProveedor, entrarProveedor, entrarProveedorConGoogle, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
   responderSoporte, resumenSistema, salirProveedor, suspenderTienda, type ConversacionSoporte,
 } from '../plataforma/proveedor';
 import { Conversacion } from '../componentes/Conversacion';
@@ -126,6 +126,7 @@ function FichaTienda({ t, ahora, ocupado, hacer }: { t: TiendaDelSistema; ahora:
   const [suspendiendo, setSuspendiendo] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [tope, setTope] = useState(String(t.tope_mb));
+  const [copiados, setCopiados] = useState<number | null>(null);
   const pct = porcentaje(t.bytes, t.tope_mb * MB);
   const dias = diasSinUso(t.ultimo_uso, ahora);
   return (
@@ -148,6 +149,11 @@ function FichaTienda({ t, ahora, ocupado, hacer }: { t: TiendaDelSistema; ahora:
         </label>
         <Boton variante="secundario" disabled={ocupado || !tope || Number(tope) === t.tope_mb} onClick={() => void hacer(() => ponerTope(t.id, Number(tope)))}>Guardar tope</Boton>
       </div>
+      <Boton variante="secundario" ancho disabled={ocupado} onClick={() => {
+        if (!window.confirm(`¿Copiar al catálogo común los productos de ${t.nombre}? Solo nombre, foto, categoría y paquete (sin precios ni cantidades). Hágalo solo con permiso de la dueña.`)) return;
+        void hacer(async () => { const n = await copiarAlCatalogo(t.id); setCopiados(n); });
+      }}>Copiar sus productos al catálogo común</Boton>
+      {copiados !== null && <p className="text-[13px] font-semibold text-exito" role="status">✓ {copiados} productos quedaron en el catálogo común.</p>}
       {t.suspendida
         ? <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void hacer(() => suspenderTienda(t.id, false))}>Reactivar tienda</Boton>
         : <Boton variante="texto" ancho className="text-error" disabled={ocupado} onClick={() => setSuspendiendo(true)}>Suspender tienda</Boton>}

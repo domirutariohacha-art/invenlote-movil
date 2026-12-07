@@ -3,6 +3,7 @@ import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../c
 import { IcoX, IconoDR } from '../componentes/iconos';
 import { guardarProducto, listarCategorias, listarProductos, type Categoria, type Producto, type ProductoConStock } from '../nucleo/productos';
 import { FotoProducto } from './Productos';
+import { buscarEnCatalogo, categoriaParecida } from '../plataforma/catalogoComun';
 import { costoPorUnidad, ganancia, nivelGanancia, precioConPorcentaje } from '../nucleo/precios';
 import { Lector } from '../nucleo/lector';
 import { abrirEscaneoSeguido, avisarLectura, hayEscaner } from '../plataforma/escaner';
@@ -402,29 +403,54 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
   );
 }
 
-/** Un producto que llegó y todavía no está en la tienda: se crea encima de la compra (no se pierde lo que ya se llenó). */
+/** Un producto que llegó y todavía no está en la tienda: se crea encima de la compra (no se pierde lo que ya se llenó).
+ *  Si el código está en el catálogo común, llegan solos el nombre, la foto, la categoría y el paquete. */
 function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; alCerrar: () => void; alCrear: (p: ProductoConStock, enPaca: boolean) => Promise<void> }) {
   const { db, usuario } = useApp();
   const [cats, setCats] = useState<Categoria[]>([]);
-  const [d, setD] = useState({ nombre: '', codigo, categoriaId: '', precio: '', paca: '', codigoPaca: '', esPaca: false });
+  const [d, setD] = useState({ nombre: '', codigo, codigoPaca: '', categoriaId: '', precio: '', paca: '', foto: '', esPaca: false });
+  const [buscando, setBuscando] = useState(!!codigo);
+  const [delCatalogo, setDelCatalogo] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      const cs = await listarCategorias(db);
+      if (!vivo) return;
+      setCats(cs);
+      const k = codigo ? await buscarEnCatalogo(codigo) : null;
+      if (!vivo) return;
+      setBuscando(false);
+      if (!k) return;
+      setDelCatalogo(true);
+      setD((x) => ({ ...x, nombre: k.nombre, codigo: k.codigo, codigoPaca: k.codigo_paca ?? '', categoriaId: categoriaParecida(k.categoria, cs),
+        paca: k.paca ? String(k.paca) : '', foto: k.foto ?? '', esPaca: k.es_paca }));
+    })();
+    return () => { vivo = false; };
+  }, [db, codigo]);
+  /** «El código es el del paquete»: el escaneado pasa a ser el del paquete (y al revés). */
+  function delPaquete(si: boolean) {
+    setD((x) => (si === x.esPaca ? x : si ? { ...x, esPaca: true, codigoPaca: x.codigo, codigo: '' } : { ...x, esPaca: false, codigo: x.codigoPaca, codigoPaca: '' }));
+  }
   async function guardar() {
     setError('');
     try {
       const paca = Number(d.paca) > 1 ? Number(d.paca) : null;
-      // si el código escaneado era el del paquete, ese queda como código de la paca
-      const p = await guardarProducto(db, usuario, { nombre: d.nombre, codigo: d.esPaca ? null : d.codigo || null, categoriaId: d.categoriaId || null,
-        precioVenta: leerPesos(d.precio), paca, codigoPaca: paca ? (d.esPaca ? d.codigo : d.codigoPaca) || null : null });
+      const p = await guardarProducto(db, usuario, { nombre: d.nombre, codigo: d.codigo || null, categoriaId: d.categoriaId || null, foto: d.foto || null,
+        precioVenta: leerPesos(d.precio), paca, codigoPaca: paca ? d.codigoPaca || null : null });
       await alCrear(p, !!paca && d.esPaca);
     } catch (e) { setError(textoError(e)); }
   }
   return (
     <Hoja titulo="Producto nuevo" alCerrar={alCerrar}>
       <div className="flex flex-col gap-3">
-        <p className="text-[14px] text-suave">No está en la tienda. Créelo aquí y entra a la compra; lo que ya llenó no se pierde.</p>
-        <Campo etiqueta="Nombre" value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} />
-        <Campo etiqueta="Código de barras" value={d.codigo} inputMode="numeric" onChange={(e) => setD({ ...d, codigo: e.target.value })} />
+        {buscando ? <p className="text-[14px] text-suave">Buscando en el catálogo común…</p>
+          : delCatalogo ? <p className="text-[14px] font-semibold text-exito">✓ Encontrado en el catálogo común: revise y ponga su precio.</p>
+          : <p className="text-[14px] text-suave">No está en la tienda. Créelo aquí y entra a la compra; lo que ya llenó no se pierde.</p>}
+        <div className="flex items-center gap-3">
+          <FotoProducto foto={d.foto || null} tam={64} />
+          <div className="min-w-0 flex-1"><Campo etiqueta="Nombre" value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} /></div>
+        </div>
         <label className="block">
           <span className="mb-1 block text-[13px] font-semibold text-suave">Categoría</span>
           <select value={d.categoriaId} onChange={(e) => setD({ ...d, categoriaId: e.target.value })} className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]">
@@ -433,18 +459,19 @@ function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; 
           </select>
         </label>
         <Campo etiqueta="Precio de venta (de una unidad)" value={d.precio ? pesos(leerPesos(d.precio)) : ''} inputMode="numeric" onChange={(e) => setD({ ...d, precio: e.target.value })} />
+        <Campo etiqueta="Código de la unidad" value={d.codigo} inputMode="numeric" onChange={(e) => setD({ ...d, codigo: e.target.value })} />
         <Campo etiqueta="¿Viene en paquete? ¿De cuántas unidades? (opcional)" value={d.paca} inputMode="numeric" onChange={(e) => setD({ ...d, paca: e.target.value })} />
         {Number(d.paca) > 1 && <>
-          {d.codigo && (
+          <Campo etiqueta="Código del paquete (opcional)" value={d.codigoPaca} inputMode="numeric" onChange={(e) => setD({ ...d, codigoPaca: e.target.value })} />
+          {codigo && !delCatalogo && (
             <label className="flex min-h-11 items-start gap-2">
-              <input type="checkbox" checked={d.esPaca} onChange={(e) => setD({ ...d, esPaca: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
-              <span>El código de arriba es el del paquete<span className="block text-[13px] text-suave">El de la unidad se puede agregar después en el producto.</span></span>
+              <input type="checkbox" checked={d.esPaca} onChange={(e) => delPaquete(e.target.checked)} className="mt-0.5 h-5 w-5 accent-azul" />
+              <span>El código que escaneé es el del paquete<span className="block text-[13px] text-suave">El de la unidad se puede escribir arriba o después en el producto.</span></span>
             </label>
           )}
-          {!d.esPaca && <Campo etiqueta="Código del paquete (opcional)" value={d.codigoPaca} inputMode="numeric" onChange={(e) => setD({ ...d, codigoPaca: e.target.value })} />}
         </>}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
-        <Boton variante="principal" ancho onClick={() => void guardar()}>Crear y agregar a la compra</Boton>
+        <Boton variante="principal" ancho disabled={buscando} onClick={() => void guardar()}>Crear y agregar a la compra</Boton>
         <Boton variante="texto" ancho onClick={alCerrar}>Cancelar</Boton>
       </div>
     </Hoja>

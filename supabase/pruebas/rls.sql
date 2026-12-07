@@ -393,5 +393,25 @@ select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '700
   'costo', 1040, 'costo_cambiado', '2026-12-07', 'costo_aprox', 1, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
 select pg_temp.igual((select (x ->> 'costo_aprox')::int from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000aa'), 1, 'baja el costo aproximado');
 
+
+-- 22. Catálogo común: el proveedor copia los productos con código de fábrica; cualquier tienda busca (sin precios)
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000bb',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-07', 'nombre', 'Oreo Original', 'codigo', '7590011251100', 'unidad', 'UND',
+  'precio_venta', 1300, 'costo', 1000, 'paca', 12, 'codigo_paca', '7590011151110', 'stock_minimo', 0, 'activo', 1, 'borrado', 0),
+  jsonb_build_object('id', '70000000-0000-0000-0000-0000000000cc', 'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-07',
+  'nombre', 'Queso por libra', 'codigo', '2000001', 'unidad', 'LB', 'precio_venta', 9000, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.debe_fallar('select public.proveedor_catalogo_desde_tienda(gen_random_uuid())', 'Solo el proveedor');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select pg_temp.igual(public.proveedor_catalogo_desde_tienda(:'tienda_a') >= 1, true, 'el proveedor copia al catálogo');
+reset role;
+select pg_temp.igual((select count(*) from public.catalogo_comun where codigo = '2000001')::int, 0, 'los códigos internos no van al catálogo');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual(public.catalogo_buscar('7590011251100') ->> 'nombre', 'Oreo Original', 'una tienda busca por el código de la unidad');
+select pg_temp.igual((public.catalogo_buscar('7590011151110') ->> 'es_paca')::boolean, true, 'y por el del paquete');
+select pg_temp.igual(public.catalogo_buscar('7590011251100') ? 'precio_venta', false, 'el catálogo no tiene precios');
+select pg_temp.debe_fallar('select * from public.catalogo_comun', 'permission denied');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'
