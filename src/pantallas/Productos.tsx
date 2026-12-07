@@ -17,11 +17,12 @@ import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import {
-  ajustarInventario, guardarCategoria, guardarProducto, listarCategorias, listarProductos, registrarEntrada, registrarPerdida, stockDe,
+  ajustarInventario, borrarProducto, guardarCategoria, guardarProducto, listarCategorias, listarProductos, registrarEntrada, registrarPerdida, stockDe,
   type Categoria, type ProductoConStock, type Unidad,
 } from '../nucleo/productos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { buscarEnCatalogo, categoriaParecida } from '../plataforma/catalogoComun';
+import { borrarBorradorProducto, formularioAbierto, guardarBorradorProducto, leerBorradorProducto, tomarPedido, usarPedido } from '../plataforma/borradores';
 import { textoError, useApp } from './contexto';
 import { sincronizarAhora } from './sincronizarAhora';
 
@@ -62,6 +63,14 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
   const leer = async () => { setLista(await listarProductos(db, usuario)); setCats(await listarCategorias(db)); };
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setSoloFaltan(inicial), [inicial]);
+  // el botón flotante pidió seguir un producto a medias
+  const seguir = usarPedido();
+  useEffect(() => {
+    if (!seguir || seguir.tipo !== 'producto') return;
+    if (!seguir.productoId) { tomarPedido(); setAbierto('nuevo'); return; }
+    const p = lista.find((x) => x.id === seguir.productoId);
+    if (p) { tomarPedido(); setAbierto(p); }
+  }, [seguir, lista]);
 
   const visibles = useMemo(() => {
     const ws = normalizar(texto).split(/\s+/).filter(Boolean);
@@ -156,7 +165,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
   const editar = puede(usuario, Permiso.EDITAR_PRODUCTOS);
   const verCosto = puede(usuario, Permiso.VER_COSTOS) && tienda.rol === 'ADMIN'; // el celular de la tendera no tiene costos
   const [cats, setCats] = useState<Categoria[]>([]);
-  const [d, setD] = useState({
+  const inicial = useMemo(() => ({
     nombre: producto?.nombre ?? '', codigo: producto?.codigo ?? codigoInicial, categoriaId: producto?.categoriaId ?? '',
     unidad: producto?.unidad ?? ('UND' as Unidad), precio: producto ? String(producto.precioVenta) : '',
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
@@ -164,7 +173,18 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     controla: producto?.controlaVence ?? false, venceInicial: '', costoEntrada: '', venceEntrada: '',
     paca: producto?.paca ? String(producto.paca) : '', codigoPaca: producto?.codigoPaca ?? '', precioPaca: producto?.precioPaca ? String(producto.precioPaca) : '',
     entradaPacas: false,
-  });
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // lo que se dejó a medias (la app se cerró, una llamada, la cámara…) vuelve tal como estaba
+  const guardado = useMemo(() => leerBorradorProducto(producto?.id ?? null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [d, setD] = useState(() => (guardado ? { ...inicial, ...(guardado.d as Partial<typeof inicial>) } : inicial));
+  const [recuperado, setRecuperado] = useState(!!guardado);
+  const [borrando, setBorrando] = useState(false);
+  useEffect(() => formularioAbierto(), []);
+  useEffect(() => {
+    if (!editar) return;
+    if (JSON.stringify(d) === JSON.stringify(inicial)) borrarBorradorProducto(producto?.id ?? null);
+    else guardarBorradorProducto(producto?.id ?? null, d.nombre || producto?.nombre || '', d);
+  }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [calculando, setCalculando] = useState(false);
   const [error, setError] = useState('');
   const [nuevaCat, setNuevaCat] = useState('');
@@ -232,6 +252,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
           vence: d.controla ? d.venceEntrada : null, motivo: 'Entrada de mercancía' });
       }
       await recargarCatalogo();
+      borrarBorradorProducto(producto?.id ?? null);
       avisar(producto ? 'Producto guardado' : 'Producto creado');
       alCerrar();
     } catch (e) {
@@ -252,6 +273,12 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     <div className="min-h-full bg-fondo">
       <Barra titulo={producto ? (editar ? 'Editar producto' : producto.nombre) : 'Nuevo producto'} alVolver={alCerrar} />
       <fieldset disabled={!editar} className="flex flex-col gap-3 p-3">
+        {recuperado && (
+          <div className="flex items-center gap-2 rounded-m bg-[#E8F1FA] p-3 text-[14px]" role="status">
+            <span className="flex-1">📝 Se recuperó lo que había llenado{guardado ? ` (${new Date(guardado.guardado).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })})` : ''}.</span>
+            <button type="button" className="min-h-10 font-semibold text-error" onClick={() => { setD(inicial); setRecuperado(false); borrarBorradorProducto(producto?.id ?? null); }}>Descartar</button>
+          </div>
+        )}
         <Tarjeta className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <FotoProducto foto={d.foto || null} respaldo={cats.find((c) => c.id === d.categoriaId)?.foto} tam={88} />
@@ -368,7 +395,26 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         )}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         {editar && <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>}
+        {producto && editar && <Boton variante="texto" ancho className="text-error" onClick={() => setBorrando(true)}>Borrar producto</Boton>}
       </fieldset>
+      {borrando && producto && (
+        <Hoja titulo={`¿Borrar «${producto.nombre}»?`} alCerrar={() => setBorrando(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-[14px]">Ya no saldrá en la lista ni se podrá vender. Las ventas y compras pasadas se conservan.</p>
+            {producto.stock > 0 && <Mensaje tipo="aviso">Todavía hay {stockTexto(producto)} en el inventario.</Mensaje>}
+            <Boton variante="peligro" ancho onClick={async () => {
+              try {
+                await borrarProducto(db, usuario, producto.id);
+                borrarBorradorProducto(producto.id);
+                await recargarCatalogo();
+                avisar('Producto borrado');
+                alCerrar();
+              } catch (e) { setError(textoError(e)); setBorrando(false); }
+            }}>Sí, borrar</Boton>
+            <Boton variante="texto" ancho onClick={() => setBorrando(false)}>No</Boton>
+          </div>
+        </Hoja>
+      )}
     </div>
   );
 }

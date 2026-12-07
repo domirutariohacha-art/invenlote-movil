@@ -42,7 +42,11 @@ export function Nube({ alVolver }: { alVolver?: () => void }) {
     try {
       const r = await sincronizarAhora(db, setPaso, usuario);
       await recargarCatalogo();
-      setResultado({ tipo: 'bien', texto: r.subidas > 0 ? `Listo: se enviaron ${r.subidas} datos y todo quedó al día.` : 'Listo: todo quedó al día.' });
+      const UNO: Record<string, string> = { productos: 'producto', ventas: 'venta', compras: 'compra', clientes: 'cliente', gastos: 'gasto', abonos: 'abono',
+        categorías: 'categoría', usuarios: 'usuario', 'retiros y fiados': 'retiro o fiado', pagos: 'pago', 'turnos de caja': 'turno de caja' };
+      const enviado = Object.entries(r.enviado).map(([k, n]) => `${n} ${n === 1 ? UNO[k] ?? k : k}`);
+      setResultado({ tipo: 'bien', texto: `✓ Listo. ${enviado.length ? `Se envió: ${enviado.join(', ')}.` : 'No había nada nuevo por enviar.'} ${
+        r.bajadas > 0 ? 'Se recibió lo nuevo de los otros celulares.' : 'No llegó nada nuevo.'}` });
     } catch (e) {
       setResultado({ tipo: 'error', texto: textoError(e) });
     } finally {
@@ -52,17 +56,17 @@ export function Nube({ alVolver }: { alVolver?: () => void }) {
   }
 
   return (
-    <Pagina titulo={tienda.rol === 'ADMIN' ? 'Actualizar' : 'Enviar'} alVolver={alVolver}>
+    <Pagina titulo="Sincronizar" alVolver={alVolver}>
       <Tarjeta className="flex flex-col gap-2">
         <p className="text-[15px]">{faltan === 0 ? 'Todo lo de este celular ya está en la nube.' : faltan === null ? '…' : <>Faltan por enviar <b>{faltan}</b> datos.</>}</p>
         <p className="text-[13px] text-suave">{ultima ? `Última vez: ${hora(ultima)}` : 'Todavía no se ha sincronizado.'}</p>
       </Tarjeta>
       {paso && <Mensaje tipo="info">{paso}</Mensaje>}
       {resultado && <Mensaje tipo={resultado.tipo}>{resultado.texto}</Mensaje>}
-      <Boton variante="principal" ancho disabled={!!paso} onClick={ir}>{paso ? 'Trabajando…' : tienda.rol === 'ADMIN' ? 'Actualizar ahora' : 'Enviar ahora'}</Boton>
+      <Boton variante="principal" ancho disabled={!!paso} onClick={ir}>{paso ? 'Sincronizando…' : 'Enviar y recibir ahora'}</Boton>
       <p className="text-[13px] text-suave">
-        {tienda.rol === 'ADMIN' ? 'Trae las ventas de las tenderas y envía sus cambios de productos y usuarios.'
-          : 'Envía sus ventas y trae los productos y precios nuevos. Al cerrar el turno se envía solo si hay internet.'}
+        Hace dos cosas: <b>envía</b> lo de este celular (ventas, productos, compras…) y <b>recibe</b> lo de los otros celulares.
+        {tienda.rol === 'ADMIN' ? '' : ' Al cerrar el turno se envía solo si hay internet.'}
       </p>
     </Pagina>
   );
@@ -291,7 +295,7 @@ export function Usuarios({ alVolver }: { alVolver?: () => void }) {
           </li>
         ))}
       </ul>
-      <p className="text-[13px] text-suave">Los cambios llegan a los otros celulares cuando oprima «Actualizar».</p>
+      <p className="text-[13px] text-suave">Los cambios llegan a los otros celulares cuando oprima «Sincronizar».</p>
     </Pagina>
   );
 }

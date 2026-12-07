@@ -68,7 +68,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'usuarios', texto: 'Usuarios', ver: true },
       { ruta: 'celulares', texto: 'Celulares', ver: true },
     ] },
-    { id: 'nube', texto: admin ? 'Actualizar' : 'Enviar', ruta: 'nube', ver: true },
+    { id: 'nube', texto: 'Sincronizar', ruta: 'nube', ver: true },
     { id: 'soporte', texto: sinLeerSoporte ? `Ayuda y soporte (${sinLeerSoporte} nuevo${sinLeerSoporte === 1 ? '' : 's'})` : 'Ayuda y soporte', ruta: 'soporte', ver: true },
   ];
 

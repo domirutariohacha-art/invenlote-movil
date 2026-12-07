@@ -1,3 +1,4 @@
+import { BorradoresFlotantes } from '../componentes/BorradoresFlotantes';
 import { useState } from 'react';
 import { Permiso, puede, type Rol } from '../nucleo/permisos';
 import type { Usuario } from '../nucleo/usuarios';
@@ -116,6 +117,7 @@ export default function Principal() {
           ))}
         </nav>
       </div>
+      {!menu && <BorradoresFlotantes irA={setRuta} />}
       {menu && <MenuLateral ruta={ruta} alCerrar={() => setMenu(false)} />}
     </Contexto.Provider>
   );

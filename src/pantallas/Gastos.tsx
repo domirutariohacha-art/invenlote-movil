@@ -44,7 +44,7 @@ function SinCategorias({ alCrear }: { alCrear: () => void }) {
     } catch (e) { setError(textoError(e)); }
   }
   if (!(usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN')) {
-    return <Tarjeta><p className="text-[15px]">Todavía no hay categorías de gastos. La administradora las crea en su celular; después toque Actualizar.</p></Tarjeta>;
+    return <Tarjeta><p className="text-[15px]">Todavía no hay categorías de gastos. La administradora las crea en su celular; después toque Sincronizar.</p></Tarjeta>;
   }
   return (
     <Tarjeta className="flex flex-col gap-2">

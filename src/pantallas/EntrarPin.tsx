@@ -117,7 +117,7 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
             ))}
           </ul>
           {usuarios.length === 0 && !esCelularAdmin && (
-            <Mensaje tipo="info">Todavía no hay usuarios en este celular. La administradora debe crearle uno y luego usted oprime «Actualizar».</Mensaje>
+            <Mensaje tipo="info">Todavía no hay usuarios en este celular. La administradora debe crearle uno y luego usted oprime «Sincronizar».</Mensaje>
           )}
           {usuarios.length === 0 && esCelularAdmin && <CrearDueno db={db} alCrear={leer} />}
           {error && <Mensaje tipo="error">{error}</Mensaje>}

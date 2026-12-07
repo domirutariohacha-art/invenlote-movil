@@ -309,6 +309,10 @@ await p.getByRole('dialog', { name: 'Pegar imagen' }).getByRole('button', { name
 await p.getByText(/no es una imagen ni un enlace/).waitFor();
 await p.keyboard.press('Escape');
 await p.getByRole('button', { name: 'Volver' }).click();
+// salió sin guardar la foto: queda a medias en el botón flotante; aquí se descarta
+p.once('dialog', (d) => d.accept());
+await p.getByRole('button', { name: /Descartar Leche Alpina/ }).click();
+await p.locator('[data-prueba=borrador-flotante]').waitFor({ state: 'detached' });
 await p.getByRole('button', { name: 'Menú', exact: true }).click();
 await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Inventario', exact: true }).click();
 await foto(p, '12_menu');
@@ -397,6 +401,16 @@ await p.getByRole('button', { name: 'Crear', exact: true }).click();
 assert.equal(await p.getByLabel('Categoría').locator('option:checked').textContent(), 'Legumbres', 'queda escogida la categoría nueva');
 assert.equal(await p.getByLabel('Nombre de la categoría nueva').count(), 0);
 await p.keyboard.press('Escape');
+// lo que quedó a medias no se pierde: botón flotante para seguir
+await p.locator('[data-prueba=borrador-flotante]').getByText('Producto a medias: Lentejas').waitFor();
+await foto(p, '23c_borrador_flotante');
+await p.locator('[data-prueba=borrador-flotante]').getByText('Producto a medias: Lentejas').click();
+assert.equal(await p.getByLabel('Nombre', { exact: true }).inputValue(), 'Lentejas', 'vuelve lo que se había llenado');
+await p.getByText('Se recuperó lo que había llenado', { exact: false }).waitFor();
+await p.getByRole('button', { name: 'Descartar', exact: true }).click();
+assert.equal(await p.getByLabel('Nombre', { exact: true }).inputValue(), '');
+await p.keyboard.press('Escape');
+assert.equal(await p.locator('[data-prueba=borrador-flotante]').count(), 0, 'descartado: ya no sale el botón');
 // tanda 3: gastos, fijos, presupuesto, cuentas por pagar y flujo
 await ir(p, 'Gastos', 'Gastos del mes');
 await p.getByText('Recibo de la luz').waitFor();

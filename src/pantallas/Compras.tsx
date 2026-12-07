@@ -4,6 +4,7 @@ import { IcoX, IconoDR } from '../componentes/iconos';
 import { guardarProducto, listarCategorias, listarProductos, type Categoria, type Producto, type ProductoConStock } from '../nucleo/productos';
 import { FotoProducto } from './Productos';
 import { buscarEnCatalogo, categoriaParecida } from '../plataforma/catalogoComun';
+import { avisarCambio, formularioAbierto } from '../plataforma/borradores';
 import { costoPorUnidad, ganancia, nivelGanancia, precioConPorcentaje } from '../nucleo/precios';
 import { Lector } from '../nucleo/lector';
 import { abrirEscaneoSeguido, avisarLectura, hayEscaner } from '../plataforma/escaner';
@@ -131,6 +132,7 @@ function leerBorrador(): Borrador | null {
 }
 function guardarBorrador(b: Borrador | null) {
   try { if (b && (b.lineas.length || b.factura || b.proveedorId)) localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(b)); else localStorage.removeItem(CLAVE_BORRADOR); } catch { /* sin almacenamiento */ }
+  avisarCambio();
 }
 
 export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: { compra: CompraEnLista; lineas: LineaCompra[] } }) {
@@ -155,6 +157,7 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
   const [error, setError] = useState('');
   const [paso, setPaso] = useState<'llenar' | 'revisar'>('llenar');
   const [crear, setCrear] = useState<{ codigo: string } | null>(null);
+  useEffect(() => formularioAbierto(), []);
   useEffect(() => { listarProveedores(db).then(setProveedores); }, [db]);
   // lo que se va llenando queda guardado: si sale de la pantalla, al volver sigue donde iba (no al corregir)
   useEffect(() => { if (!base) guardarBorrador({ proveedorId, factura, forma, medio, yaContada, lineas }); }, [base, proveedorId, factura, forma, medio, yaContada, lineas]);

@@ -64,3 +64,16 @@ describe('categorías', () => {
     await expect(guardarCategoria(t.db, t.dueno, { nombre: 'granos ' })).rejects.toThrow('Ya existe la categoría «Granos»');
   });
 });
+
+describe('borrar producto', () => {
+  it('deja de salir en la lista y su código queda libre', async () => {
+    const { tiendaPrueba } = await import('./pruebas/tienda');
+    const { borrarProducto, guardarProducto, listarProductos } = await import('./productos');
+    const t = await tiendaPrueba();
+    const p = await guardarProducto(t.db, t.dueno, { nombre: 'Nada', codigo: '0', precioVenta: 100 });
+    await borrarProducto(t.db, t.dueno, p.id);
+    expect((await listarProductos(t.db, t.dueno)).some((x) => x.id === p.id)).toBe(false);
+    await guardarProducto(t.db, t.dueno, { nombre: 'Otro', codigo: '0', precioVenta: 100 }); // el código ya no está ocupado
+    await expect(borrarProducto(t.db, t.cajera, p.id)).rejects.toThrow('No tiene permiso');
+  });
+});

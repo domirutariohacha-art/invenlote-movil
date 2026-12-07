@@ -284,3 +284,10 @@ export async function productosParaCostos(db: Db, quien: Usuario, desde: string)
     .sort((a, b) => b.vendido - a.vendido || a.nombre.localeCompare(b.nombre));
   return { lista, reales: todos.filter((p) => p.costo != null && !p.costoAprox).length, total: todos.length };
 }
+
+/** Borra un producto: deja de salir en la lista y no se puede vender. Las ventas, compras y movimientos pasados se conservan. */
+export async function borrarProducto(db: Db, quien: Usuario, productoId: string): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  const t = ahora();
+  await db.ejecutar('update productos set borrado = 1, activo = 0, cambiado = ?, pendiente = 1 where id = ? and borrado = 0', [t, productoId]);
+}

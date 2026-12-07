@@ -11,6 +11,21 @@ export interface Remoto {
 }
 
 const LOTE = 200;
+
+/** Cómo se le dice a cada tabla en pantalla («Enviando productos…»). */
+export const NOMBRE_TABLA: Record<string, string> = {
+  usuarios: 'usuarios', categorias: 'categorías', productos: 'productos', clientes: 'clientes', proveedores: 'proveedores',
+  turnos: 'turnos de caja', ventas: 'ventas', venta_lineas: 'ventas', venta_pagos: 'ventas', anulaciones: 'ventas anuladas',
+  abonos: 'abonos', compras: 'compras', compra_lineas: 'compras', movimientos: 'movimientos de inventario',
+  gasto_categorias: 'gastos', gastos_fijos: 'gastos', presupuestos: 'gastos', gastos: 'gastos', gasto_anulaciones: 'gastos',
+  pagos: 'pagos', negocio: 'datos del negocio', lotes: 'vencimientos', retiros: 'retiros y fiados',
+};
+const nombre = (t: string) => NOMBRE_TABLA[t] ?? t;
+/** Lo que se envió, contado por cosa (las líneas de una venta no se cuentan aparte). */
+const CUENTA: Record<string, string> = {
+  productos: 'productos', ventas: 'ventas', compras: 'compras', clientes: 'clientes', gastos: 'gastos', abonos: 'abonos',
+  categorias: 'categorías', usuarios: 'usuarios', retiros: 'retiros y fiados', pagos: 'pagos', turnos: 'turnos de caja',
+};
 /**
  * Al bajar se vuelve a pedir un poco hacia atrás: si dos celulares envían a la vez, una fila puede quedar
  * guardada en la nube con un número de versión menor al que ya se bajó. Bajar dos veces lo mismo no hace daño.
@@ -37,7 +52,7 @@ export async function pendientes(db: Db): Promise<number> {
   return n;
 }
 
-export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void): Promise<number> {
+export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void, enviado?: Record<string, number>): Promise<number> {
   const tienda = await tiendaId(db);
   if (!tienda) throw new Error('Este celular todavía no está unido a una tienda');
   let total = 0;
@@ -49,7 +64,7 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
       const lote = t === 'productos' || t === 'categorias' ? 40 : t === 'negocio' ? 1 : LOTE;
       const filas = await db.consultar<Record<string, unknown>>(`select * from ${t} where pendiente = 1 limit ${lote}`);
       if (filas.length === 0) break;
-      alAvanzar?.(`Enviando ${t}…`);
+      alAvanzar?.(`Enviando ${nombre(t)}…`);
       await remoto.subir(t, filas.map(({ pendiente: _p, version: _v, ...resto }) => resto));
       // solo se marca enviada si no cambió mientras se enviaba
       await db.transaccion(async (db) => {
@@ -58,6 +73,7 @@ export async function subirTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
         }
       });
       total += filas.length;
+      if (enviado && CUENTA[t]) enviado[CUENTA[t]] = (enviado[CUENTA[t]] ?? 0) + filas.length;
       if (filas.length < lote) break;
     }
   }
@@ -76,7 +92,7 @@ export async function bajarTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
     for (;;) {
       const filas = await remoto.bajar(t, desde, LOTE);
       if (filas.length === 0) break;
-      alAvanzar?.(`Recibiendo ${t}…`);
+      alAvanzar?.(`Recibiendo ${nombre(t)}…`);
       await db.transaccion(async (db) => {
         for (const f of filas) {
           const [local] = await db.consultar<{ pendiente: number }>(`select pendiente from ${t} where id = ?`, [f.id]);
@@ -99,11 +115,14 @@ export async function bajarTodo(db: Db, remoto: Remoto, alAvanzar?: (texto: stri
   return total;
 }
 
-export async function sincronizar(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void): Promise<{ subidas: number; bajadas: number }> {
-  const subidas = await subirTodo(db, remoto, alAvanzar);
-  const bajadas = await bajarTodo(db, remoto, alAvanzar);
+export async function sincronizar(db: Db, remoto: Remoto, alAvanzar?: (texto: string) => void):
+  Promise<{ subidas: number; bajadas: number; enviado: Record<string, number> }> {
+  const enviado: Record<string, number> = {};
+  const subidas = await subirTodo(db, remoto, alAvanzar ? (x) => alAvanzar(`Paso 1 de 2 · ${x}`) : undefined, enviado);
+  alAvanzar?.('Paso 2 de 2 · Recibiendo lo de los otros celulares…');
+  const bajadas = await bajarTodo(db, remoto, alAvanzar ? (x) => alAvanzar(`Paso 2 de 2 · ${x}`) : undefined);
   await guardarAjuste(db, 'ultima_sincronizacion', ahora());
-  return { subidas, bajadas };
+  return { subidas, bajadas, enviado };
 }
 
 export async function ultimaSincronizacion(db: Db): Promise<string | null> {

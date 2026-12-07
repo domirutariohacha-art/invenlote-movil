@@ -162,7 +162,7 @@ export function MiNegocio() {
       </Tarjeta>
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       <Boton variante="principal" ancho disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
-      <p className="text-[12.5px] text-suave">El celular de la tendera recibe estos datos al Actualizar.</p>
+      <p className="text-[12.5px] text-suave">El celular de la tendera recibe estos datos al Sincronizar.</p>
     </Pagina>
   );
 }
