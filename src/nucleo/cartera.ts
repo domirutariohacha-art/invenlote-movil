@@ -39,7 +39,7 @@ export async function cuentasPorPagar(db: Db, quien: Usuario, hoy: string): Prom
     `select 'COMPRA' tipo, c.id, coalesce(p.nombre, 'Proveedor') || coalesce(' · ' || c.factura, '') nombre, c.fecha,
         coalesce(c.vence, date(substr(c.fecha, 1, 10), '+${PLAZO} days')) vence, c.total,
         coalesce((select sum(x.valor) from pagos x where x.tipo = 'COMPRA' and x.documento_id = c.id and x.borrado = 0), 0) pagado
-       from compras c left join proveedores p on p.id = c.proveedor_id where c.forma = 'CREDITO' and c.borrado = 0
+       from compras c left join proveedores p on p.id = c.proveedor_id where c.forma = 'CREDITO' and c.borrado = 0 and c.anulada is null
      union all
      select 'GASTO', g.id, g.descripcion, g.fecha, coalesce(g.vence, date(substr(g.fecha, 1, 10), '+${PLAZO} days')), g.valor,
         coalesce((select sum(x.valor) from pagos x where x.tipo = 'GASTO' and x.documento_id = g.id and x.borrado = 0), 0)
@@ -59,7 +59,7 @@ export async function pagar(db: Db, quien: Usuario, turnoId: string | null, tipo
   return db.transaccion(async (db) => {
   const [d] = await db.consultar<{ total: number; pagado: number }>(
     tipo === 'COMPRA'
-      ? `select total, coalesce((select sum(valor) from pagos where tipo = 'COMPRA' and documento_id = c.id and borrado = 0), 0) pagado from compras c where id = ? and forma = 'CREDITO'`
+      ? `select total, coalesce((select sum(valor) from pagos where tipo = 'COMPRA' and documento_id = c.id and borrado = 0), 0) pagado from compras c where id = ? and forma = 'CREDITO' and anulada is null`
       : `select valor total, coalesce((select sum(valor) from pagos where tipo = 'GASTO' and documento_id = g.id and borrado = 0), 0) pagado from gastos g where id = ? and forma = 'CREDITO'`,
     [documentoId]);
   if (!d) throw new Error('Esa cuenta no existe');
@@ -166,7 +166,7 @@ export async function flujo(db: Db, quien: Usuario, desde: string, hasta: string
         where p.medio <> 'FIADO' and p.borrado = 0 and ${enRango('x.fecha')}
         and not exists (select 1 from anulaciones a where a.venta_id = x.id and a.borrado = 0) group by p.medio` },
     { actividad: 'OPERACION', concepto: 'Abonos de clientes (fiado)', entra: true, sql: `select medio, sum(valor) v from abonos where borrado = 0 and ${enRango('fecha')} group by medio` },
-    { actividad: 'OPERACION', concepto: 'Compras de contado', entra: false, sql: `select 'EFECTIVO' medio, sum(total) v from compras where forma = 'CONTADO' and borrado = 0 and ${enRango('fecha')}` },
+    { actividad: 'OPERACION', concepto: 'Compras de contado', entra: false, sql: `select coalesce(medio, 'EFECTIVO') medio, sum(total) v from compras where forma = 'CONTADO' and borrado = 0 and anulada is null and ${enRango('fecha')} group by coalesce(medio, 'EFECTIVO')` },
     { actividad: 'OPERACION', concepto: 'Pagos a compras a crédito', entra: false, sql: `select medio, sum(valor) v from pagos where tipo = 'COMPRA' and borrado = 0 and ${enRango('fecha')} group by medio` },
     { actividad: 'OPERACION', concepto: 'Gastos de contado', entra: false, sql: `select g.medio, sum(g.valor) v from gastos g join gasto_categorias c on c.id = g.categoria_id
         where g.forma = 'CONTADO' and c.inversion = 0 and g.borrado = 0 and ${gastoValido} and ${enRango('g.fecha')} group by g.medio` },

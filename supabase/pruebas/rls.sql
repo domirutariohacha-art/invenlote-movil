@@ -363,5 +363,27 @@ select pg_temp.igual((public.soporte_mios() -> 0 ->> 'texto'), 'El escáner no l
 select pg_temp.igual((public.soporte_mios() -> 0 ->> 'tenia_foto')::boolean, true, 'y se sabe que tenía foto');
 select pg_temp.igual((public.soporte_mios() -> 1 ->> 'tenia_foto')::boolean, true, 'el mensaje de solo foto sigue, sin la foto');
 
+
+-- 20. Compras: anular una vez (solo la admin); una compra guardada no se cambia
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('compras', jsonb_build_array(jsonb_build_object('id', '60000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'u', 'proveedor_id', '50000000-0000-0000-0000-000000000001',
+  'fecha', '2026-12-03', 'total', 99999, 'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0)));
+select pg_temp.igual((select (x ->> 'total')::int from public.bajar('compras', 0, 100) x limit 1), 40000, 'una compra guardada no cambia su total');
+select public.subir('compras', jsonb_build_array(jsonb_build_object('id', '60000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'v', 'proveedor_id', '50000000-0000-0000-0000-000000000001',
+  'fecha', '2026-12-03', 'total', 40000, 'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0,
+  'anulada', '2026-12-07T10:00', 'motivo_anulacion', 'Mal registrada')));
+select pg_temp.igual((select x ->> 'motivo_anulacion' from public.bajar('compras', 0, 100) x limit 1), 'Mal registrada', 'la admin anula la compra');
+select public.subir('compras', jsonb_build_array(jsonb_build_object('id', '60000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 'w', 'proveedor_id', '50000000-0000-0000-0000-000000000001',
+  'fecha', '2026-12-03', 'total', 40000, 'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0,
+  'anulada', '2026-12-08T10:00', 'motivo_anulacion', 'Otra vez')));
+select pg_temp.igual((select x ->> 'motivo_anulacion' from public.bajar('compras', 0, 100) x limit 1), 'Mal registrada', 'se anula una sola vez');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar(format($$select public.subir('compras', jsonb_build_array(jsonb_build_object('id', '60000000-0000-0000-0000-000000000001',
+  'tienda_id', %L, 'creado', 't', 'cambiado', 'z', 'proveedor_id', gen_random_uuid(), 'fecha', 'x', 'total', 1,
+  'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0, 'anulada', 'x')))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

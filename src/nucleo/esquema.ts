@@ -117,6 +117,14 @@ const MIGRACIONES: string[] = [
   ALTER TABLE productos ADD COLUMN codigo_paca TEXT;
   ALTER TABLE productos ADD COLUMN precio_paca INTEGER;
   `,
+  // Compras: anular (una vez, queda en el historial), «ya estaba contado» (no suma unidades), con qué se pagó y el costo de antes
+  `
+  ALTER TABLE compras ADD COLUMN anulada TEXT;
+  ALTER TABLE compras ADD COLUMN motivo_anulacion TEXT;
+  ALTER TABLE compras ADD COLUMN ya_contada INTEGER DEFAULT 0;
+  ALTER TABLE compras ADD COLUMN medio TEXT;
+  ALTER TABLE compra_lineas ADD COLUMN costo_antes INTEGER;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

@@ -322,8 +322,8 @@ await p.getByLabel('Proveedor').selectOption({ label: 'Distribuidora La Costa' }
 await p.getByRole('radio', { name: 'A crédito' }).click();
 await p.getByLabel('Buscar producto').fill('leche');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
-await p.getByLabel('Cantidad').fill('12');
-await p.getByLabel('¿Cuándo vence?').fill('2027-02-15'); // la leche lleva fecha de vencimiento
+await p.getByLabel('¿Cuántos llegaron?').fill('12');
+await p.getByLabel('Vence (opcional)').fill('2027-02-15'); // la leche lleva fecha de vencimiento
 // pacas: se escanea el código de la paca y la línea va en pacas (12 gaseosas por paca)
 await p.getByRole('button', { name: 'Escanear lo que llegó' }).click();
 await p.waitForFunction(() => typeof window.__codigo === 'function');
@@ -333,10 +333,24 @@ await p.evaluate(() => window.__codigo('7702090012999')); // la misma paca quiet
 await p.waitForTimeout(1300);
 await p.evaluate(() => window.__codigo('7702090012999')); // otra paca
 await p.getByRole('button', { name: 'Listo' }).click();
-assert.equal(await p.getByLabel('Pacas').inputValue(), '2');
-await p.getByText('Son 24 unidades').waitFor();
+assert.equal(await p.getByLabel('¿Cuántos paquetes?').inputValue(), '2');
+await p.getByText('24 unidades', { exact: true }).waitFor();
+// un código que no está en la tienda: se crea el producto encima de la compra, sin perder lo que ya se llenó
+await p.getByLabel('Buscar producto').fill('7709999000011');
+await p.getByLabel('Buscar producto').press('Enter');
+await p.getByRole('dialog', { name: 'Producto nuevo' }).waitFor();
+await p.getByLabel('Nombre', { exact: true }).fill('Galletas Festival');
+await p.getByLabel('Precio de venta (de una unidad)').fill('500');
+await p.getByRole('button', { name: 'Crear y agregar a la compra' }).click();
+await p.getByLabel('¿Cuántos llegaron?').last().fill('10');
+await p.getByLabel('Costo de cada uno').last().fill('350');
+assert.equal(await p.locator('[data-prueba=linea-compra]').count(), 3);
 await foto(p, '16_compra');
+await p.getByRole('button', { name: 'Revisar y guardar' }).click();
+await p.getByText('Al guardar se suman 46 unidades al inventario.', { exact: false }).waitFor();
+await foto(p, '16b_revisar_compra');
 await p.getByRole('button', { name: 'Guardar compra' }).click();
+if (await p.getByRole('button', { name: 'Dejarlos así' }).isVisible().catch(() => false)) await p.getByRole('button', { name: 'Dejarlos así' }).click();
 await p.getByText('A crédito, vence').first().waitFor();
 await foto(p, '17_compras');
 // inventario: kárdex, valor y categorías
@@ -346,6 +360,13 @@ await p.getByRole('button', { name: /Leche Alpina/ }).click();
 await p.getByText('Entrada', { exact: true }).first().waitFor();
 await p.getByText('quedan 22').waitFor(); // 4 que había + 6 que llegaron + 12 de la compra
 await foto(p, '21_kardex');
+// anular la compra: el inventario vuelve a como estaba
+await ir(p, 'Compras', 'Historial de compras');
+await p.getByRole('button', { name: /Distribuidora La Costa/ }).first().click();
+await p.getByRole('button', { name: 'Anular compra' }).click();
+await p.getByRole('button', { name: 'Sí, anular la compra' }).click();
+await p.getByText(/^Anulada/).first().waitFor();
+await foto(p, '21b_compra_anulada');
 await ir(p, 'Inventario', 'Valor del inventario');
 await p.getByText('Lo que costó la mercancía').waitFor();
 await foto(p, '22_valor');

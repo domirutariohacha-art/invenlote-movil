@@ -1,49 +1,57 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IcoX, IconoDR } from '../componentes/iconos';
-import { guardarProducto, listarProductos, type Producto, type ProductoConStock } from '../nucleo/productos';
+import { guardarProducto, listarCategorias, listarProductos, type Categoria, type Producto, type ProductoConStock } from '../nucleo/productos';
+import { FotoProducto } from './Productos';
 import { costoPorUnidad, ganancia, nivelGanancia, precioConPorcentaje } from '../nucleo/precios';
 import { Lector } from '../nucleo/lector';
 import { abrirEscaneoSeguido, avisarLectura, hayEscaner } from '../plataforma/escaner';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import {
-  guardarProveedor, listarCompras, listarProveedores, registrarCompra,
-  type CompraEnLista, type FormaPago, type Proveedor,
+  anularCompra, guardarProveedor, lineasDeCompra, listarCompras, listarProveedores, registrarCompra,
+  type CompraEnLista, type FormaPago, type LineaCompra, type MedioCompra, type Proveedor,
 } from '../nucleo/compras';
 import { leerPesos, pesos } from '../nucleo/pesos';
 import { ahora, dia } from '../nucleo/tiempo';
 import { textoError, useApp } from './contexto';
 
-/** Más › Compras: lo que se le compra a los proveedores (solo en el celular de la administradora). */
+/** Más › Compras: lo que se le compra a los proveedores (solo en el celular de administración). */
 export default function Compras({ alVolver }: { alVolver?: () => void }) {
   const { db, usuario, abrirMenu } = useApp();
   const [lista, setLista] = useState<CompraEnLista[]>([]);
-  const [nueva, setNueva] = useState(false);
+  const [nueva, setNueva] = useState<{ base?: { compra: CompraEnLista; lineas: LineaCompra[] } } | null>(null);
+  const [ver, setVer] = useState<CompraEnLista | null>(null);
   const [error, setError] = useState('');
   const leer = () => listarCompras(db, usuario, dia(ahora(new Date(Date.now() - 60 * 86400_000))), dia(ahora()))
     .then(setLista).catch((e) => setError(textoError(e)));
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (nueva) return <NuevaCompra alVolver={async () => { setNueva(false); await leer(); }} />;
+  if (nueva) return <NuevaCompra base={nueva.base} alVolver={async () => { setNueva(null); setVer(null); await leer(); }} />;
+  if (ver) return <DetalleCompra compra={ver} alVolver={async () => { setVer(null); await leer(); }}
+    alCorregir={(lineas) => setNueva({ base: { compra: ver, lineas } })} />;
+  const hayBorrador = !!leerBorrador();
   return (
     <div className="min-h-full bg-fondo">
       <Barra titulo="Historial de compras" alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">
-        <Boton variante="principal" ancho onClick={() => setNueva(true)}>Registrar compra</Boton>
+        <Boton variante="principal" ancho onClick={() => setNueva({})}>{hayBorrador ? 'Seguir la compra que dejó a medias' : 'Registrar compra'}</Boton>
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <TituloSeccion>Últimos 60 días</TituloSeccion>
         <ul className="flex flex-col gap-2">
           {lista.length === 0 && <li className="py-6 text-center text-[14px] text-suave">No hay compras registradas.</li>}
           {lista.map((c) => (
-            <li key={c.id} className="flex min-h-14 items-center gap-3 rounded-m bg-white px-4 py-2 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
-              <span className="flex-1">
-                <span className="block font-semibold">{c.proveedor}{c.factura && <span className="font-normal text-suave"> · {c.factura}</span>}</span>
-                <span className="text-[13px] text-suave">
-                  {new Date(c.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })} · {c.forma === 'CREDITO'
-                    ? <b className="text-aviso">A crédito, vence {c.vence}</b> : 'De contado'}
+            <li key={c.id}>
+              <button onClick={() => setVer(c)} className="flex min-h-14 w-full items-center gap-3 rounded-m bg-white px-4 py-2 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+                <span className="flex-1">
+                  <span className={`block font-semibold ${c.anulada ? 'text-suave line-through' : ''}`}>{c.proveedor}{c.factura && <span className="font-normal text-suave"> · {c.factura}</span>}</span>
+                  <span className="text-[13px] text-suave">
+                    {fechaCorta(c.fecha)} · {c.anulada ? <b className="text-error">Anulada{c.motivoAnulacion && c.motivoAnulacion !== 'Anulada' ? ` (${c.motivoAnulacion})` : ''}</b>
+                      : c.forma === 'CREDITO' ? <b className="text-aviso">A crédito, vence {c.vence}</b> : 'De contado'}
+                    {c.yaContada && !c.anulada ? ' · ya estaba contado' : ''}
+                  </span>
                 </span>
-              </span>
-              <b>{pesos(c.total)}</b>
+                <b className={c.anulada ? 'text-suave line-through' : ''}>{pesos(c.total)}</b>
+              </button>
             </li>
           ))}
         </ul>
@@ -52,28 +60,115 @@ export default function Compras({ alVolver }: { alVolver?: () => void }) {
   );
 }
 
+const fechaCorta = (f: string) => new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' });
+
+/** Una compra guardada: lo que trajo, y desde aquí se corrige o se anula. */
+function DetalleCompra({ compra, alVolver, alCorregir }: { compra: CompraEnLista; alVolver: () => void; alCorregir: (l: LineaCompra[]) => void }) {
+  const { db, usuario, recargarCatalogo, avisar } = useApp();
+  const [lineas, setLineas] = useState<LineaCompra[]>([]);
+  const [anulando, setAnulando] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { lineasDeCompra(db, usuario, compra.id).then(setLineas).catch((e) => setError(textoError(e))); }, [db, usuario, compra.id]);
+  async function anular() {
+    setError('');
+    try {
+      await anularCompra(db, usuario, compra.id, motivo || 'Anulada');
+      await recargarCatalogo();
+      avisar('Compra anulada. El inventario quedó como antes de esa compra.');
+      alVolver();
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <div className="min-h-full bg-fondo">
+      <Barra titulo={compra.factura ? `Compra ${compra.factura}` : 'Compra'} alVolver={alVolver} />
+      <div className="flex flex-col gap-3 p-3">
+        <Tarjeta className="flex flex-col gap-1">
+          <p className="font-titulo text-[17px] font-bold">{compra.proveedor}</p>
+          <p className="text-[13px] text-suave">{fechaCorta(compra.fecha)} · {compra.forma === 'CREDITO' ? `A crédito, vence ${compra.vence}` : `De contado${compra.medio === 'TRANSFERENCIA' ? ' por transferencia' : ''}`}
+            {compra.yaContada ? ' · ya estaba contado' : ''}</p>
+          {compra.anulada && <p className="text-[14px] font-semibold text-error">Anulada{compra.motivoAnulacion && compra.motivoAnulacion !== 'Anulada' ? `: ${compra.motivoAnulacion}` : ''}</p>}
+          <ul className="mt-2 flex flex-col divide-y divide-linea">
+            {lineas.map((l, i) => (
+              <li key={i} className="flex justify-between gap-2 py-2 text-[14px]">
+                <span>{l.nombre} · {String(l.cantidad).replace('.', ',')} und{l.vence ? <span className="text-suave"> · vence {l.vence}</span> : null}</span>
+                <span className="shrink-0">{pesos(l.total)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-between border-t border-linea pt-2 font-semibold"><span>Total</span><span>{pesos(compra.total)}</span></div>
+        </Tarjeta>
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        {!compra.anulada && <>
+          <Boton variante="secundario" ancho disabled={lineas.length === 0} onClick={() => alCorregir(lineas)}>Corregir compra</Boton>
+          <Boton variante="peligro" ancho onClick={() => setAnulando(true)}>Anular compra</Boton>
+          <p className="text-[13px] text-suave">Anular resta del inventario lo que sumó esta compra y deja el costo como estaba. La compra queda en el historial marcada como anulada.</p>
+        </>}
+      </div>
+      {anulando && (
+        <Hoja titulo="¿Anular esta compra?" alCerrar={() => setAnulando(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-[14px] text-suave">Se restan del inventario las unidades que sumó. Si ya se vendió parte, haga un conteo después para dejarlo exacto.</p>
+            <Campo etiqueta="¿Por qué? (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: se registró mal" />
+            <Boton variante="peligro" ancho onClick={() => void anular()}>Sí, anular la compra</Boton>
+            <Boton variante="texto" ancho onClick={() => setAnulando(false)}>No, dejarla</Boton>
+          </div>
+        </Hoja>
+      )}
+    </div>
+  );
+}
+
 interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string; vence: string; conFecha: boolean;
   /** Unidades por paca del producto (null si no viene en paca) y si esta línea se escribe en pacas. */
   paca: number | null; porPaca: boolean }
 
-export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
+interface Borrador { proveedorId: string; factura: string; forma: FormaPago; medio: MedioCompra; yaContada: boolean; lineas: LineaForm[] }
+const CLAVE_BORRADOR = 'borrador_compra';
+function leerBorrador(): Borrador | null {
+  try { const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) ?? 'null') as Borrador | null; return b && b.lineas ? b : null; } catch { return null; }
+}
+function guardarBorrador(b: Borrador | null) {
+  try { if (b && (b.lineas.length || b.factura || b.proveedorId)) localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(b)); else localStorage.removeItem(CLAVE_BORRADOR); } catch { /* sin almacenamiento */ }
+}
+
+export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: { compra: CompraEnLista; lineas: LineaCompra[] } }) {
   const { db, usuario, catalogo, recargarCatalogo, avisar } = useApp();
+  // corregir: arranca con la compra vieja; si no, con lo que se dejó a medias
+  const inicio = useMemo<Borrador | null>(() => (base ? {
+    proveedorId: base.compra.proveedorId, factura: base.compra.factura ?? '', forma: base.compra.forma, medio: base.compra.medio ?? 'EFECTIVO',
+    yaContada: !!base.compra.yaContada,
+    lineas: base.lineas.map((l) => ({ productoId: l.productoId, nombre: l.nombre, cantidad: String(l.cantidad), costo: String(l.costoUnit), vence: l.vence ?? '',
+      conFecha: !!l.vence, paca: null, porPaca: false })),
+  } : leerBorrador()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [proveedorId, setProveedorId] = useState('');
+  const [proveedorId, setProveedorId] = useState(inicio?.proveedorId ?? '');
   const [nuevoProv, setNuevoProv] = useState(false);
   const [prov, setProv] = useState({ nombre: '', nit: '', celular: '', plazo: '' });
-  const [factura, setFactura] = useState('');
-  const [forma, setForma] = useState<FormaPago>('CONTADO');
-  const [lineas, setLineas] = useState<LineaForm[]>([]);
+  const [factura, setFactura] = useState(inicio?.factura ?? '');
+  const [forma, setForma] = useState<FormaPago>(inicio?.forma ?? 'CONTADO');
+  const [medio, setMedio] = useState<MedioCompra>(inicio?.medio ?? 'EFECTIVO');
+  const [yaContada, setYaContada] = useState(inicio?.yaContada ?? false);
+  const [lineas, setLineas] = useState<LineaForm[]>(inicio?.lineas ?? []);
   const [texto, setTexto] = useState('');
   const [error, setError] = useState('');
+  const [paso, setPaso] = useState<'llenar' | 'revisar'>('llenar');
+  const [crear, setCrear] = useState<{ codigo: string } | null>(null);
   useEffect(() => { listarProveedores(db).then(setProveedores); }, [db]);
+  // lo que se va llenando queda guardado: si sale de la pantalla, al volver sigue donde iba (no al corregir)
+  useEffect(() => { if (!base) guardarBorrador({ proveedorId, factura, forma, medio, yaContada, lineas }); }, [base, proveedorId, factura, forma, medio, yaContada, lineas]);
 
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 8) : []), [texto, catalogo]);
   const num = (s: string) => Number(s.replace(',', '.')) || 0;
   const total = lineas.reduce((s, l) => s + Math.round(num(l.cantidad) * leerPesos(l.costo)), 0);
   const [escaneando, setEscaneando] = useState(false);
   const [revisar, setRevisar] = useState<ProductoConStock[] | null>(null);
+  const prod = (id: string) => catalogo.deId(id) as ProductoConStock | undefined;
+  /** Unidades y costo por unidad de una línea (en pacas se pasa a unidades). */
+  const enUnidades = (l: LineaForm) => { const k = l.porPaca && l.paca ? l.paca : 1; return { cant: num(l.cantidad) * k, costo: leerPesos(l.costo) / k }; };
+  const unidades = lineas.reduce((s, l) => s + enUnidades(l).cant, 0);
+  const subieron = lineas.filter((l) => { const p = prod(l.productoId); const c = enUnidades(l).costo; return p?.costo != null && c > 0 && Math.round(c) > p.costo; }).length;
+  const pierden = lineas.filter((l) => { const p = prod(l.productoId); const c = enUnidades(l).costo; return p && c > 0 && p.precioVenta > 0 && p.precioVenta < c; }).length;
 
   /** Agrega el producto (o suma uno si ya estaba). Con el código de la paca, la línea va en pacas. */
   function agregarLinea(p: Producto, porPaca = false) {
@@ -86,6 +181,15 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
       return [...ls, { productoId: p.id, nombre: p.nombre, cantidad: porPaca ? '1' : '', costo, vence: '', conFecha: !!p.controlaVence, paca, porPaca: enPaca }];
     });
     setTexto('');
+  }
+  /** Un código escrito o escaneado: si no existe en la tienda, se crea el producto aquí mismo sin perder la compra. */
+  function porCodigo(codigo: string): { bien: boolean; texto: string } {
+    const c = codigo.replace(/\s+/g, '');
+    const x = catalogo.leerCodigo(c);
+    if (x) { agregarLinea(x.producto, x.paca); return { bien: true, texto: `${x.paca ? `Paca de ${x.producto.paca} · ` : ''}${x.producto.nombre}` }; }
+    setEscaneando(false);
+    setCrear({ codigo: c });
+    return { bien: false, texto: `Producto nuevo: ${c}` };
   }
 
   async function crearProveedor() {
@@ -100,19 +204,21 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
     }
   }
 
+  function aRevisar() {
+    setError('');
+    const sinCant = lineas.find((l) => !(num(l.cantidad) > 0));
+    if (sinCant) { setError(`Escriba cuántos llegaron de ${sinCant.nombre}`); return; }
+    setPaso('revisar');
+  }
+
   async function guardar() {
     setError('');
     try {
-      const sinFecha = lineas.find((l) => l.conFecha && !l.vence);
-      if (sinFecha) throw new Error(`Escriba cuándo vence ${sinFecha.nombre}`);
-      // en pacas: se guarda en unidades y el costo por unidad sale del costo de la paca
-      await registrarCompra(db, usuario, { proveedorId, factura, forma,
-        lineas: lineas.map((l) => {
-          const k = l.porPaca && l.paca ? l.paca : 1;
-          return { productoId: l.productoId, cantidad: num(l.cantidad) * k, costoUnit: leerPesos(l.costo) / k, vence: l.vence || null };
-        }) });
+      await registrarCompra(db, usuario, { proveedorId, factura, forma, medio, yaContada, reemplaza: base?.compra.id ?? null,
+        lineas: lineas.map((l) => { const u = enUnidades(l); return { productoId: l.productoId, cantidad: u.cant, costoUnit: u.costo, vence: l.vence || null }; }) });
+      if (!base) guardarBorrador(null);
       await recargarCatalogo();
-      avisar('Compra guardada. La mercancía ya entró al inventario.');
+      avisar(base ? 'Compra corregida.' : yaContada ? 'Compra guardada. Se actualizaron los costos (no se sumaron unidades).' : 'Compra guardada. La mercancía ya entró al inventario.');
       // ¿quedó alguno ganando poco o perdiendo con el costo nuevo? se ofrece cambiar el precio ahí mismo
       const ids = [...new Set(lineas.map((l) => l.productoId))];
       const bajos = (await listarProductos(db, usuario)).filter((p) => ids.includes(p.id)
@@ -120,12 +226,44 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
       if (bajos.length) setRevisar(bajos); else alVolver();
     } catch (e) {
       setError(textoError(e));
+      setPaso('llenar');
     }
   }
 
+  const nombreProv = proveedores.find((p) => p.id === proveedorId)?.nombre ?? '';
+  if (paso === 'revisar' && !revisar) return (
+    <div className="min-h-full bg-fondo">
+      <Barra titulo="Revisar la compra" alVolver={() => setPaso('llenar')} />
+      <div className="flex flex-col gap-3 p-3">
+        <Tarjeta className="flex flex-col gap-1">
+          <p className="font-titulo text-[17px] font-bold">{nombreProv}</p>
+          <p className="text-[13px] text-suave">{factura ? `Factura ${factura} · ` : ''}hoy{base ? ' · reemplaza la compra anterior' : ''}</p>
+          <ul className="mt-2 flex flex-col divide-y divide-linea">
+            {lineas.map((l, i) => { const u = enUnidades(l); return (
+              <li key={i} className="flex justify-between gap-2 py-2 text-[14px]">
+                <span>{l.nombre} · {l.porPaca ? `${l.cantidad} pacas (${String(u.cant).replace('.', ',')} und)` : `${String(u.cant).replace('.', ',')} und`}</span>
+                <span className="shrink-0">{pesos(Math.round(num(l.cantidad) * leerPesos(l.costo)))}</span>
+              </li>); })}
+          </ul>
+          <div className="flex justify-between border-t border-linea pt-2 font-semibold"><span>Total</span><span>{pesos(total)}</span></div>
+        </Tarjeta>
+        <Tarjeta className="flex flex-col gap-1 text-[14px]">
+          <p>{forma === 'CREDITO' ? 'A crédito con el proveedor' : `De contado · ${medio === 'TRANSFERENCIA' ? 'transferencia' : 'efectivo del cajón'}`}</p>
+          {subieron > 0 && <p className="font-semibold text-aviso">↑ {subieron} producto{subieron === 1 ? '' : 's'} subió de costo</p>}
+          {pierden > 0 && <p className="font-semibold text-error">⚠ {pierden} producto{pierden === 1 ? '' : 's'} queda{pierden === 1 ? '' : 'n'} vendiéndose por debajo del costo</p>}
+        </Tarjeta>
+        <p className="px-1 text-[13px] text-suave">{yaContada ? 'Ya estaba contado: se guardan los costos, pero no se suman unidades al inventario.'
+          : `Al guardar se suman ${String(unidades).replace('.', ',')} unidades al inventario.`} Si algo quedó mal, después se puede corregir o anular la compra.</p>
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={() => void guardar()}>{base ? 'Guardar corrección' : 'Guardar compra'}</Boton>
+        <Boton variante="texto" ancho onClick={() => setPaso('llenar')}>Volver a editar</Boton>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-full bg-fondo">
-      <Barra titulo="Registrar compra" alVolver={alVolver} />
+      <Barra titulo={base ? 'Corregir compra' : 'Registrar compra'} alVolver={alVolver} />
       <div className="flex flex-col gap-3 p-3">
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Proveedor</TituloSeccion>
@@ -144,9 +282,21 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
                     className={`min-h-12 rounded-m border-2 font-semibold ${forma === f ? 'border-azul text-azul' : 'border-borde text-suave'}`}>{f === 'CONTADO' ? 'De contado' : 'A crédito'}</button>
                 ))}
               </div>
+              {forma === 'CONTADO' && (
+                <div role="radiogroup" aria-label="Con qué se pagó" className="grid grid-cols-2 gap-2">
+                  {(['EFECTIVO', 'TRANSFERENCIA'] as const).map((m) => (
+                    <button key={m} role="radio" aria-checked={medio === m} onClick={() => setMedio(m)}
+                      className={`min-h-11 rounded-m border-2 text-[14px] font-semibold ${medio === m ? 'border-azul text-azul' : 'border-borde text-suave'}`}>{m === 'EFECTIVO' ? 'Efectivo del cajón' : 'Transferencia'}</button>
+                  ))}
+                </div>
+              )}
               {forma === 'CREDITO' && proveedorId && (
                 <p className="text-[13px] text-suave">Vence en {proveedores.find((p) => p.id === proveedorId)?.plazoDias ?? 0} días (plazo del proveedor).</p>
               )}
+              <label className="flex min-h-11 items-start gap-2">
+                <input type="checkbox" checked={yaContada} onChange={(e) => setYaContada(e.target.checked)} className="mt-0.5 h-5 w-5 accent-azul" />
+                <span>Ya estaba contado<span className="block text-[13px] text-suave">Solo guarda costos y la factura; no suma unidades al inventario.</span></span>
+              </label>
             </>
           ) : (
             <>
@@ -162,11 +312,61 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
           )}
         </Tarjeta>
 
-        <Tarjeta className="flex flex-col gap-3">
-          <TituloSeccion>Productos</TituloSeccion>
+        {lineas.map((l, i) => {
+          const p = prod(l.productoId);
+          const u = enUnidades(l);
+          const costoNuevo = u.costo > 0 ? Math.round(u.costo) : null;
+          const g = p && costoNuevo ? ganancia(p.precioVenta, costoNuevo) : null;
+          const poner = (c: Partial<LineaForm>) => setLineas(lineas.map((x, j) => (j === i ? { ...x, ...c } : x)));
+          return (
+            <div key={i} data-prueba="linea-compra"><Tarjeta className="flex flex-col gap-2">
+              <div className="flex items-center gap-3">
+                <FotoProducto foto={p?.foto ?? null} respaldo={p?.fotoCategoria} tam={56} />
+                <span className="min-w-0 flex-1 font-semibold">{l.nombre}</span>
+                <button aria-label={`Quitar ${l.nombre}`} className="grid h-10 w-10 place-items-center text-suave"
+                  onClick={() => setLineas(lineas.filter((_, j) => j !== i))}><IcoX tam={20} /></button>
+              </div>
+              {l.paca && (
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={`Cómo llegó ${l.nombre}`}>
+                  {([[false, 'Unidades'], [true, `Paquetes de ${l.paca}`]] as const).map(([k, t]) => (
+                    <button key={t} role="radio" aria-checked={l.porPaca === k} className={`min-h-10 rounded-m border-2 text-[13px] font-semibold ${l.porPaca === k ? 'border-azul text-azul' : 'border-linea'}`}
+                      onClick={() => l.porPaca !== k && poner({ porPaca: k, costo: l.costo ? String(k ? Math.round(leerPesos(l.costo) * l.paca!) : Math.round(leerPesos(l.costo) / l.paca!)) : '' })}>{t}</button>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <Campo etiqueta={l.porPaca ? '¿Cuántos paquetes?' : '¿Cuántos llegaron?'} value={l.cantidad} inputMode="decimal" onChange={(e) => poner({ cantidad: e.target.value })} />
+                <Campo etiqueta={l.porPaca ? 'Costo de cada paquete' : 'Costo de cada uno'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
+                  onChange={(e) => poner({ costo: e.target.value })} />
+              </div>
+              {l.porPaca && l.paca && num(l.cantidad) > 0 && (
+                <p className="text-[13px] text-suave">= <b>{String(u.cant).replace('.', ',')} unidades</b>{leerPesos(l.costo) > 0 && <> · <b>{pesos(costoPorUnidad(leerPesos(l.costo), l.paca))}</b> cada una</>}</p>
+              )}
+              <div className="flex flex-col gap-0.5 border-t border-linea pt-2 text-[14px]">
+                {costoNuevo != null && (
+                  <p className="flex justify-between"><span>Costo</span>
+                    <span>{p?.costo != null && p.costo !== costoNuevo ? <>antes {pesos(p.costo)} → </> : null}
+                      <b className={p?.costo != null && costoNuevo > p.costo ? 'text-aviso' : ''}>{pesos(costoNuevo)}{p?.costo != null && costoNuevo > p.costo ? ' ↑' : p?.costo != null && costoNuevo < p.costo ? ' ↓' : ''}</b></span></p>
+                )}
+                {p && p.precioVenta > 0 && (
+                  <p className="flex justify-between"><span>Precio de venta {pesos(p.precioVenta)}</span>
+                    {g && <b className={g.pesos < 0 ? 'text-error' : g.sobreVenta < 10 ? 'text-aviso' : 'text-exito'}>{g.pesos < 0 ? `pierde ${pesos(-g.pesos)}` : `gana ${pesos(g.pesos)} (${g.sobreVenta} %)`}</b>}</p>
+                )}
+                {p && !yaContada && (
+                  <p className="flex justify-between"><span>Inventario</span><span>hay {String(p.stock ?? 0).replace('.', ',')} → <b>quedarán {String(Math.round(((p.stock ?? 0) + u.cant) * 1000) / 1000).replace('.', ',')}</b></span></p>
+                )}
+              </div>
+              {l.conFecha
+                ? <Campo etiqueta="Vence (opcional)" type="date" value={l.vence} onChange={(e) => poner({ vence: e.target.value })} />
+                : <button className="min-h-10 self-start text-[14px] font-semibold text-azul" onClick={() => poner({ conFecha: true })}>+ Poner fecha de vencimiento</button>}
+            </Tarjeta></div>
+          );
+        })}
+
+        <Tarjeta className="flex flex-col gap-2">
           <div className="flex gap-2">
-            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar producto para agregar" aria-label="Buscar producto"
-              onKeyDown={(e) => { if (e.key === 'Enter') { const x = catalogo.leerCodigo(texto); if (x) agregarLinea(x.producto, x.paca); } }}
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
+              onKeyDown={(e) => { if (e.key === 'Enter' && /^\d{4,}$/.test(texto.trim())) porCodigo(texto); }}
               className="h-12 w-full flex-1 rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
             {(hayEscaner() || (import.meta.env.DEV && location.search.includes('demo'))) && (
               <button onClick={() => setEscaneando(true)} aria-label="Escanear lo que llegó" className="grid h-12 w-12 shrink-0 place-items-center rounded-m bg-azul text-white">
@@ -174,58 +374,80 @@ export function NuevaCompra({ alVolver }: { alVolver: () => void }) {
             )}
           </div>
           {resultados.map((p) => (
-            <button key={p.id} className="min-h-12 rounded-m border border-linea px-3 text-left" onClick={() => agregarLinea(p, !!p.paca)}>
-              {p.nombre}{p.paca ? <span className="text-suave"> · paca de {p.paca}</span> : null}
+            <button key={p.id} className="flex min-h-12 items-center gap-2 rounded-m border border-linea px-2 text-left" onClick={() => agregarLinea(p, !!p.paca)}>
+              <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={36} />
+              <span>{p.nombre}{p.paca ? <span className="text-suave"> · paquete de {p.paca}</span> : null}</span>
             </button>
           ))}
-          {lineas.map((l, i) => (
-            <div key={i} className="rounded-m border border-linea p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-semibold">{l.nombre}</span>
-                <button aria-label={`Quitar ${l.nombre}`} className="grid h-10 w-10 place-items-center text-suave"
-                  onClick={() => setLineas(lineas.filter((_, j) => j !== i))}><IcoX tam={20} /></button>
-              </div>
-              {l.paca && (
-                <div className="mb-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={`Cómo llegó ${l.nombre}`}>
-                  {([[true, `En pacas de ${l.paca}`], [false, 'Por unidades']] as const).map(([k, t]) => (
-                    <button key={t} role="radio" aria-checked={l.porPaca === k} className={`min-h-10 rounded-m border-2 text-[13px] font-semibold ${l.porPaca === k ? 'border-azul text-azul' : 'border-linea'}`}
-                      onClick={() => setLineas(lineas.map((x, j) => (j === i && x.porPaca !== k
-                        ? { ...x, porPaca: k, costo: x.costo ? String(k ? Math.round(leerPesos(x.costo) * l.paca!) : Math.round(leerPesos(x.costo) / l.paca!)) : '' } : x)))}>{t}</button>
-                  ))}
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <Campo etiqueta={l.porPaca ? 'Pacas' : 'Cantidad'} value={l.cantidad} inputMode="decimal"
-                  onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
-                <Campo etiqueta={l.porPaca ? 'Costo por paca' : 'Costo c/u'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
-                  onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, costo: e.target.value } : x)))} />
-              </div>
-              {l.porPaca && l.paca && num(l.cantidad) > 0 && (
-                <p className="mt-1 text-[13px] text-suave">Son <b>{String(num(l.cantidad) * l.paca).replace('.', ',')} unidades</b>{leerPesos(l.costo) > 0 && <> a <b>{pesos(costoPorUnidad(leerPesos(l.costo), l.paca))}</b> cada una</>}.</p>
-              )}
-              {l.conFecha
-                ? <div className="mt-2"><Campo etiqueta="¿Cuándo vence?" type="date" value={l.vence}
-                    onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, vence: e.target.value } : x)))} /></div>
-                : <button className="mt-1 min-h-10 text-[14px] font-semibold text-azul" onClick={() => setLineas(lineas.map((x, j) => (j === i ? { ...x, conFecha: true } : x)))}>
-                    + Poner fecha de vencimiento</button>}
-            </div>
-          ))}
-          <div className="flex items-end justify-between border-t border-linea pt-2">
-            <span className="text-[14px] text-suave">Total de la compra</span>
-            <span className="font-titulo text-[22px] font-bold">{pesos(total)}</span>
-          </div>
+          <button className="min-h-11 text-[14px] font-semibold text-azul" onClick={() => setCrear({ codigo: /^\d{4,}$/.test(texto.trim()) ? texto.trim() : '' })}>
+            + Crear un producto nuevo</button>
         </Tarjeta>
+
+        <div className="flex items-end justify-between px-1">
+          <span className="text-[14px] text-suave">{lineas.length} producto{lineas.length === 1 ? '' : 's'} · {String(unidades).replace('.', ',')} unidades</span>
+          <span className="font-titulo text-[22px] font-bold">{pesos(total)}</span>
+        </div>
         {error && <Mensaje tipo="error">{error}</Mensaje>}
-        <Boton variante="principal" ancho disabled={!proveedorId || lineas.length === 0} onClick={guardar}>Guardar compra</Boton>
+        <Boton variante="principal" ancho disabled={!proveedorId || lineas.length === 0} onClick={aRevisar}>Revisar y guardar</Boton>
+        {!base && (lineas.length > 0 || factura) && (
+          <Boton variante="texto" ancho onClick={() => { if (window.confirm('¿Borrar todo lo que lleva de esta compra?')) { guardarBorrador(null); setLineas([]); setFactura(''); setYaContada(false); } }}>
+            Descartar esta compra</Boton>
+        )}
       </div>
-      {escaneando && <EscanerCompra alLeer={(codigo) => {
-        const x = catalogo.leerCodigo(codigo);
-        if (!x) return { bien: false, texto: `No hay ningún producto con el código ${codigo}` };
-        agregarLinea(x.producto, x.paca);
-        return { bien: true, texto: `${x.paca ? `Paca de ${x.producto.paca} · ` : ''}${x.producto.nombre}` };
-      }} lineas={lineas.length} alCerrar={() => setEscaneando(false)} />}
+      {escaneando && <EscanerCompra alLeer={porCodigo} lineas={lineas.length} alCerrar={() => setEscaneando(false)} />}
+      {crear && <ProductoNuevoEnCompra codigo={crear.codigo} alCerrar={() => setCrear(null)}
+        alCrear={async (p, enPaca) => { await recargarCatalogo(); agregarLinea(p, enPaca); setCrear(null); }} />}
       {revisar && <RevisarPrecios productos={revisar} alTerminar={async () => { await recargarCatalogo(); alVolver(); }} />}
     </div>
+  );
+}
+
+/** Un producto que llegó y todavía no está en la tienda: se crea encima de la compra (no se pierde lo que ya se llenó). */
+function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; alCerrar: () => void; alCrear: (p: ProductoConStock, enPaca: boolean) => Promise<void> }) {
+  const { db, usuario } = useApp();
+  const [cats, setCats] = useState<Categoria[]>([]);
+  const [d, setD] = useState({ nombre: '', codigo, categoriaId: '', precio: '', paca: '', codigoPaca: '', esPaca: false });
+  const [error, setError] = useState('');
+  useEffect(() => { listarCategorias(db).then(setCats); }, [db]);
+  async function guardar() {
+    setError('');
+    try {
+      const paca = Number(d.paca) > 1 ? Number(d.paca) : null;
+      // si el código escaneado era el del paquete, ese queda como código de la paca
+      const p = await guardarProducto(db, usuario, { nombre: d.nombre, codigo: d.esPaca ? null : d.codigo || null, categoriaId: d.categoriaId || null,
+        precioVenta: leerPesos(d.precio), paca, codigoPaca: paca ? (d.esPaca ? d.codigo : d.codigoPaca) || null : null });
+      await alCrear(p, !!paca && d.esPaca);
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Hoja titulo="Producto nuevo" alCerrar={alCerrar}>
+      <div className="flex flex-col gap-3">
+        <p className="text-[14px] text-suave">No está en la tienda. Créelo aquí y entra a la compra; lo que ya llenó no se pierde.</p>
+        <Campo etiqueta="Nombre" value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} />
+        <Campo etiqueta="Código de barras" value={d.codigo} inputMode="numeric" onChange={(e) => setD({ ...d, codigo: e.target.value })} />
+        <label className="block">
+          <span className="mb-1 block text-[13px] font-semibold text-suave">Categoría</span>
+          <select value={d.categoriaId} onChange={(e) => setD({ ...d, categoriaId: e.target.value })} className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]">
+            <option value="">Sin categoría</option>
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </label>
+        <Campo etiqueta="Precio de venta (de una unidad)" value={d.precio ? pesos(leerPesos(d.precio)) : ''} inputMode="numeric" onChange={(e) => setD({ ...d, precio: e.target.value })} />
+        <Campo etiqueta="¿Viene en paquete? ¿De cuántas unidades? (opcional)" value={d.paca} inputMode="numeric" onChange={(e) => setD({ ...d, paca: e.target.value })} />
+        {Number(d.paca) > 1 && <>
+          {d.codigo && (
+            <label className="flex min-h-11 items-start gap-2">
+              <input type="checkbox" checked={d.esPaca} onChange={(e) => setD({ ...d, esPaca: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
+              <span>El código de arriba es el del paquete<span className="block text-[13px] text-suave">El de la unidad se puede agregar después en el producto.</span></span>
+            </label>
+          )}
+          {!d.esPaca && <Campo etiqueta="Código del paquete (opcional)" value={d.codigoPaca} inputMode="numeric" onChange={(e) => setD({ ...d, codigoPaca: e.target.value })} />}
+        </>}
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={() => void guardar()}>Crear y agregar a la compra</Boton>
+        <Boton variante="texto" ancho onClick={alCerrar}>Cancelar</Boton>
+      </div>
+    </Hoja>
   );
 }
 
