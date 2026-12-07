@@ -367,16 +367,17 @@ function FormUsuario({ u, esDueno, alCerrar }: { u: Usuario | null; esDueno: boo
 
 export function Celulares({ alVolver }: { alVolver?: () => void }) {
   const [lista, setLista] = useState<{ uid: string; rol: string; activo: boolean; nombre_celular: string }[]>([]);
-  const [codigo, setCodigo] = useState<{ c: string; qr: string } | null>(null);
+  const [codigo, setCodigo] = useState<{ c: string; qr: string; rol: 'ADMIN' | 'CAJERO' } | null>(null);
   const [error, setError] = useState('');
   const leer = () => nubeTienda.misCelulares().then(setLista).catch((e) => setError(textoError(e)));
   useEffect(() => { void leer(); }, []);
 
-  async function generar() {
+  async function generar(rol: 'ADMIN' | 'CAJERO') {
     setError('');
+    if (rol === 'ADMIN' && !window.confirm('Un celular de administración puede ver costos, registrar compras y cambiar productos (según el permiso de cada persona). ¿Generar el código?')) return;
     try {
-      const c = await nubeTienda.generarCodigo('CAJERO');
-      setCodigo({ c, qr: await QRCode.toDataURL(c, { margin: 1, width: 240, color: { dark: '#1F2933', light: '#FFFFFF' } }) });
+      const c = await nubeTienda.generarCodigo(rol);
+      setCodigo({ c, rol, qr: await QRCode.toDataURL(c, { margin: 1, width: 240, color: { dark: '#1F2933', light: '#FFFFFF' } }) });
     } catch (e) {
       setError(textoError(e));
     }
@@ -400,18 +401,21 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
           <>
             <img src={codigo.qr} alt={`Código QR ${codigo.c}`} width={200} height={200} />
             <p className="font-titulo text-[34px] font-bold tracking-[.12em]">{codigo.c}</p>
+            <p className="text-[14px] font-semibold text-azul">{codigo.rol === 'ADMIN' ? 'Celular de administración' : 'Celular de tendera'}</p>
             <p className="text-[13px] text-suave">En el otro celular: InvenLote › «Me dieron un código». Sirve una vez y dura 15 minutos.</p>
           </>
-        ) : <p className="text-[14px] text-suave">Genere un código y escríbalo o escanéelo en el celular de la tendera.</p>}
-        <Boton variante="principal" ancho onClick={generar}>{codigo ? 'Generar otro código' : 'Generar código'}</Boton>
+        ) : <p className="text-[14px] text-suave">Genere un código y escríbalo o escanéelo en el otro celular.</p>}
+        <Boton variante="principal" ancho onClick={() => void generar('CAJERO')}>Código para celular de tendera</Boton>
+        <Boton variante="secundario" ancho onClick={() => void generar('ADMIN')}>Código para celular de administración</Boton>
+        <p className="text-[12px] text-suave">El de tendera solo vende y no ve costos. El de administración ve costos y registra compras, si la persona tiene el permiso.</p>
       </Tarjeta>
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       <ul className="flex flex-col gap-2">
         {lista.map((c) => (
           <li key={c.uid} className="flex min-h-14 items-center gap-3 rounded-m bg-white px-4">
             <span className="flex-1"><span className={`block font-semibold ${c.activo ? '' : 'text-suave line-through'}`}>{c.nombre_celular || 'Celular'}</span>
-              <span className="text-[13px] text-suave">{c.rol === 'ADMIN' ? 'Administradora' : 'Tendera'}</span></span>
-            {c.activo && c.rol !== 'ADMIN' && <Boton variante="peligro" onClick={() => quitar(c.uid, c.nombre_celular)}>Desvincular</Boton>}
+              <span className="text-[13px] text-suave">{c.rol === 'ADMIN' ? 'Administración' : 'Tendera'}</span></span>
+            {c.activo && c.nombre_celular !== 'Celular de la administradora' && <Boton variante="peligro" onClick={() => quitar(c.uid, c.nombre_celular)}>Desvincular</Boton>}
           </li>
         ))}
       </ul>
