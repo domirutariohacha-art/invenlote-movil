@@ -55,6 +55,9 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
     ] },
     { id: 'caja', texto: 'Caja', icono: 'calendario', ver: true, opciones: [
       { ruta: 'turno', texto: 'Turno y cierre de caja', ver: true },
+      { ruta: 'cierreDia', texto: 'Cierre de la noche', ver: true },
+      { ruta: 'conteo', texto: 'Conteo de la semana', ver: p(Permiso.EDITAR_PRODUCTOS) },
+      { ruta: 'semana', texto: 'La semana', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'ventas', texto: 'Historial de ventas', ver: true },
       { ruta: 'finanzas', texto: 'Finanzas', ver: p(Permiso.VER_COSTOS) && admin },
       { ruta: 'reportes', texto: 'Reportes', ver: true },
@@ -67,6 +70,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'negocio', texto: 'Mi negocio', ver: true },
       { ruta: 'usuarios', texto: 'Usuarios', ver: true },
       { ruta: 'celulares', texto: 'Celulares', ver: true },
+      { ruta: 'modo', texto: 'Cómo vende la tienda', ver: true },
     ] },
     { id: 'nube', texto: 'Sincronizar', ruta: 'nube', ver: true },
     { id: 'soporte', texto: sinLeerSoporte ? `Ayuda y soporte (${sinLeerSoporte} nuevo${sinLeerSoporte === 1 ? '' : 's'})` : 'Ayuda y soporte', ruta: 'soporte', ver: true },

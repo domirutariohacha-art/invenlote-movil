@@ -644,5 +644,36 @@ await p.getByRole('button', { name: 'Salir del panel' }).click();
 await p.getByLabel('Correo del proveedor').waitFor();
 await p.close();
 
+// modo «Cuento cada cierto tiempo»: cierre de la noche, conteo de la semana y la semana
+p = await nueva();
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Temistocle/ }).click();
+await pin(p, '1111');
+await ir(p, 'Configuración', 'Cómo vende la tienda');
+await p.getByRole('radio', { name: /Cuento cada cierto tiempo/ }).click();
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Conteo' }).waitFor();
+await foto(p, '30_modo');
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Cierre' }).click();
+await p.getByLabel('¿Cuánto hay ahora en el cajón? (billetes y monedas)').fill('300000');
+await p.getByLabel('Transferencias de hoy (Nequi, Daviplata…)').fill('38000');
+await p.locator('[data-prueba=vendido-hoy]').waitFor();
+await foto(p, '31_cierre_noche');
+await p.getByRole('button', { name: 'Cerrar el día' }).click();
+await p.getByRole('button', { name: 'Sí, cerrar el día' }).click();
+await p.getByText(/Día cerrado\. Se vendió/).waitFor();
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Conteo' }).click();
+await p.getByLabel('Buscar producto').fill('frijol');
+const frijol = p.locator('[data-prueba=contar]').first();
+await frijol.getByLabel(/Cantidad de Frijol/).fill('8');
+await foto(p, '32_conteo');
+await frijol.getByText(/Faltan/).waitFor();
+await foto(p, '32_conteo');
+await p.getByRole('button', { name: 'Terminar conteo y ver la semana' }).click();
+await p.getByRole('button', { name: 'Sí, terminar' }).click();
+await p.locator('[data-prueba=vendido-semana]').waitFor();
+assert.notEqual(await p.locator('[data-prueba=vendido-semana]').textContent(), '$ 0');
+await foto(p, '33_semana');
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

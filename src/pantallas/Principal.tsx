@@ -1,5 +1,7 @@
+import { CierreDia, ConteoSemana, ModoDeVenta, Semana } from './ModoConteo';
+import { leerModo, type ModoTienda } from '../nucleo/conteo';
 import { BorradoresFlotantes } from '../componentes/BorradoresFlotantes';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Permiso, puede, type Rol } from '../nucleo/permisos';
 import type { Usuario } from '../nucleo/usuarios';
 import { IcoMenu, IconoDR } from '../componentes/iconos';
@@ -27,7 +29,9 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
   switch (r) {
     case 'usuarios': case 'celulares': return p(Permiso.ADMIN_USUARIOS) && cel;
     case 'negocio': case 'exportar': case 'presupuesto': case 'gastoCategorias': return admin;
-    case 'finanzas': case 'valor': case 'costos': return p(Permiso.VER_COSTOS) && cel;
+    case 'finanzas': case 'valor': case 'costos': case 'semana': return p(Permiso.VER_COSTOS) && cel;
+    case 'conteo': return p(Permiso.EDITAR_PRODUCTOS);
+    case 'modo': return admin;
     case 'compra': case 'compras': case 'proveedores': return p(Permiso.REGISTRAR_COMPRAS) && cel;
     case 'porPagar': case 'flujo': return p(Permiso.VER_CARTERA) && cel;
     case 'gastos': case 'gastosFijos': return p(Permiso.REGISTRAR_GASTOS);
@@ -41,6 +45,13 @@ const ABAJO: { ruta: Ruta | 'menu'; texto: string }[] = [
   { ruta: 'vender', texto: 'Vender' },
   { ruta: 'productos', texto: 'Productos' },
   { ruta: 'turno', texto: 'Caja' },
+  { ruta: 'menu', texto: 'Menú' },
+];
+/** En el modo «Cuento cada cierto tiempo»: la plata de cada noche, el conteo y la semana. */
+const ABAJO_CONTEO: { ruta: Ruta | 'menu'; texto: string }[] = [
+  { ruta: 'cierreDia', texto: 'Cierre' },
+  { ruta: 'conteo', texto: 'Conteo' },
+  { ruta: 'semana', texto: 'Semana' },
   { ruta: 'menu', texto: 'Menú' },
 ];
 
@@ -60,14 +71,21 @@ export default function Principal() {
     try { localStorage.setItem('ruta', JSON.stringify({ u: app.usuario.id, r: destino })); } catch { /* sin almacenamiento */ }
   };
   const [menu, setMenu] = useState(false);
+  const [modo, setModo] = useState<ModoTienda>(() => { try { return localStorage.getItem('modo_tienda') === 'CONTEO' ? 'CONTEO' : 'VENTA'; } catch { return 'VENTA'; } });
+  useEffect(() => { void leerModo(app.db).then(setModo); }, [app.db]);
+  // en el modo de contar, la pantalla de inicio es el cierre de la noche
+  useEffect(() => { if (modo === 'CONTEO' && ruta === 'vender') setRuta(permitida('cierreDia') ? 'cierreDia' : 'vender'); }, [modo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cambiarModo = (m: ModoTienda) => { setModo(m); try { localStorage.setItem('modo_tienda', m); } catch { /* nada */ } };
+  const abajo = (modo === 'CONTEO' ? ABAJO_CONTEO : ABAJO).filter((b) => b.ruta === 'menu' || permitida(b.ruta));
   const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
   // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo
   usarAtras(PRIORIDAD.pestana, () => setRuta('vender'), ruta !== 'vender');
 
-  const ctx = { ...app, abrirMenu: () => setMenu(true), irA: (r: Ruta) => setRuta(r),
+  const ctx = { ...app, modo, cambiarModo, abrirMenu: () => setMenu(true), irA: (r: Ruta) => setRuta(r),
     nuevoProductoConCodigo: (c: string) => { setCodigoNuevo(c); setRuta('productos'); } };
   const icono = (r: Ruta | 'menu') => r === 'vender' ? <IconoDR nombre="carrito" />
-    : r === 'productos' ? <IconoDR nombre="bodega" /> : r === 'turno' ? <IconoDR nombre="calendario" /> : <IcoMenu />;
+    : r === 'productos' ? <IconoDR nombre="bodega" /> : r === 'turno' || r === 'cierreDia' ? <IconoDR nombre="calendario" />
+    : r === 'conteo' ? <IconoDR nombre="lote" /> : r === 'semana' ? <IconoDR nombre="notas" /> : <IcoMenu />;
   const activoAbajo = (r: Ruta | 'menu') => r === 'menu' ? menu
     : r === 'productos' ? ['productos', 'faltantes'].includes(ruta) && !menu : r === ruta && !menu;
 
@@ -102,13 +120,17 @@ export default function Principal() {
           {ruta === 'importar' && <ImportarProductos />}
           {ruta === 'vencer' && <PorVencer />}
           {ruta === 'costos' && <PonerCostos />}
+          {ruta === 'cierreDia' && <CierreDia />}
+          {ruta === 'conteo' && <ConteoSemana />}
+          {ruta === 'semana' && <Semana />}
+          {ruta === 'modo' && <ModoDeVenta />}
           {ruta === 'finanzas' && <Finanzas />}
           {ruta === 'proveedor' && <PanelProveedor />}
           {ruta === 'soporte' && <Soporte />}
           {ruta === 'calculadora' && <CalculadoraPrecios />}
         </div>
         <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
-          {ABAJO.map(({ ruta: r, texto }) => (
+          {abajo.map(({ ruta: r, texto }) => (
             <button key={r} onClick={() => (r === 'menu' ? setMenu(true) : setRuta(r))} aria-current={activoAbajo(r) ? 'page' : undefined}
               className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${activoAbajo(r) ? 'text-azul' : 'text-suave'}`}>
               {icono(r)}

@@ -21,11 +21,14 @@ export interface Ctx {
   nuevoProductoConCodigo: (codigo: string) => void;
   /** Pone un aviso corto abajo de la pantalla. */
   avisar: (texto: string, tipo?: 'bien' | 'error') => void;
+  /** Cómo vende la tienda en este celular (vender con el celular o contar cada cierto tiempo). */
+  modo?: 'VENTA' | 'CONTEO';
+  cambiarModo?: (m: 'VENTA' | 'CONTEO') => void;
 }
 
 /** Las partes de la app (las mismas de DomiRuta, sin domicilios). */
 export type Ruta = 'vender' | 'productos' | 'categorias' | 'kardex' | 'faltantes' | 'valor' | 'compra' | 'compras' | 'proveedores'
-  | 'clientes' | 'porPagar' | 'flujo' | 'gastos' | 'gastosFijos' | 'gastoCategorias' | 'presupuesto' | 'turno' | 'ventas' | 'reportes' | 'usuarios' | 'celulares' | 'nube' | 'negocio' | 'exportar' | 'importar' | 'vencer' | 'finanzas' | 'calculadora' | 'proveedor' | 'soporte' | 'costos';
+  | 'clientes' | 'porPagar' | 'flujo' | 'gastos' | 'gastosFijos' | 'gastoCategorias' | 'presupuesto' | 'turno' | 'ventas' | 'reportes' | 'usuarios' | 'celulares' | 'nube' | 'negocio' | 'exportar' | 'importar' | 'vencer' | 'finanzas' | 'calculadora' | 'proveedor' | 'soporte' | 'costos' | 'cierreDia' | 'conteo' | 'semana' | 'modo';
 
 export const Contexto = createContext<Ctx | null>(null);
 

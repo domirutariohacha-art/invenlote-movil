@@ -413,5 +413,17 @@ select pg_temp.igual((public.catalogo_buscar('7590011151110') ->> 'es_paca')::bo
 select pg_temp.igual(public.catalogo_buscar('7590011251100') ? 'precio_venta', false, 'el catálogo no tiene precios');
 select pg_temp.debe_fallar('select * from public.catalogo_comun', 'permission denied');
 
+
+-- 23. Modo conteo: el turno guarda la plata del día y la venta por conteo su tipo (subir toma las columnas nuevas solas)
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('turnos', jsonb_build_array(jsonb_build_object('id', '80000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', '2026-12-07', 'usuario_id', gen_random_uuid(), 'celular', '', 'base', 174200, 'abierto', '2026-12-07', 'cerrado', '2026-12-07',
+  'contado', 412500, 'transferencias', 38000, 'fiado_dia', 12000, 'base_queda', 50000, 'vendido_dia', 358300, 'borrado', 0)));
+select pg_temp.igual((select (x ->> 'vendido_dia')::int from public.bajar('turnos', 0, 1000) x where x ->> 'id' = '80000000-0000-0000-0000-000000000001'), 358300, 'el cierre guarda lo vendido del día');
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '80000000-0000-0000-0000-000000000002', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', 't', 'numero', 'Conteo 2026-12-13', 'turno_id', '80000000-0000-0000-0000-000000000001', 'usuario_id', gen_random_uuid(),
+  'fecha', '2026-12-13', 'total', 152000, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'tipo', 'CONTEO', 'valor_inv', 5310000, 'borrado', 0)));
+select pg_temp.igual((select x ->> 'tipo' from public.bajar('ventas', 0, 1000) x where x ->> 'id' = '80000000-0000-0000-0000-000000000002'), 'CONTEO', 'la venta por conteo guarda su tipo');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

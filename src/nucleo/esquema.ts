@@ -129,6 +129,15 @@ const MIGRACIONES: string[] = [
   `
   ALTER TABLE productos ADD COLUMN costo_aprox INTEGER DEFAULT 0;
   `,
+  // Modo «Cuento cada cierto tiempo»: el cierre de la noche guarda la plata del día; el conteo deja una venta por conteo
+  `
+  ALTER TABLE turnos ADD COLUMN transferencias INTEGER;
+  ALTER TABLE turnos ADD COLUMN fiado_dia INTEGER;
+  ALTER TABLE turnos ADD COLUMN base_queda INTEGER;
+  ALTER TABLE turnos ADD COLUMN vendido_dia INTEGER;
+  ALTER TABLE ventas ADD COLUMN tipo TEXT;
+  ALTER TABLE ventas ADD COLUMN valor_inv INTEGER;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */
