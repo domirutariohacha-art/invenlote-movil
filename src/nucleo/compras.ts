@@ -6,6 +6,8 @@ import { ahora, dia } from './tiempo';
 import { exigirCelularAdmin, tiendaId } from './ajustes';
 import { agregarLote, agregarMovimiento, costoPromedio } from './productos';
 import { sumarDias } from './fechas';
+import { abrirTurno, turnoAbierto } from './turnos';
+import { aplicarConteo } from './conteo';
 import type { Usuario } from './usuarios';
 
 export interface Proveedor {
@@ -34,6 +36,8 @@ export interface Compra {
   /** «Ya estaba contado»: guardó costos pero no sumó unidades. */
   yaContada?: boolean;
   medio?: MedioCompra | null;
+  /** Lo vendido según «cuántos quedaban» al registrar esta compra. */
+  vendidoConteo?: number;
 }
 
 export type MedioCompra = 'EFECTIVO' | 'TRANSFERENCIA';
@@ -77,7 +81,9 @@ export interface NuevaCompra {
   /** Corregir: la compra que esta reemplaza (se anula en el mismo paso). */
   reemplaza?: string | null;
   /** `vence`: fecha de vencimiento de lo que llegó ('AAAA-MM-DD'), si el producto la lleva. */
-  lineas: { productoId: string; cantidad: number; costoUnit: number; vence?: string | null }[];
+  lineas: { productoId: string; cantidad: number; costoUnit: number; vence?: string | null;
+    /** Cuántos quedaban antes de que llegara: lo que falta se vendió desde el último conteo (sale su ganancia). */
+    quedaban?: number | null }[];
 }
 
 
@@ -90,8 +96,16 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
   if (!prov) throw new Error('Escoja el proveedor');
   const t = ahora();
   const tienda = await tiendaId(db);
+  const conteo = c.yaContada ? [] : c.lineas.filter((l) => l.quedaban != null && l.quedaban >= 0);
+  const turno = conteo.length ? ((await turnoAbierto(db, quien)) ?? (await abrirTurno(db, quien, 0))) : null;
   return db.transaccion(async (db) => {
     if (c.reemplaza) await anularEn(db, quien, c.reemplaza, 'Corregida', t);
+    // primero lo que se vendió desde el último conteo (con lo que quedaba antes de que llegara), después entra lo nuevo
+    let vendidoConteo = 0;
+    if (turno) {
+      vendidoConteo = (await aplicarConteo(db, quien, conteo.map((l) => ({ productoId: l.productoId, contado: l.quedaban!, perdido: false })),
+        turno.id, 'Vendido desde el último conteo (al llegar la compra)')).total;
+    }
     let total = 0;
     const lineas: { productoId: string; nombre: string; cantidad: number; costoUnit: number; total: number; vence?: string | null }[] = [];
     for (const l of c.lineas) {
@@ -106,7 +120,7 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
     const compra: Compra = {
       id: nuevoId(), proveedorId: c.proveedorId, factura: c.factura?.trim() || null, fecha: t, total, forma: c.forma,
       vence: c.forma === 'CREDITO' ? sumarDias(dia(t), prov.plazo_dias) : null, anulada: null, yaContada: !!c.yaContada,
-      medio: c.forma === 'CONTADO' ? (c.medio ?? 'EFECTIVO') : null,
+      medio: c.forma === 'CONTADO' ? (c.medio ?? 'EFECTIVO') : null, vendidoConteo,
     };
     await db.ejecutar(
       `insert into compras (id, tienda_id, creado, cambiado, proveedor_id, factura, fecha, total, forma, vence, usuario_id, ya_contada, medio)

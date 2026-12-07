@@ -339,6 +339,11 @@ await p.evaluate(() => window.__codigo('7702090012999')); // otra paca
 await p.getByRole('button', { name: 'Listo' }).click();
 assert.equal(await p.getByLabel('¿Cuántos paquetes?').inputValue(), '2');
 await p.getByText('24 unidades', { exact: true }).waitFor();
+// al recibir: cuántas quedaban antes de que llegara (lo que falta se vendió desde el último conteo, con su ganancia)
+const lineaGaseosa = p.locator('[data-prueba=linea-compra]').nth(1);
+await lineaGaseosa.getByLabel('¿Cuántos quedaban antes de que llegara? (opcional)').fill('1');
+await lineaGaseosa.getByText(/Se vendieron/).waitFor();
+await foto(p, '16c_quedaban');
 // un código que no está en la tienda: se crea el producto encima de la compra, sin perder lo que ya se llenó
 await p.getByLabel('Buscar producto').fill('7709999000011');
 await p.getByLabel('Buscar producto').press('Enter');

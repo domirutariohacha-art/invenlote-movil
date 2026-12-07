@@ -56,3 +56,24 @@ describe('modo conteo', () => {
     expect(s.vendido - s.entroCierres).toBe(2000);
   });
 });
+
+describe('contar al recibir la mercancía', () => {
+  it('con «cuántos quedaban», lo que falta se vende con su ganancia y después entra lo nuevo', async () => {
+    const { guardarProveedor, registrarCompra } = await import('./compras');
+    const arroz = await guardarProducto(t.db, t.dueno, { nombre: 'Arroz', precioVenta: 4500, costo: 3750 }, 120);
+    const pr = await guardarProveedor(t.db, t.dueno, { nombre: 'Mayorista' });
+    const c = await registrarCompra(t.db, t.dueno, { proveedorId: pr.id, forma: 'CONTADO', lineas: [{ productoId: arroz.id, cantidad: 200, costoUnit: 3750, quedaban: 3 }] });
+    expect(c.vendidoConteo).toBe(117 * 4500);
+    expect(await stockDe(t.db, arroz.id)).toBe(203);
+    const s = await resumenSemana(t.db, t.dueno);
+    expect(s.vendido).toBe(117 * 4500);
+    expect(s.ganancia).toBe(117 * 750);
+  });
+
+  it('la semana es de lunes a domingo', async () => {
+    const { semanaDe } = await import('./conteo');
+    expect(semanaDe('2026-12-09')).toEqual({ lunes: '2026-12-07', domingo: '2026-12-13' });
+    expect(semanaDe('2026-12-07')).toEqual({ lunes: '2026-12-07', domingo: '2026-12-13' });
+    expect(semanaDe('2026-12-13', 1)).toEqual({ lunes: '2026-11-30', domingo: '2026-12-06' });
+  });
+});

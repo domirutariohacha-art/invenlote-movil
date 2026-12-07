@@ -80,9 +80,13 @@ export async function cerrarConteo(db: Db, quien: Usuario, lineas: LineaConteo[]
   exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para contar el inventario');
   if (lineas.length === 0) throw new Error('Cuente al menos un producto');
   const tu = (await turnoAbierto(db, quien)) ?? (await abrirTurno(db, quien, 0));
-  const t = ahora();
-  const tienda = await tiendaId(db);
-  return db.transaccion(async (db) => {
+  return db.transaccion((db) => aplicarConteo(db, quien, lineas, tu.id));
+}
+
+/** El conteo en sí (sin abrir transacción: lo usa también la compra, «cuántos quedaban antes de que llegara»). */
+export async function aplicarConteo(db: Db, quien: Usuario, lineas: LineaConteo[], turnoId: string, nota = 'Vendido según el conteo'): Promise<ResultadoConteo> {
+    const t = ahora();
+    const tienda = await tiendaId(db);
     const vendidas: { id: string; nombre: string; unidad: string; cantidad: number; precio: number; costo: number | null }[] = [];
     let perdidos = 0;
     let sobrantes = 0;
@@ -110,25 +114,26 @@ export async function cerrarConteo(db: Db, quien: Usuario, lineas: LineaConteo[]
       await db.ejecutar(
         `insert into ventas (id, tienda_id, creado, cambiado, numero, turno_id, usuario_id, fecha, total, descuento, recibido, vueltas, tipo)
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 'CONTEO')`,
-        [ventaId, tienda, t, t, `Conteo ${dia(t)}`, tu.id, quien.id, t, total]);
+        [ventaId, tienda, t, t, `Conteo ${dia(t)}`, turnoId, quien.id, t, total]);
       for (const v of vendidas) {
         await db.ejecutar(
           `insert into venta_lineas (id, tienda_id, creado, cambiado, venta_id, producto_id, nombre, unidad, cantidad, precio_unit, descuento, total, costo_unit)
            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
           [nuevoId(), tienda, t, t, ventaId, v.id, v.nombre, v.unidad, v.cantidad, v.precio, Math.round(v.cantidad * v.precio), v.costo]);
-        await agregarMovimiento(db, { tipo: 'VENTA', productoId: v.id, cantidad: -v.cantidad, costoUnit: v.costo, ventaId, usuarioId: quien.id, motivo: 'Vendido según el conteo' });
+        await agregarMovimiento(db, { tipo: 'VENTA', productoId: v.id, cantidad: -v.cantidad, costoUnit: v.costo, ventaId, usuarioId: quien.id, motivo: nota });
       }
     }
-    // la plata metida en mercancía queda anotada en el conteo (para comparar con la semana siguiente)
-    const [inv] = await db.consultar<{ v: number }>(
-      `select coalesce(sum(round(s.stock * coalesce(p.costo, 0))), 0) v from productos p
-       join (select producto_id, sum(cantidad) stock from movimientos where borrado = 0 group by producto_id) s on s.producto_id = p.id
-       where p.borrado = 0 and s.stock > 0`);
-    await guardarAjuste(db, 'ultimo_conteo', t);
-    if (ventaId) await db.ejecutar('update ventas set valor_inv = ? where id = ?', [inv.v, ventaId]);
-    else await guardarAjuste(db, 'valor_inv_conteo', String(inv.v));
+    // la plata metida en mercancía queda anotada en el conteo (para comparar semana con semana)
+    if (ventaId) await db.ejecutar('update ventas set valor_inv = ? where id = ?', [await valorMercancia(db), ventaId]);
     return { vendidos: vendidas.length, total, perdidos, sobrantes, ventaId };
-  });
+}
+
+async function valorMercancia(db: Db): Promise<number> {
+  const [inv] = await db.consultar<{ v: number }>(
+    `select coalesce(sum(round(s.stock * coalesce(p.costo, 0))), 0) v from productos p
+     join (select producto_id, sum(cantidad) stock from movimientos where borrado = 0 group by producto_id) s on s.producto_id = p.id
+     where p.borrado = 0 and s.stock > 0`);
+  return inv.v;
 }
 
 // ---------------------------------------------------------------- la semana
@@ -142,16 +147,22 @@ export interface ResumenSemana {
   masVendidos: { nombre: string; cantidad: number; ganancia: number | null }[];
 }
 
-/** Desde el conteo anterior (o hace 7 días) hasta hoy: lo vendido, la ganancia y si cuadra con la plata de los cierres. */
-export async function resumenSemana(db: Db, quien: Usuario, hoy = dia(ahora())): Promise<ResumenSemana> {
+/** Lunes y domingo ('AAAA-MM-DD') de la semana de `hoy`, corrida `atras` semanas hacia atrás. */
+export function semanaDe(hoy: string, atras = 0): { lunes: string; domingo: string } {
+  const d = new Date(`${hoy}T12:00:00Z`);
+  const dow = (d.getUTCDay() + 6) % 7; // lunes = 0
+  const lunes = new Date(d.getTime() - (dow + 7 * atras) * 86400_000);
+  const domingo = new Date(lunes.getTime() + 6 * 86400_000);
+  return { lunes: lunes.toISOString().slice(0, 10), domingo: domingo.toISOString().slice(0, 10) };
+}
+
+/** La semana de lunes a domingo (`atras` = 0 es esta): lo vendido (con celular y por conteo), la ganancia y si cuadra con los cierres. */
+export async function resumenSemana(db: Db, quien: Usuario, atras = 0, hoy = dia(ahora())): Promise<ResumenSemana> {
   exigir(quien, Permiso.VER_COSTOS, 'No tiene permiso para ver ganancias');
-  const conteos = await db.consultar<{ fecha: string; valor_inv: number | null }>(
-    "select fecha, valor_inv from ventas where tipo = 'CONTEO' and borrado = 0 order by fecha desc limit 2");
-  // la semana va del día siguiente al conteo anterior hasta hoy
-  const anterior = conteos[1]?.fecha ?? null;
-  const desde = anterior ? dia(anterior) : dia(ahora(new Date(Date.now() - 6 * 86400_000)));
-  const enRango = (c: string) => `substr(${c}, 1, 10) > ? and substr(${c}, 1, 10) <= ?`;
-  const rango = anterior ? [dia(anterior), hoy] : [dia(ahora(new Date(Date.now() - 7 * 86400_000))), hoy];
+  const { lunes, domingo } = semanaDe(hoy, atras);
+  const desde = lunes;
+  const enRango = (c: string) => `substr(${c}, 1, 10) >= ? and substr(${c}, 1, 10) <= ?`;
+  const rango = [lunes, domingo];
   const NO_ANULADA = 'not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)';
   const [v] = await db.consultar<{ ventas: number; conCosto: number; costo: number }>(
     `select coalesce(sum(l.total), 0) ventas, coalesce(sum(case when l.costo_unit is not null then l.total end), 0) conCosto,
@@ -164,20 +175,21 @@ export async function resumenSemana(db: Db, quien: Usuario, hoy = dia(ahora())):
     `select coalesce(sum(round(-m.cantidad * coalesce(m.costo_unit, 0))), 0) v from movimientos m where m.tipo = 'PERDIDA' and m.borrado = 0 and ${enRango('m.fecha')}`, rango);
   const [c] = await db.consultar<{ v: number; n: number }>(
     `select coalesce(sum(vendido_dia), 0) v, count(*) n from turnos where borrado = 0 and cerrado is not null and vendido_dia is not null and ${enRango('cerrado')}`, rango);
-  const [inv] = await db.consultar<{ v: number }>(
-    `select coalesce(sum(round(s.stock * coalesce(p.costo, 0))), 0) v from productos p
-     join (select producto_id, sum(cantidad) stock from movimientos where borrado = 0 group by producto_id) s on s.producto_id = p.id
-     where p.borrado = 0 and s.stock > 0`);
   const mas = await db.consultar<{ nombre: string; cantidad: number; ganancia: number | null }>(
     `select l.nombre, sum(l.cantidad) cantidad,
        case when sum(case when l.costo_unit is null then 1 else 0 end) = 0 then sum(l.total - round(l.cantidad * l.costo_unit)) end ganancia
      from venta_lineas l join ventas v on v.id = l.venta_id where l.borrado = 0 and v.borrado = 0 and ${NO_ANULADA} and ${enRango('v.fecha')}
      group by l.producto_id order by sum(l.total) desc limit 5`, rango);
   const ganancia = v.conCosto - v.costo;
-  const mercanciaAntes = conteos[1]?.valor_inv ?? (Number(await leerAjuste(db, 'valor_inv_conteo')) || null);
+  // la plata metida en mercancía: la anotada en el último conteo antes del lunes, y la de hoy (o la del último conteo de esa semana)
+  const [antes] = await db.consultar<{ v: number | null }>(
+    "select valor_inv v from ventas where tipo = 'CONTEO' and borrado = 0 and valor_inv is not null and substr(fecha, 1, 10) < ? order by fecha desc limit 1", [lunes]);
+  const [fin] = await db.consultar<{ v: number | null }>(
+    "select valor_inv v from ventas where tipo = 'CONTEO' and borrado = 0 and valor_inv is not null and substr(fecha, 1, 10) <= ? order by fecha desc limit 1", [domingo]);
+  const mercanciaHoy = atras === 0 ? await valorMercancia(db) : fin?.v ?? 0;
   return {
-    desde, hasta: hoy, vendido: v.ventas, costoVendido: v.costo, sinCosto: v.ventas - v.conCosto, ganancia,
+    desde, hasta: domingo, vendido: v.ventas, costoVendido: v.costo, sinCosto: v.ventas - v.conCosto, ganancia,
     gastos: g.v, perdido: p.v, gananciaLibre: ganancia - g.v - p.v,
-    entroCierres: c.v, cierres: c.n, mercanciaAntes, mercanciaHoy: inv.v, masVendidos: mas,
+    entroCierres: c.v, cierres: c.n, mercanciaAntes: antes?.v ?? null, mercanciaHoy, masVendidos: mas,
   };
 }

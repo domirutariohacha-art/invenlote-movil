@@ -257,11 +257,17 @@ export function ConteoSemana() {
 export function Semana() {
   const { db, usuario, irA } = useApp();
   const [s, setS] = useState<ResumenSemana | null>(null);
+  const [atras, setAtras] = useState(0);
   const [error, setError] = useState('');
-  useEffect(() => { resumenSemana(db, usuario).then(setS).catch((e) => setError(textoError(e))); }, [db, usuario]);
+  useEffect(() => { resumenSemana(db, usuario, atras).then(setS).catch((e) => setError(textoError(e))); }, [db, usuario, atras]);
   const dif = s ? s.entroCierres - s.vendido : 0;
   return (
     <Pagina titulo={s ? `Semana · ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)}` : 'Semana'}>
+      <div className="flex items-center gap-2">
+        <button className="grid h-11 w-11 place-items-center rounded-m border-2 border-linea bg-white text-[20px] font-bold text-azul" aria-label="Semana anterior" onClick={() => setAtras(atras + 1)}>‹</button>
+        <span className="flex-1 text-center text-[14px] font-semibold">{atras === 0 ? 'Esta semana' : atras === 1 ? 'La semana pasada' : `Hace ${atras} semanas`}</span>
+        <button className="grid h-11 w-11 place-items-center rounded-m border-2 border-linea bg-white text-[20px] font-bold text-azul disabled:opacity-30" aria-label="Semana siguiente" disabled={atras === 0} onClick={() => setAtras(atras - 1)}>›</button>
+      </div>
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       {s && <>
         <Tarjeta className="flex flex-col">
@@ -291,8 +297,8 @@ export function Semana() {
         </Tarjeta>
         <Tarjeta className="flex flex-col">
           <TituloSeccion>Plata metida en mercancía</TituloSeccion>
-          {s.mercanciaAntes != null && <Fila a="En el conteo anterior" b={pesos(s.mercanciaAntes)} />}
-          <Fila a="Hoy" b={pesos(s.mercanciaHoy)} fuerte />
+          {s.mercanciaAntes != null && <Fila a="Al empezar la semana" b={pesos(s.mercanciaAntes)} />}
+          <Fila a={atras === 0 ? 'Hoy' : 'Al final de la semana'} b={pesos(s.mercanciaHoy)} fuerte />
           {s.mercanciaAntes != null && (
             <p className="text-[13px] text-suave">{s.mercanciaHoy >= s.mercanciaAntes ? 'Se mantuvo o creció: bien.' : 'Bajó: se está sacando plata de la mercancía.'}</p>
           )}

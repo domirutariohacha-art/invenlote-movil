@@ -123,7 +123,9 @@ function DetalleCompra({ compra, alVolver, alCorregir }: { compra: CompraEnLista
 
 interface LineaForm { productoId: string; nombre: string; cantidad: string; costo: string; vence: string; conFecha: boolean;
   /** Unidades por paca del producto (null si no viene en paca) y si esta línea se escribe en pacas. */
-  paca: number | null; porPaca: boolean }
+  paca: number | null; porPaca: boolean;
+  /** Cuántos quedaban antes de que llegara (opcional): lo que falta se vendió desde el último conteo. */
+  quedaban?: string }
 
 interface Borrador { proveedorId: string; factura: string; forma: FormaPago; medio: MedioCompra; yaContada: boolean; lineas: LineaForm[] }
 const CLAVE_BORRADOR = 'borrador_compra';
@@ -219,7 +221,8 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
     setError('');
     try {
       await registrarCompra(db, usuario, { proveedorId, factura, forma, medio, yaContada, reemplaza: base?.compra.id ?? null,
-        lineas: lineas.map((l) => { const u = enUnidades(l); return { productoId: l.productoId, cantidad: u.cant, costoUnit: u.costo, vence: l.vence || null }; }) });
+        lineas: lineas.map((l) => { const u = enUnidades(l); return { productoId: l.productoId, cantidad: u.cant, costoUnit: u.costo, vence: l.vence || null,
+          quedaban: !yaContada && l.quedaban?.trim() ? num(l.quedaban) : null }; }) });
       if (!base) guardarBorrador(null);
       await recargarCatalogo();
       avisar(base ? 'Compra corregida.' : yaContada ? 'Compra guardada. Se actualizaron los costos (no se sumaron unidades).' : 'Compra guardada. La mercancía ya entró al inventario.');
@@ -256,6 +259,11 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
           {subieron > 0 && <p className="font-semibold text-aviso">↑ {subieron} producto{subieron === 1 ? '' : 's'} subió de costo</p>}
           {pierden > 0 && <p className="font-semibold text-error">⚠ {pierden} producto{pierden === 1 ? '' : 's'} queda{pierden === 1 ? '' : 'n'} vendiéndose por debajo del costo</p>}
         </Tarjeta>
+        {!yaContada && lineas.some((l) => l.quedaban?.trim()) && (() => {
+          const v = lineas.reduce((acc, l) => { const p = prod(l.productoId); if (!p || !l.quedaban?.trim()) return acc;
+            const n = (p.stock ?? 0) - num(l.quedaban); return n > 0 ? acc + Math.round(n * p.precioVenta) : acc; }, 0);
+          return v > 0 ? <Tarjeta><p className="text-[14px]">Con lo que quedaba antes de que llegara, se vendió <b>{pesos(v)}</b> desde el último conteo. Queda en «La semana» con su ganancia.</p></Tarjeta> : null;
+        })()}
         <p className="px-1 text-[13px] text-suave">{yaContada ? 'Ya estaba contado: se guardan los costos, pero no se suman unidades al inventario.'
           : `Al guardar se suman ${String(unidades).replace('.', ',')} unidades al inventario.`} Si algo quedó mal, después se puede corregir o anular la compra.</p>
         {error && <Mensaje tipo="error">{error}</Mensaje>}
@@ -356,10 +364,25 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
                   <p className="flex justify-between"><span>Precio de venta {pesos(p.precioVenta)}</span>
                     {g && <b className={g.pesos < 0 ? 'text-error' : g.sobreVenta < 10 ? 'text-aviso' : 'text-exito'}>{g.pesos < 0 ? `pierde ${pesos(-g.pesos)}` : `gana ${pesos(g.pesos)} (${g.sobreVenta} %)`}</b>}</p>
                 )}
-                {p && !yaContada && (
-                  <p className="flex justify-between"><span>Inventario</span><span>hay {String(p.stock ?? 0).replace('.', ',')} → <b>quedarán {String(Math.round(((p.stock ?? 0) + u.cant) * 1000) / 1000).replace('.', ',')}</b></span></p>
-                )}
+                {p && !yaContada && (() => {
+                  const quedaban = l.quedaban?.trim() ? num(l.quedaban) : null;
+                  const base = quedaban ?? (p.stock ?? 0);
+                  return <p className="flex justify-between"><span>Inventario</span><span>{quedaban != null ? 'quedaban' : 'hay'} {String(base).replace('.', ',')} → <b>quedarán {String(Math.round((base + u.cant) * 1000) / 1000).replace('.', ',')}</b></span></p>;
+                })()}
               </div>
+              {p && !yaContada && (() => {
+                const quedaban = l.quedaban?.trim() ? num(l.quedaban) : null;
+                const vend = quedaban != null ? Math.round(((p.stock ?? 0) - quedaban) * 1000) / 1000 : 0;
+                return <>
+                  <Campo etiqueta="¿Cuántos quedaban antes de que llegara? (opcional)" value={l.quedaban ?? ''} inputMode="decimal" onChange={(e) => poner({ quedaban: e.target.value })}
+                    nota={quedaban == null ? 'Si lo escribe, la app calcula lo que se vendió desde el último conteo y su ganancia.' : undefined} />
+                  {quedaban != null && vend > 0 && (
+                    <p className="text-[13px]">Se vendieron <b>{String(vend).replace('.', ',')}</b> desde el último conteo: {pesos(Math.round(vend * p.precioVenta))}
+                      {p.costo != null && <> · gana <b className="text-exito">{pesos(Math.round(vend * (p.precioVenta - p.costo)))}</b></>}</p>
+                  )}
+                  {quedaban != null && vend < 0 && <p className="text-[13px] text-aviso">Había más de lo que dice la app: se ajusta a {String(quedaban).replace('.', ',')}.</p>}
+                </>;
+              })()}
               {l.conFecha
                 ? <Campo etiqueta="Vence (opcional)" type="date" value={l.vence} onChange={(e) => poner({ vence: e.target.value })} />
                 : <button className="min-h-10 self-start text-[14px] font-semibold text-azul" onClick={() => poner({ conFecha: true })}>+ Poner fecha de vencimiento</button>}
