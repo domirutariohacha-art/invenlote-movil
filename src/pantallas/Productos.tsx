@@ -68,15 +68,16 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
       && (filtro !== 'agotados' || (p.activo && p.stock <= 0))
       && (filtro !== 'poco' || ['poco', 'pierde'].includes(nivelGanancia(ganancia(p.precioVenta, p.costo ?? 0))))
       && (filtro !== 'sincosto' || !p.costo)
-      && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w)));
+      && ws.every((w) => normalizar(p.nombre).includes(w) || p.codigo?.includes(w) || p.codigoPaca?.includes(w)));
   }, [lista, texto, soloFaltan, cat, filtro]);
   /** Escanea: si el producto existe lo abre; si no, abre «Nuevo producto» con el código ya puesto. */
   async function escanearAqui() {
     setAviso('');
     try {
-      const c = await escanear();
+      const c = (await escanear())?.replace(/\s+/g, '');
       if (!c) return;
-      const p = lista.find((x) => x.codigo === c);
+      // también el código de la paca: abre el mismo producto (el inventario es uno solo, en unidades)
+      const p = lista.find((x) => x.codigo === c || x.codigoPaca === c);
       if (p) setAbierto(p);
       else if (editar) { setCodigoInicial(c); setAbierto('nuevo'); }
       else setAviso(`No hay ningún producto con el código ${c}`);

@@ -63,9 +63,9 @@ export async function escanear(qr = false): Promise<string | null> {
     throw new Error('El lector de códigos de Google todavía se está descargando (solo pasa la primera vez). Intente en un momento.');
   }
   const formatos = qr ? [BarcodeFormat.QrCode]
-    : [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Code128];
+    : [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Code128, BarcodeFormat.Code39, BarcodeFormat.Itf];
   const { barcodes } = await BarcodeScanner.scan({ formats: formatos, autoZoom: true });
-  return barcodes[0]?.rawValue ?? null;
+  return barcodes[0]?.rawValue?.replace(/\s+/g, '') || null; // sin espacios ni saltos de línea
 }
 
 /** La persona no dio permiso de cámara (o Android ya no vuelve a preguntar). */
