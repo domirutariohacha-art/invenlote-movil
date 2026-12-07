@@ -125,6 +125,10 @@ const MIGRACIONES: string[] = [
   ALTER TABLE compras ADD COLUMN medio TEXT;
   ALTER TABLE compra_lineas ADD COLUMN costo_antes INTEGER;
   `,
+  // Costo aproximado (≈): puesto a ojo desde el precio de venta; la primera compra real lo reemplaza
+  `
+  ALTER TABLE productos ADD COLUMN costo_aprox INTEGER DEFAULT 0;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

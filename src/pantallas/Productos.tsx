@@ -283,7 +283,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         <Tarjeta className="flex flex-col gap-3">
           <Campo etiqueta={d.unidad === 'UND' ? 'Precio de venta' : `Precio de venta por ${d.unidad === 'LB' ? 'libra' : 'kilo'}`}
             value={d.precio ? pesos(leerPesos(d.precio)) : ''} onChange={poner('precio')} inputMode="numeric" />
-          {verCosto && <Campo etiqueta="Precio de compra (costo)" value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
+          {verCosto && <Campo etiqueta={producto?.costoAprox && leerPesos(d.costo) === producto.costo ? 'Precio de compra (costo) ≈ aproximado' : 'Precio de compra (costo)'} value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
             inputMode="numeric" nota={leerPesos(d.costo) > 0 && leerPesos(d.precio) > 0
               ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()} · ${ganancia(leerPesos(d.precio), leerPesos(d.costo))?.sobreVenta ?? 0} %` : undefined} />}
           {editar && <Boton variante="texto" onClick={() => setCalculando(true)}>Calculadora de precio</Boton>}

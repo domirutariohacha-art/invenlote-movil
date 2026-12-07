@@ -119,13 +119,13 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [nuevoId(), tienda, t, t, compra.id, l.productoId, l.nombre, l.cantidad, l.costoUnit, l.total, antes?.costo ?? null]);
       if (compra.yaContada) {
-        await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, cambiado = ?, pendiente = 1 where id = ?', [l.costoUnit, t, t, l.productoId]);
+        await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, costo_aprox = 0, cambiado = ?, pendiente = 1 where id = ?', [l.costoUnit, t, t, l.productoId]);
         continue;
       }
       const promedio = await costoPromedio(db, l.productoId, l.cantidad, l.costoUnit); // antes de que entre
       await agregarMovimiento(db, { tipo: 'ENTRADA', productoId: l.productoId, cantidad: l.cantidad, costoUnit: l.costoUnit,
         usuarioId: quien.id, motivo: `Compra ${compra.factura ?? ''}`.trim(), compraId: compra.id });
-      await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, cambiado = ?, pendiente = 1 where id = ?', [promedio, t, t, l.productoId]);
+      await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, costo_aprox = 0, cambiado = ?, pendiente = 1 where id = ?', [promedio, t, t, l.productoId]);
       if (l.vence) await agregarLote(db, { productoId: l.productoId, cantidad: l.cantidad, vence: l.vence, compraId: compra.id, usuarioId: quien.id });
     }
     return compra;

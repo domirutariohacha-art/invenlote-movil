@@ -385,5 +385,13 @@ select pg_temp.debe_fallar(format($$select public.subir('compras', jsonb_build_a
   'tienda_id', %L, 'creado', 't', 'cambiado', 'z', 'proveedor_id', gen_random_uuid(), 'fecha', 'x', 'total', 1,
   'forma', 'CONTADO', 'usuario_id', gen_random_uuid(), 'borrado', 0, 'anulada', 'x')))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
 
+
+-- 21. Costo aproximado: viaja con el costo
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000aa',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-07', 'nombre', 'Oreo', 'unidad', 'UND', 'precio_venta', 1300,
+  'costo', 1040, 'costo_cambiado', '2026-12-07', 'costo_aprox', 1, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select (x ->> 'costo_aprox')::int from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000aa'), 1, 'baja el costo aproximado');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

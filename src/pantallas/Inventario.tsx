@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IconoDR } from '../componentes/iconos';
 import { borrarCategoria, kardex, valorInventario, type LineaKardex, type ValorInventario } from '../nucleo/inventario';
-import { guardarCategoria, listarCategorias, type Categoria, type TipoMovimiento } from '../nucleo/productos';
+import { guardarCategoria, listarCategorias, ponerCosto, productosParaCostos, type Categoria, type ParaCosto, type TipoMovimiento } from '../nucleo/productos';
+import { leerPesos } from '../nucleo/pesos';
 import { pesos } from '../nucleo/pesos';
 import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
@@ -220,6 +221,82 @@ export function CalculadoraPrecios() {
     <Pagina titulo="Calculadora de precios">
       <p className="text-[13px] text-suave">Ejemplo: llegaron 24 kilos de arroz y costaron $ 85.000. Pruebe con el precio de venta o con el porcentaje que quiere ganar.</p>
       <Tarjeta><Calculadora /></Tarjeta>
+    </Pagina>
+  );
+}
+
+/** Inventario › Poner costos: los que no tienen costo (o lo tienen aproximado), los que más se venden primero.
+ *  Se escribe el costo real, o se pone uno aproximado (≈) desde el precio de venta; la primera compra real lo reemplaza. */
+export function PonerCostos() {
+  const { db, usuario, recargarCatalogo } = useApp();
+  const [datos, setDatos] = useState<{ lista: ParaCosto[]; reales: number; total: number } | null>(null);
+  const [ver, setVer] = useState<'sin' | 'aprox' | 'todos'>('sin');
+  const [texto, setTexto] = useState<Record<string, string>>({});
+  const [listos, setListos] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const leer = () => productosParaCostos(db, usuario, dia(ahora(new Date(Date.now() - 90 * 86400_000)))).then(setDatos).catch((e) => setError(textoError(e)));
+  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // la lista no se reordena mientras se trabaja: lo que se acaba de poner sigue a la vista con su ✓
+  const lista = useMemo(() => (datos?.lista ?? []).filter((p) => listos[p.id] || (ver === 'todos' ? true : ver === 'sin' ? p.costo == null : !!p.costoAprox)), [datos, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function poner(p: ParaCosto, costo: number, aprox: boolean) {
+    setError('');
+    try {
+      await ponerCosto(db, usuario, p.id, costo, aprox);
+      setListos({ ...listos, [p.id]: `${aprox ? '≈ ' : ''}${pesos(costo)}` });
+      setDatos((d) => d && { ...d, reales: d.reales + (!aprox && (p.costo == null || p.costoAprox) ? 1 : 0) - (aprox && p.costo != null && !p.costoAprox ? 1 : 0),
+        lista: d.lista.map((x) => (x.id === p.id ? { ...x, costo, costoAprox: aprox } : x)) });
+      void recargarCatalogo();
+    } catch (e) { setError(textoError(e)); }
+  }
+  const aprox = (precio: number, m: number) => Math.max(1, Math.round((precio * (1 - m / 100)) / 10) * 10);
+  return (
+    <Pagina titulo="Poner costos">
+      {datos && (
+        <Tarjeta>
+          <p className="text-[15px]">Costos reales: <b>{datos.reales} de {datos.total}</b></p>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-linea"><div className="h-full bg-exito" style={{ width: `${datos.total ? (datos.reales / datos.total) * 100 : 0}%` }} /></div>
+          <p className="mt-2 text-[13px] text-suave">Escriba lo que costó cada unidad. Si no lo sabe, toque un ≈ (aproximado, sacado del precio de venta): la primera compra que registre pone el costo real.</p>
+        </Tarjeta>
+      )}
+      <div className="flex gap-2" role="radiogroup" aria-label="Qué ver">
+        {([['sin', 'Sin costo'], ['aprox', 'Aproximados ≈'], ['todos', 'Todos']] as const).map(([k, t]) => (
+          <button key={k} role="radio" aria-checked={ver === k} onClick={() => { setVer(k); setListos({}); }}
+            className={`min-h-10 flex-1 rounded-m border-2 text-[13px] font-semibold ${ver === k ? 'border-azul text-azul' : 'border-linea text-suave'}`}>{t}</button>
+        ))}
+      </div>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {datos && lista.length === 0 && <p className="py-6 text-center text-[14px] text-suave">{ver === 'sin' ? 'Todos los productos tienen costo.' : 'No hay productos aquí.'}</p>}
+      <ul className="flex flex-col gap-2">
+        {lista.map((p) => (
+          <li key={p.id} className="rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="poner-costo">
+            <div className="flex items-center gap-3">
+              <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={44} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold leading-tight">{p.nombre}</span>
+                <span className="text-[13px] text-suave">Vende a {pesos(p.precioVenta)}{p.vendido > 0 ? ` · ${String(Math.round(p.vendido * 10) / 10).replace('.', ',')} vendidos en 90 días` : ''}</span>
+              </span>
+              {listos[p.id] ? <b className="text-exito">✓ {listos[p.id]}</b>
+                : p.costo != null && <span className="text-[14px]">{p.costoAprox ? '≈ ' : ''}{pesos(p.costo)}</span>}
+            </div>
+            <div className="mt-2 flex gap-1.5">
+              <input aria-label={`Costo de ${p.nombre}`} placeholder="Costo real" inputMode="numeric" value={texto[p.id] ? pesos(leerPesos(texto[p.id])) : ''}
+                onChange={(e) => setTexto({ ...texto, [p.id]: e.target.value })}
+                className="h-11 min-w-0 flex-1 rounded-m border border-borde bg-white px-2 text-right font-semibold" />
+              <button disabled={!(leerPesos(texto[p.id] ?? '') > 0)} onClick={() => void poner(p, leerPesos(texto[p.id]), false)}
+                className="min-h-11 rounded-m bg-azul px-4 text-[14px] font-semibold text-white disabled:opacity-40">Guardar</button>
+            </div>
+            {p.precioVenta > 0 && (
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                {[15, 20, 25].map((m) => (
+                  <button key={m} onClick={() => void poner(p, aprox(p.precioVenta, m), true)}
+                    className="min-h-10 rounded-m border border-linea bg-white px-1 text-[12px]">≈ {m} % · <b>{pesos(aprox(p.precioVenta, m))}</b></button>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </Pagina>
   );
 }

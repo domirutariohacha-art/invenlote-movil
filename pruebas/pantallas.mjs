@@ -369,6 +369,13 @@ await p.getByText(/^Anulada/).first().waitFor();
 await foto(p, '21b_compra_anulada');
 await ir(p, 'Inventario', 'Valor del inventario');
 await p.getByText('Lo que costó la mercancía').waitFor();
+// poner costos: aproximado (≈) desde el precio de venta, en la lista de los que no tienen costo
+await ir(p, 'Inventario', 'Poner costos');
+await p.getByText('Costos reales:').waitFor();
+await p.getByRole('radio', { name: 'Todos' }).click();
+await p.locator('[data-prueba=poner-costo]').first().getByRole('button', { name: /≈ 20 %/ }).click();
+await p.getByText(/✓ ≈/).first().waitFor();
+await foto(p, '21c_poner_costos');
 await foto(p, '22_valor');
 await ir(p, 'Inventario', 'Categorías');
 await p.getByRole('button', { name: 'Nueva categoría' }).click();

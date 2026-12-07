@@ -10,7 +10,7 @@ import Productos from './Productos';
 import Turno from './Turno';
 import Clientes from './Clientes';
 import Compras, { NuevaCompra, Proveedores } from './Compras';
-import { CalculadoraPrecios, Categorias, Kardex, PorVencer, Valor } from './Inventario';
+import { CalculadoraPrecios, Categorias, Kardex, PonerCostos, PorVencer, Valor } from './Inventario';
 import Finanzas from './Finanzas';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
@@ -26,7 +26,7 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
   switch (r) {
     case 'usuarios': case 'celulares': return p(Permiso.ADMIN_USUARIOS) && cel;
     case 'negocio': case 'exportar': case 'presupuesto': case 'gastoCategorias': return admin;
-    case 'finanzas': case 'valor': return p(Permiso.VER_COSTOS) && cel;
+    case 'finanzas': case 'valor': case 'costos': return p(Permiso.VER_COSTOS) && cel;
     case 'compra': case 'compras': case 'proveedores': return p(Permiso.REGISTRAR_COMPRAS) && cel;
     case 'porPagar': case 'flujo': return p(Permiso.VER_CARTERA) && cel;
     case 'gastos': case 'gastosFijos': return p(Permiso.REGISTRAR_GASTOS);
@@ -100,6 +100,7 @@ export default function Principal() {
           {ruta === 'exportar' && <ExportarExcel />}
           {ruta === 'importar' && <ImportarProductos />}
           {ruta === 'vencer' && <PorVencer />}
+          {ruta === 'costos' && <PonerCostos />}
           {ruta === 'finanzas' && <Finanzas />}
           {ruta === 'proveedor' && <PanelProveedor />}
           {ruta === 'soporte' && <Soporte />}

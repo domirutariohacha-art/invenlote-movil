@@ -29,6 +29,8 @@ export interface Producto {
   precioPaca?: number | null;
   /** Foto de su categoría: se muestra cuando el producto no tiene foto propia. */
   fotoCategoria?: string | null;
+  /** El costo es aproximado (≈), puesto desde el precio de venta; la primera compra real lo reemplaza. */
+  costoAprox?: boolean;
 }
 
 export type ProductoConStock = Producto & { stock: number };
@@ -44,12 +46,13 @@ export interface Categoria {
 
 interface Fila {
   id: string; nombre: string; codigo: string | null; categoria_id: string | null; unidad: Unidad; precio_venta: number;
-  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; paca?: number | null; codigo_paca?: string | null; precio_paca?: number | null; stock?: number;
+  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; paca?: number | null; codigo_paca?: string | null; precio_paca?: number | null; stock?: number; costo_aprox?: number | null;
 }
 
 const deFila = (f: Fila, verCosto: boolean): ProductoConStock => ({
   id: f.id, nombre: f.nombre, codigo: f.codigo, categoriaId: f.categoria_id, unidad: f.unidad, precioVenta: f.precio_venta,
   costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null, controlaVence: f.controla_vence === 1, paca: f.paca || null, codigoPaca: f.codigo_paca || null, precioPaca: f.precio_paca || null,
+  costoAprox: verCosto && f.costo != null && f.costo_aprox === 1,
   stock: Math.round((f.stock ?? 0) * 1000) / 1000,
 });
 
@@ -106,15 +109,17 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
     if (d.id) {
       const viejo = await buscarProducto(db, quien, d.id);
       // quien no ve costos tampoco los cambia
-      const [antes] = await db.consultar<{ costo: number | null; costo_cambiado: string | null }>(
-        'select costo, costo_cambiado from productos where id = ?', [d.id]);
+      const [antes] = await db.consultar<{ costo: number | null; costo_cambiado: string | null; costo_aprox: number | null }>(
+        'select costo, costo_cambiado, costo_aprox from productos where id = ?', [d.id]);
       const costo = verCosto ? (d.costo ?? null) : antes.costo;
       // el costo lleva su propia fecha de cambio: así no lo pisa una edición de la tendera hecha después
       const costoCambiado = costo !== antes.costo ? t : antes.costo_cambiado;
+      // si la persona escribe otro costo, ya es el real
+      const aprox = costo == null || costo !== antes.costo ? 0 : (antes.costo_aprox ?? 0); // el aproximado solo se pone con ponerCosto
       await db.ejecutar(
-        `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?, costo_cambiado = ?,
+        `update productos set nombre = ?, codigo = ?, categoria_id = ?, unidad = ?, precio_venta = ?, costo = ?, costo_cambiado = ?, costo_aprox = ?,
          stock_minimo = ?, activo = ?, foto = ?, controla_vence = ?, paca = ?, codigo_paca = ?, precio_paca = ?, cambiado = ?, pendiente = 1 where id = ?`,
-        [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo, costoCambiado,
+        [nombre, codigo, d.categoriaId ?? null, d.unidad ?? viejo.unidad, Math.round(d.precioVenta), costo, costoCambiado, aprox,
           d.stockMinimo ?? viejo.stockMinimo, (d.activo ?? viejo.activo) ? 1 : 0, d.foto ?? viejo.foto,
           (d.controlaVence ?? viejo.controlaVence) ? 1 : 0,
           d.paca === undefined ? viejo.paca ?? null : paca, d.paca === undefined ? viejo.codigoPaca ?? null : codigoPaca,
@@ -125,10 +130,10 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
     const tienda = await tiendaId(db);
     await db.ejecutar(
       `insert into productos (id, tienda_id, creado, cambiado, nombre, codigo, categoria_id, unidad, precio_venta, costo,
-       costo_cambiado, stock_minimo, activo, foto, controla_vence, paca, codigo_paca, precio_paca) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       costo_cambiado, stock_minimo, activo, foto, controla_vence, paca, codigo_paca, precio_paca, costo_aprox) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, tienda, t, t, nombre, codigo, d.categoriaId ?? null, d.unidad ?? 'UND', Math.round(d.precioVenta),
         verCosto ? (d.costo ?? null) : null, verCosto && d.costo != null ? t : null, d.stockMinimo ?? 0, (d.activo ?? true) ? 1 : 0, d.foto ?? null,
-        (d.controlaVence || venceInicial) ? 1 : 0, paca, codigoPaca, precioPaca]);
+        (d.controlaVence || venceInicial) ? 1 : 0, paca, codigoPaca, precioPaca, verCosto && d.costo != null && d.costoAprox ? 1 : 0]);
     if (stockInicial > 0) {
       await agregarMovimiento(db, { tipo: 'INICIAL', productoId: id, cantidad: stockInicial, costoUnit: d.costo ?? null, usuarioId: quien.id });
       if (venceInicial) await agregarLote(db, { productoId: id, cantidad: stockInicial, vence: venceInicial, usuarioId: quien.id });
@@ -144,9 +149,10 @@ export type TipoMovimiento = 'INICIAL' | 'ENTRADA' | 'VENTA' | 'ANULACION' | 'AJ
  * de cada unidad es el promedio. Ej.: quedan 20 a $2.000 y llegan 50 a $2.200 → 70 a $2.143.
  */
 export async function costoPromedio(db: Db, productoId: string, cantidad: number, costoNuevo: number): Promise<number> {
-  const [p] = await db.consultar<{ costo: number | null }>('select costo from productos where id = ?', [productoId]);
+  const [p] = await db.consultar<{ costo: number | null; costo_aprox: number | null }>('select costo, costo_aprox from productos where id = ?', [productoId]);
   const hay = await stockDe(db, productoId);
-  if (!p || p.costo == null || hay <= 0) return Math.round(costoNuevo);
+  // un costo aproximado (≈) no se promedia: el real lo reemplaza
+  if (!p || p.costo == null || p.costo_aprox === 1 || hay <= 0) return Math.round(costoNuevo);
   return Math.round((hay * p.costo + cantidad * costoNuevo) / (hay + cantidad));
 }
 
@@ -253,4 +259,28 @@ export async function ajustarInventario(db: Db, quien: Usuario, productoId: stri
     const dif = Math.round((contado - (await stockDe(db, productoId))) * 1000) / 1000;
     if (dif !== 0) await agregarMovimiento(db, { tipo: 'AJUSTE', productoId, cantidad: dif, usuarioId: quien.id, motivo: motivo.trim() });
   });
+}
+
+/** Pone el costo de un producto desde «Poner costos rápido». `aprox` = calculado desde el precio de venta (≈). */
+export async function ponerCosto(db: Db, quien: Usuario, productoId: string, costo: number, aprox: boolean): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  if (!(await puedeVerCostos(db, quien))) throw new Error('Los costos solo se ponen en un celular de administración, con permiso de ver costos');
+  if (!(costo > 0)) throw new Error('El costo debe ser mayor que cero');
+  const t = ahora();
+  await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, costo_aprox = ?, cambiado = ?, pendiente = 1 where id = ?',
+    [Math.round(costo), t, aprox ? 1 : 0, t, productoId]);
+}
+
+export interface ParaCosto extends ProductoConStock { vendido: number }
+/** Los productos activos con lo vendido en los últimos 90 días (los que más se venden primero) y el avance de costos reales. */
+export async function productosParaCostos(db: Db, quien: Usuario, desde: string): Promise<{ lista: ParaCosto[]; reales: number; total: number }> {
+  const todos = await listarProductos(db, quien, true);
+  const vend = await db.consultar<{ producto_id: string; n: number }>(
+    `select vl.producto_id, sum(vl.cantidad) n from venta_lineas vl join ventas v on v.id = vl.venta_id
+     where v.borrado = 0 and substr(v.fecha, 1, 10) >= ? and not exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0)
+     group by vl.producto_id`, [desde]);
+  const n = new Map(vend.map((x) => [x.producto_id, x.n]));
+  const lista = todos.map((p) => ({ ...p, vendido: n.get(p.id) ?? 0 }))
+    .sort((a, b) => b.vendido - a.vendido || a.nombre.localeCompare(b.nombre));
+  return { lista, reales: todos.filter((p) => p.costo != null && !p.costoAprox).length, total: todos.length };
 }
