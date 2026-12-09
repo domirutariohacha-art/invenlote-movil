@@ -9,6 +9,7 @@ const navegador = await chromium.launch();
 const nueva = async () => {
   const p = await navegador.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.error('ERROR EN LA PÁGINA:', e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) console.error('ERROR EN LA CONSOLA:', m.text()); });
   return p;
 };
 const foto = (p, n) => p.screenshot({ path: `pruebas/capturas/${n}.png` });

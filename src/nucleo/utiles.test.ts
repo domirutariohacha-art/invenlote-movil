@@ -70,3 +70,13 @@ describe('cantidades a granel', () => {
     expect(convertirPeso(4, 'LB', 'LB')).toBe(4);
   });
 });
+
+describe('campo de plata', () => {
+  it('muestra la plata con puntos y queda vacío si se borra todo o no hay nada', async () => {
+    const { verPesos } = await import('./pesos');
+    expect(verPesos('2000')).toBe('$ 2.000');
+    expect(verPesos('$ ')).toBe('');
+    expect(verPesos(undefined)).toBe('');
+    expect(verPesos(null)).toBe('');
+  });
+});

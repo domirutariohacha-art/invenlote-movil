@@ -7,7 +7,7 @@ import {
   type ClienteConSaldo, type MovimientoCliente,
 } from '../nucleo/clientes';
 import { normalizar } from '../nucleo/catalogo';
-import { leerPesos, pesos } from '../nucleo/pesos';
+import { leerPesos, pesos, verPesos } from '../nucleo/pesos';
 import { MEDIOS_VISIBLES, type Medio } from '../nucleo/ventas';
 import { turnoAbierto } from '../nucleo/turnos';
 import { textoError, useApp } from './contexto';
@@ -145,7 +145,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
             <Campo etiqueta="Celular" value={d.celular} inputMode="tel" onChange={(e) => setD({ ...d, celular: e.target.value })} />
             <Campo etiqueta="Cédula (opcional)" value={d.documento} inputMode="numeric" onChange={(e) => setD({ ...d, documento: e.target.value })} />
             {ponerCupo
-              ? <Campo etiqueta="Cupo de fiado" value={d.cupo ? pesos(leerPesos(d.cupo)) : ''} inputMode="numeric"
+              ? <Campo etiqueta="Cupo de fiado" value={verPesos(d.cupo)} inputMode="numeric"
                   onChange={(e) => setD({ ...d, cupo: e.target.value })} nota="Hasta cuánto se le puede fiar. 0 = no se le fía." />
               : <p className="text-[13px] text-suave">El cupo de fiado lo pone la administradora desde su celular.</p>}
             {ponerCupo && (

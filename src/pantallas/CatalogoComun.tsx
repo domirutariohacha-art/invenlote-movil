@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boton, Mensaje, Tarjeta } from '../componentes/ui';
 import { IconoDR } from '../componentes/iconos';
 import { guardarCategoria, guardarProducto, listarCategorias, type Unidad } from '../nucleo/productos';
-import { leerPesos, pesos } from '../nucleo/pesos';
+import { leerPesos, pesos, verPesos } from '../nucleo/pesos';
 import { normalizar } from '../nucleo/catalogo';
 import { bajarCatalogo, categoriaParecida, listarCatalogo, type EnCatalogo } from '../plataforma/catalogoComun';
 import { Pagina } from './Mas';
@@ -54,10 +54,13 @@ export function CatalogoComun() {
     const sinPrecio = todos.find((x) => !(leerPesos(x.precio) > 0));
     if (sinPrecio) { setError(`Escriba el precio de venta de ${sinPrecio.k.nombre}`); return; }
     setGuardando(true);
+    const listos: string[] = [];
+    let actual = '';
     try {
       let cats = await listarCategorias(db);
       for (const { k, precio } of todos) {
-        if (yaLoTiene(k)) continue;
+        actual = k.nombre;
+        if (yaLoTiene(k)) { listos.push(k.codigo); continue; }
         let categoriaId: string | null = categoriaParecida(k.categoria, cats) || null;
         if (!categoriaId && k.categoria?.trim()) {
           categoriaId = (await guardarCategoria(db, usuario, { nombre: k.categoria.trim() })).id;
@@ -66,13 +69,19 @@ export function CatalogoComun() {
         const unidad: Unidad = k.unidad === 'LB' || k.unidad === 'KG' ? k.unidad : 'UND';
         await guardarProducto(db, usuario, { nombre: k.nombre, codigo: k.codigo, categoriaId, unidad, precioVenta: leerPesos(precio), foto: k.foto,
           paca: k.paca && k.paca > 1 ? k.paca : null, codigoPaca: k.paca && k.paca > 1 ? k.codigo_paca : null });
+        listos.push(k.codigo);
       }
-      await recargarCatalogo();
-      setMarcados({});
       avisar(`Se agregaron ${todos.length} producto${todos.length === 1 ? '' : 's'}. Las cantidades se ponen al registrar la compra o en el conteo.`);
     } catch (e) {
-      setError(textoError(e));
-    } finally { setGuardando(false); }
+      setError(`${actual}: ${textoError(e)}${listos.length ? ` (los otros ${listos.length} sí se agregaron)` : ''}`);
+    } finally {
+      // lo que alcanzó a entrar se desmarca, para que al intentar otra vez no se repita
+      if (listos.length) {
+        await recargarCatalogo();
+        setMarcados((m) => { const c = { ...m }; for (const x of listos) delete c[x]; return c; });
+      }
+      setGuardando(false);
+    }
   }
 
   return (
@@ -112,7 +121,7 @@ export function CatalogoComun() {
               {m && (
                 <label className="mt-2 flex items-center gap-2">
                   <span className="text-[14px] font-semibold">Precio de venta{k.unidad === 'LB' ? ' por libra' : k.unidad === 'KG' ? ' por kilo' : ''}</span>
-                  <input value={m.precio ? pesos(leerPesos(m.precio)) : ''} inputMode="numeric" placeholder="$ 0" aria-label={`Precio de ${k.nombre}`} autoFocus
+                  <input value={verPesos(m.precio)} inputMode="numeric" placeholder="$ 0" aria-label={`Precio de ${k.nombre}`} autoFocus
                     onChange={(e) => { setError(''); setMarcados((x) => ({ ...x, [k.codigo]: { k, precio: e.target.value } })); }}
                     className="h-11 min-w-0 flex-1 rounded-m border border-borde bg-white px-3 text-right text-[16px] outline-none focus:outline-2 focus:outline-azul" />
                 </label>

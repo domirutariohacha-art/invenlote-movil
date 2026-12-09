@@ -16,7 +16,7 @@ import { FotoEditor } from '../componentes/FotoEditor';
 import { leerCantidad } from '../nucleo/granel';
 import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
-import { pesos, leerPesos } from '../nucleo/pesos';
+import { pesos, leerPesos, verPesos } from '../nucleo/pesos';
 import {
   ajustarInventario, borrarProducto, guardarCategoria, guardarProducto, listarCategorias, listarProductos, registrarEntrada, registrarPerdida, stockDe,
   type Categoria, type ProductoConStock, type Unidad,
@@ -345,12 +345,12 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         </Tarjeta>
         <Tarjeta className="flex flex-col gap-3">
           <Campo etiqueta={d.unidad === 'UND' ? 'Precio de venta' : `Precio de venta por ${d.unidad === 'LB' ? 'libra' : 'kilo'}`}
-            value={d.precio ? pesos(leerPesos(d.precio)) : ''} onChange={poner('precio')} inputMode="numeric" />
+            value={verPesos(d.precio)} onChange={poner('precio')} inputMode="numeric" />
           {d.precio && leerPesos(d.precio) <= 100 && <Mensaje tipo="aviso">Un precio de {pesos(leerPesos(d.precio))} parece de relleno: escriba el precio real para que la ganancia salga bien.</Mensaje>}
           {verCosto && leerPesos(d.costo) > 0 && leerPesos(d.precio) > 100 && leerPesos(d.precio) < leerPesos(d.costo) && (
             <Mensaje tipo="error">Se vende por debajo del costo: pierde {pesos(leerPesos(d.costo) - leerPesos(d.precio))} en cada uno.</Mensaje>
           )}
-          {verCosto && <Campo etiqueta={producto?.costoAprox && leerPesos(d.costo) === producto.costo ? 'Precio de compra (costo) ≈ aproximado' : 'Precio de compra (costo)'} value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
+          {verCosto && <Campo etiqueta={producto?.costoAprox && leerPesos(d.costo) === producto.costo ? 'Precio de compra (costo) ≈ aproximado' : 'Precio de compra (costo)'} value={verPesos(d.costo)} onChange={poner('costo')}
             inputMode="numeric" nota={leerPesos(d.costo) > 0 && leerPesos(d.precio) > 0
               ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()} · ${ganancia(leerPesos(d.precio), leerPesos(d.costo))?.sobreVenta ?? 0} %` : undefined} />}
           {editar && <Boton variante="texto" onClick={() => setCalculando(true)}>Calculadora de precio</Boton>}
@@ -366,7 +366,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
                   aria-label="Escanear código de la paca" className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IcoEscaner /></button>
               )}
             </div>
-            <Campo etiqueta="Precio de la paca completa (opcional)" value={d.precioPaca ? pesos(leerPesos(d.precioPaca)) : ''} onChange={poner('precioPaca')} inputMode="numeric"
+            <Campo etiqueta="Precio de la paca completa (opcional)" value={verPesos(d.precioPaca)} onChange={poner('precioPaca')} inputMode="numeric"
               nota={leerPesos(d.precio) > 0 ? `${d.paca} sueltas valen ${pesos(Math.round(num(d.paca) * leerPesos(d.precio)))}. Vacío = se cobra por unidad.` : undefined} />
             <div className="flex flex-col gap-1" data-prueba="foto-paca">
               <span className="text-[14px] font-semibold">Foto de la paca (opcional)</span>
@@ -400,7 +400,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
           {producto && editar && <Campo etiqueta={d.entradaPacas ? 'Llegó mercancía: ¿cuántas pacas?' : `Llegó mercancía: ¿${cuantos} entraron?`} value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
             nota={d.entradaPacas && num(d.entrada) > 0 ? `Son ${String(num(d.entrada) * num(d.paca)).replace('.', ',')} unidades.` : 'Si viene con factura de un proveedor, mejor regístrela en Compras.'} />}
           {producto && editar && num(d.entrada) > 0 && verCosto && (
-            <Campo etiqueta={d.entradaPacas ? '¿A cuánto le costó cada paca? (opcional)' : `¿A cuánto le costó ${cadaUno}? (opcional)`} value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
+            <Campo etiqueta={d.entradaPacas ? '¿A cuánto le costó cada paca? (opcional)' : `¿A cuánto le costó ${cadaUno}? (opcional)`} value={verPesos(d.costoEntrada)} onChange={poner('costoEntrada')}
               inputMode="numeric" nota={d.entradaPacas && leerPesos(d.costoEntrada) > 0 ? `Cada unidad sale a ${pesos(costoPorUnidad(leerPesos(d.costoEntrada), num(d.paca)))}. Se promedia con lo que ya había.` : 'Se promedia con lo que ya había para que la ganancia salga exacta.'} />
           )}
           {producto && editar && num(d.entrada) > 0 && d.controla && <Campo etiqueta="¿Cuándo vence lo que llegó?" type="date" value={d.venceEntrada} onChange={poner('venceEntrada')} />}

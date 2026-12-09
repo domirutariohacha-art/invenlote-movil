@@ -3,7 +3,7 @@ import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componen
 import { IconoDR } from '../componentes/iconos';
 import { borrarCategoria, kardex, valorInventario, type LineaKardex, type ValorInventario } from '../nucleo/inventario';
 import { guardarCategoria, listarCategorias, listarProductos, ponerCosto, ponerPrecio, type ProductoConStock, productosParaCostos, type Categoria, type ParaCosto, type TipoMovimiento } from '../nucleo/productos';
-import { leerPesos } from '../nucleo/pesos';
+import { leerPesos, verPesos } from '../nucleo/pesos';
 import { ganancia, precioConPorcentaje, revisarPrecio, type MotivoPrecio } from '../nucleo/precios';
 import { pesos } from '../nucleo/pesos';
 import { Pagina } from './Mas';
@@ -281,7 +281,7 @@ export function PonerCostos() {
                 : p.costo != null && <span className="text-[14px]">{p.costoAprox ? '≈ ' : ''}{pesos(p.costo)}</span>}
             </div>
             <div className="mt-2 flex gap-1.5">
-              <input aria-label={`Costo de ${p.nombre}`} placeholder="Costo real" inputMode="numeric" value={texto[p.id] ? pesos(leerPesos(texto[p.id])) : ''}
+              <input aria-label={`Costo de ${p.nombre}`} placeholder="Costo real" inputMode="numeric" value={verPesos(texto[p.id])}
                 onChange={(e) => setTexto({ ...texto, [p.id]: e.target.value })}
                 className="h-11 min-w-0 flex-1 rounded-m border border-borde bg-white px-2 text-right font-semibold" />
               <button disabled={!(leerPesos(texto[p.id] ?? '') > 0)} onClick={() => void poner(p, leerPesos(texto[p.id]), false)}
@@ -357,7 +357,7 @@ export function RevisarPrecios() {
                     {g && p.motivo !== 'relleno' && <span className="block font-normal">{g.pesos < 0 ? `pierde ${pesos(-g.pesos)}` : `gana ${g.sobreVenta} %`}</span>}</span>}
               </div>
               <div className="mt-2 flex gap-1.5">
-                <input aria-label={`Precio de ${p.nombre}`} placeholder="Precio real" inputMode="numeric" value={texto[p.id] ? pesos(leerPesos(texto[p.id])) : ''}
+                <input aria-label={`Precio de ${p.nombre}`} placeholder="Precio real" inputMode="numeric" value={verPesos(texto[p.id])}
                   onChange={(e) => setTexto({ ...texto, [p.id]: e.target.value })}
                   className="h-11 min-w-0 flex-1 rounded-m border border-borde bg-white px-2 text-right font-semibold" />
                 <button disabled={!(leerPesos(texto[p.id] ?? '') > 0)} onClick={() => void guardar(p, leerPesos(texto[p.id]))}

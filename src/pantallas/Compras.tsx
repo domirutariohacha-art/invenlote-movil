@@ -13,7 +13,7 @@ import {
   anularCompra, guardarProveedor, lineasDeCompra, listarCompras, listarProveedores, registrarCompra,
   type CompraEnLista, type FormaPago, type LineaCompra, type MedioCompra, type Proveedor,
 } from '../nucleo/compras';
-import { leerPesos, pesos } from '../nucleo/pesos';
+import { leerPesos, pesos, verPesos } from '../nucleo/pesos';
 import { convertirPeso, leerCantidad } from '../nucleo/granel';
 import { ahora, dia } from '../nucleo/tiempo';
 import { textoError, useApp } from './contexto';
@@ -376,7 +376,7 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
               })()}
               <div className="grid grid-cols-2 gap-2">
                 <Campo etiqueta={l.porPaca ? '¿Cuántos paquetes?' : p && p.unidad !== 'UND' ? `¿Cuántos ${PESO[l.medida ?? p.unidad].varias}?` : '¿Cuántos llegaron?'} value={l.cantidad} inputMode="decimal" onChange={(e) => poner({ cantidad: e.target.value })} />
-                <Campo etiqueta={l.porPaca ? 'Costo de cada paquete' : p && p.unidad !== 'UND' ? `Costo de cada ${PESO[l.medida ?? p.unidad].una}` : 'Costo de cada uno'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
+                <Campo etiqueta={l.porPaca ? 'Costo de cada paquete' : p && p.unidad !== 'UND' ? `Costo de cada ${PESO[l.medida ?? p.unidad].una}` : 'Costo de cada uno'} value={verPesos(l.costo)} inputMode="numeric"
                   onChange={(e) => poner({ costo: e.target.value })} />
               </div>
               {p && p.unidad !== 'UND' && l.medida && l.medida !== p.unidad && num(l.cantidad) > 0 && (
@@ -527,7 +527,7 @@ function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; 
             {catNueva && <option value="__nueva">{catNueva} (nueva)</option>}
           </select>
         </label>
-        <Campo etiqueta="Precio de venta (de una unidad)" value={d.precio ? pesos(leerPesos(d.precio)) : ''} inputMode="numeric" onChange={(e) => setD({ ...d, precio: e.target.value })} />
+        <Campo etiqueta="Precio de venta (de una unidad)" value={verPesos(d.precio)} inputMode="numeric" onChange={(e) => setD({ ...d, precio: e.target.value })} />
         <Campo etiqueta="Código de la unidad" value={d.codigo} inputMode="numeric" onChange={(e) => setD({ ...d, codigo: e.target.value })} />
         <Campo etiqueta="¿Viene en paquete? ¿De cuántas unidades? (opcional)" value={d.paca} inputMode="numeric" onChange={(e) => setD({ ...d, paca: e.target.value })} />
         {Number(d.paca) > 1 && <>

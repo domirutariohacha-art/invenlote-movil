@@ -10,3 +10,9 @@ export function leerPesos(s: string): number {
   const d = s.replace(/\D/g, '');
   return d === '' ? 0 : parseInt(d, 10);
 }
+
+/** Lo que se muestra en un campo de plata mientras se escribe: «$ 2.000», o vacío si borró todo (no se queda pegado en «$ 0»). */
+export function verPesos(s: string | null | undefined): string {
+  const n = s ? leerPesos(s) : 0;
+  return n > 0 ? pesos(n) : '';
+}

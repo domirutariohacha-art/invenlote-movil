@@ -483,5 +483,18 @@ select pg_temp.igual((select count(*) from (
 select pg_temp.igual(jsonb_array_length(public.catalogo_cambios(now() + interval '1 day', '', 200)), 0, 'si no cambió nada no baja nada');
 select pg_temp.igual(public.catalogo_cambios(null, '', 1) -> 0 ? 'precio_venta', false, 'sin precios');
 
+
+-- 28. Guardar otra vez un producto que no trae nada nuevo no cambia la fecha del catálogo (los celulares no lo vuelven a bajar)
+reset role;
+update public.catalogo_comun set actualizado = '2026-01-01' where codigo = '7702032120345';
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000dd',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-10', 'nombre', 'cafe', 'codigo', '7702032120345', 'unidad', 'UND',
+  'precio_venta', 7500, 'foto', 'data:cafe', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+reset role;
+select pg_temp.igual((select actualizado from public.catalogo_comun where codigo = '7702032120345') = '2026-01-01'::timestamptz, true, 'sin nada nuevo no cambia la fecha');
+set role authenticated;
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

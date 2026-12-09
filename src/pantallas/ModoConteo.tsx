@@ -4,7 +4,7 @@ import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componen
 import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
 import { textoError, useApp } from './contexto';
-import { pesos, leerPesos } from '../nucleo/pesos';
+import { pesos, leerPesos, verPesos } from '../nucleo/pesos';
 import { normalizar } from '../nucleo/catalogo';
 import { listarCategorias, listarProductos, type Categoria, type ProductoConStock } from '../nucleo/productos';
 import {
@@ -61,7 +61,7 @@ export function CierreDia() {
   useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const c = { contado: leerPesos(f.contado), transferencias: leerPesos(f.transferencias), fiado: leerPesos(f.fiado), baseQueda: leerPesos(f.baseQueda), nota: f.nota };
   const v = d ? vendidoDelDia(d, c) : null;
-  const plata = (k: keyof typeof f) => ({ value: f[k] ? pesos(leerPesos(f[k])) : '', inputMode: 'numeric' as const, onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const plata = (k: keyof typeof f) => ({ value: verPesos(f[k]), inputMode: 'numeric' as const, onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
 
   async function cerrar() {
     setError('');

@@ -6,7 +6,7 @@ import { FotoProducto, FormProducto } from './Productos';
 import { usarPresion } from '../componentes/presion';
 import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock } from '../nucleo/productos';
 import { Carrito } from '../nucleo/carrito';
-import { pesos, leerPesos } from '../nucleo/pesos';
+import { pesos, leerPesos, verPesos } from '../nucleo/pesos';
 import { enPacas } from '../nucleo/precios';
 import { granelPorCantidad, leerCantidad } from '../nucleo/granel';
 import type { Producto } from '../nucleo/productos';
@@ -415,7 +415,7 @@ function HojaGranel({ p, hay, alCerrar, alAgregar }: { p: Producto; hay: number;
           : (CANTIDADES_RAPIDAS[p.unidad] ?? []).map((c) => <button key={c} type="button" className={chip} aria-label={`${c} ${UNIDAD[p.unidad]}`}
               onClick={() => { setValor(c); setProblema(null); }}>{c} {UNIDAD[p.unidad]}</button>)}
       </div>
-      <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad (puede escribir 1/2 o 1,5)'} value={modo === 'valor' && valor ? pesos(leerPesos(valor)) : valor} autoFocus
+      <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad (puede escribir 1/2 o 1,5)'} value={modo === 'valor' ? verPesos(valor) : valor} autoFocus
         inputMode={modo === 'valor' ? 'numeric' : 'decimal'} onChange={(e) => { setValor(e.target.value); setProblema(null); }}
         nota={modo === 'valor' && n > 0 ? `Son ${cant(Math.round((n / p.precioVenta) * 1000) / 1000)} ${UNIDAD[p.unidad]}`
           : cobra > 0 ? `Se cobra ${pesos(cobra)}` : modo === 'cantidad' && valor.trim() && !(n > 0) ? 'No se entiende la cantidad' : undefined} />
