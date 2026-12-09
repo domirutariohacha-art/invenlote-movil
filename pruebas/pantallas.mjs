@@ -47,6 +47,10 @@ await p.getByRole('button', { name: 'Soy de la familia de la dueña' }).click();
 await p.getByText('Entrar con Google funciona en el celular', { exact: false }).waitFor();
 await foto(p, '01c_soy_de_la_familia');
 await p.getByRole('button', { name: 'Volver' }).click();
+// la tendera con su propio celular también entra con su Google
+await p.getByRole('button', { name: 'Soy tendera: entrar con Google' }).click();
+await p.getByText('Si el celular es de la tienda', { exact: false }).waitFor();
+await p.getByRole('button', { name: 'Volver' }).click();
 await p.getByRole('button', { name: 'Me dieron un código' }).click();
 await foto(p, '02_vincular');
 await p.close();

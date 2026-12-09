@@ -413,7 +413,7 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
             <img src={codigo.qr} alt={`Código QR ${codigo.c}`} width={200} height={200} />
             <p className="font-titulo text-[34px] font-bold tracking-[.12em]">{codigo.c}</p>
             <p className="text-[14px] font-semibold text-azul">{codigo.rol === 'ADMIN' ? 'Celular de administración' : 'Celular de tendera'}</p>
-            <p className="text-[13px] text-suave">En el otro celular: InvenLote › «Me dieron un código». Sirve una vez y dura 15 minutos.</p>
+            <p className="text-[13px] text-suave">En el otro celular: InvenLote › «Me dieron un código» (celular de la tienda) o «Soy tendera: entrar con Google» (si es su propio celular: así, si lo cambia, entra solo con Google). Sirve una vez y dura 15 minutos.</p>
           </>
         ) : <p className="text-[14px] text-suave">Genere un código y escríbalo o escanéelo en el otro celular.</p>}
         <Boton variante="principal" ancho onClick={() => void generar('CAJERO')}>Código para celular de tendera</Boton>
