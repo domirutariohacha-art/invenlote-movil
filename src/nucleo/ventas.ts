@@ -60,7 +60,7 @@ export function vueltas(total: number, pagos: Pago[]): number {
   return -falta;
 }
 
-async function siguienteNumero(db: Db): Promise<string> {
+export async function siguienteNumero(db: Db): Promise<string> {
   const celular = (await leerAjuste(db, 'celular')) ?? 'C1';
   const n = Number((await leerAjuste(db, 'venta_n')) ?? '0') + 1;
   await guardarAjuste(db, 'venta_n', String(n));
@@ -173,13 +173,11 @@ export async function estaAnulada(db: Db, ventaId: string): Promise<boolean> {
 }
 
 /** Anular no borra la venta: guarda una anulación y devuelve los productos al inventario. */
-export async function anularVenta(db: Db, quien: Usuario, ventaId: string, motivo: string): Promise<void> {
+export async function anularVenta(db: Db, quien: Usuario, ventaId: string, motivo: string, ahoraMs = Date.now()): Promise<void> {
   if (!motivo.trim()) throw new Error('Escriba el motivo');
-  if (quien.rol !== 'ADMIN') throw new Error('Solo un administrador puede anular ventas');
-  await exigirCelularAdmin(db);
-  const [v] = await db.consultar('select 1 from ventas where id = ?', [ventaId]);
-  if (!v) throw new Error('Esa venta no existe');
-  if (await estaAnulada(db, ventaId)) throw new Error('Esa venta ya está anulada');
+  const { porQueNoCorregir } = await import('./devoluciones');
+  const no = await porQueNoCorregir(db, quien, ventaId, ahoraMs);
+  if (no) throw new Error(no);
   const t = ahora();
   await db.transaccion(async (db) => {
     await db.ejecutar(

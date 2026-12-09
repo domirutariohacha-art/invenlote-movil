@@ -792,6 +792,10 @@ await p.getByText('Quedó registrado. Ya puede llevárselo.').waitFor();
 await p.locator('[data-prueba=pedido-familia]').getByText('Esperando a la caja').waitFor();
 await p.locator('[data-prueba=debe]').getByText('$ 17.000').waitFor(); // lo fiado que está por entrar ya cuenta
 await foto(p, '36b_familia_registrado');
+// se equivocó: lo cancela mientras espera a la caja
+p.once('dialog', (d) => d.accept());
+await p.locator('[data-prueba=pedido-familia]').getByRole('button', { name: 'Cancelar (me equivoqué)' }).click();
+await p.locator('[data-prueba=pedido-familia]').getByText('No quedó').waitFor();
 await p.close();
 
 // la dueña: alguien de la familia pide entrar; escoge quién es y lo acepta. Y el QR fijo para imprimir
@@ -810,6 +814,36 @@ assert.equal(await sol.count(), 0);
 await p.getByRole('button', { name: 'QR para la familia' }).click();
 await p.locator('[data-prueba=codigo-familia]').getByText('DEMO23456A').waitFor();
 await foto(p, '37b_qr_familia');
+await p.close();
+
+// la tendera se equivocó al cobrar: devuelve un producto de su venta (la plata sale de su caja)
+p = await nueva();
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Ana/ }).click();
+await pin(p, '3333');
+await p.getByRole('button', { name: 'Ir a abrir el turno' }).click();
+await p.getByLabel('Base').fill('20000');
+await p.getByRole('button', { name: 'Abrir turno' }).click();
+await p.getByRole('button', { name: 'Vender', exact: true }).click();
+await p.getByLabel('Buscar producto').fill('arr');
+await p.getByRole('button', { name: /Arroz Diana/ }).click();
+await p.getByRole('button', { name: 'Una más de Arroz Diana 500 g' }).click();
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+await p.getByRole('button', { name: '$ 10 mil' }).click();
+await p.getByRole('button', { name: 'Cobrar $ 5.000' }).click();
+await p.getByRole('button', { name: 'Nueva venta' }).click();
+await ir(p, 'Caja', 'Historial de ventas');
+await p.locator('li').filter({ hasText: 'Arroz Diana' }).first().getByRole('button').first().click();
+await p.getByRole('button', { name: 'Devolver productos' }).click();
+await p.getByRole('button', { name: 'Una más de Arroz Diana 500 g' }).click();
+await p.getByLabel('¿Por qué lo devuelven?').fill('Se llevó uno de más');
+await foto(p, '38_devolver');
+await p.getByRole('button', { name: 'Devolver $ 2.500' }).click();
+await p.getByText('Devuelto: entréguele $ 2.500 al cliente.').waitFor();
+await p.locator('[data-prueba=es-devolucion]').first().waitFor();
+assert.equal(await p.locator('[data-prueba=total-historial]').textContent(), '$ 2.500');
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Caja' }).click();
+await p.getByText('$ 22.500').first().waitFor(); // efectivo que debe haber: 20.000 + 5.000 − 2.500
 await p.close();
 
 await navegador.close();

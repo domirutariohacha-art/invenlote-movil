@@ -153,7 +153,7 @@ export async function guardarProducto(db: Db, quien: Usuario, d: DatosProducto, 
   });
 }
 
-export type TipoMovimiento = 'INICIAL' | 'ENTRADA' | 'VENTA' | 'ANULACION' | 'AJUSTE' | 'PERDIDA';
+export type TipoMovimiento = 'INICIAL' | 'ENTRADA' | 'VENTA' | 'ANULACION' | 'AJUSTE' | 'PERDIDA' | 'DEVOLUCION';
 
 /**
  * Costo promedio: lo que queda y lo que llega se mezclan en la estantería, así que el costo

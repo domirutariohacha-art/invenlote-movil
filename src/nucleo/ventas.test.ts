@@ -93,11 +93,12 @@ describe('cobrar', () => {
 });
 
 describe('anular', () => {
-  it('solo un administrador anula y el stock vuelve', async () => {
+  it('la tendera no anula ventas viejas; la administradora sí, y el stock vuelve', async () => {
     const c = new Carrito();
     c.agregar(arroz, 2);
     const v = await cobrar(t.db, t.cajera, turnoId, c, [{ medio: 'EFECTIVO', valor: 5000 }]);
-    await expect(anularVenta(t.db, t.cajera, v.id, 'error')).rejects.toThrow('Solo un administrador puede anular ventas');
+    // la tendera solo corrige su error de los últimos 30 minutos; después, la administradora
+    await expect(anularVenta(t.db, t.cajera, v.id, 'error', Date.parse(v.fecha) + 2 * 3600_000)).rejects.toThrow('Pídaselo a la administradora');
     await anularVenta(t.db, t.dueno, v.id, 'se equivocó de producto');
     expect(await stockDe(t.db, arroz.id)).toBe(10);
     await expect(anularVenta(t.db, t.dueno, v.id, 'otra vez')).rejects.toThrow('Esa venta ya está anulada');

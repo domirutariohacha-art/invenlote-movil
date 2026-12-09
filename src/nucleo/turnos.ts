@@ -60,7 +60,7 @@ export async function resumenTurno(db: Db, turnoId: string): Promise<ResumenTurn
   const [tu] = await db.consultar<{ base: number }>('select base from turnos where id = ?', [turnoId]);
   if (!tu) throw new Error('Ese turno no existe');
   const [v] = await db.consultar<{ total: number; n: number }>(
-    `select coalesce(sum(v.total), 0) total, count(*) n from ventas v where v.turno_id = ? and v.borrado = 0 and ${NO_ANULADA}`, [turnoId]);
+    `select coalesce(sum(v.total), 0) total, count(case when coalesce(v.tipo, '') <> 'DEVOLUCION' then 1 end) n from ventas v where v.turno_id = ? and v.borrado = 0 and ${NO_ANULADA}`, [turnoId]);
   const [an] = await db.consultar<{ n: number }>(
     `select count(*) n from ventas v where v.turno_id = ? and v.borrado = 0 and not (${NO_ANULADA})`, [turnoId]);
   const medios = await db.consultar<{ medio: Medio; valor: number }>(

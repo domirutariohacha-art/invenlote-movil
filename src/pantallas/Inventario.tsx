@@ -92,7 +92,7 @@ function HojaCategoria({ c, alCerrar }: { c: Categoria | null; alCerrar: (ok?: b
 }
 
 const TIPOS: Record<TipoMovimiento, string> = {
-  INICIAL: 'Inventario inicial', ENTRADA: 'Entrada', VENTA: 'Venta', ANULACION: 'Venta anulada', AJUSTE: 'Ajuste por conteo', PERDIDA: 'Pérdida (dañado o vencido)',
+  INICIAL: 'Inventario inicial', ENTRADA: 'Entrada', VENTA: 'Venta', ANULACION: 'Venta anulada', AJUSTE: 'Ajuste por conteo', PERDIDA: 'Pérdida (dañado o vencido)', DEVOLUCION: 'Devolución de un cliente',
 };
 
 /** Inventario › Movimientos (kárdex): todo lo que entró y salió de un producto, con el saldo. */

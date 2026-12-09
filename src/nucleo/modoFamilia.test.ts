@@ -4,7 +4,7 @@ import { guardarProducto, stockDe, type ProductoConStock } from './productos';
 import { abrirTurno, resumenTurno } from './turnos';
 import { guardarCliente, saldoCliente, buscarCliente } from './clientes';
 import { guardarAjuste, leerAjuste } from './ajustes';
-import { aplicarPedidoFamilia, colaFamilia, encolarPedido, guardarProductosFamilia, productosFamilia, quitarDeCola, cursorProductosFamilia, type PedidoFamilia } from './modoFamilia';
+import { aplicarPedidoFamilia, deshacerCasa, colaFamilia, encolarPedido, guardarProductosFamilia, productosFamilia, quitarDeCola, cursorProductosFamilia, type PedidoFamilia } from './modoFamilia';
 
 let t: TiendaPrueba;
 let gaseosa: ProductoConStock;
@@ -80,5 +80,18 @@ describe('QR fijo de la familia', () => {
     expect(enlace).toBe('https://domirutariohacha-art.github.io/invenlote-movil/?familia=AB12CD34EF');
     expect(codigoDeQr(enlace)).toBe('AB12CD34EF');
     expect(codigoDeQr(' ab12-cd34 ef ')).toBe('AB12CD34EF');
+  });
+});
+
+describe('deshacer «para la casa»', () => {
+  it('los productos vuelven al inventario una sola vez', async () => {
+    const juan = await guardarCliente(t.db, t.dueno, { nombre: 'Juan', familia: true });
+    const tu = await abrirTurno(t.db, t.cajera, 0);
+    await aplicarPedidoFamilia(t.db, t.cajera, tu.id, pedido('CASA', juan.id));
+    expect(await stockDe(t.db, gaseosa.id)).toBe(-1);
+    await deshacerCasa(t.db, t.dueno, pedido('CASA', juan.id));
+    await deshacerCasa(t.db, t.dueno, pedido('CASA', juan.id));
+    expect(await stockDe(t.db, gaseosa.id)).toBe(1);
+    await expect(deshacerCasa(t.db, t.dueno, pedido('FIADO', juan.id))).rejects.toThrow('historial de ventas');
   });
 });

@@ -1,12 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { IcoMas, IcoMenos } from '../componentes/iconos';
+import { turnoAbierto, turnosAbiertosDeOtros } from '../nucleo/turnos';
+import { porQueNoCorregir, paraDevolver, devolver } from '../nucleo/devoluciones';
 import { ProgresoNube } from '../componentes/ProgresoNube';
-import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
+import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { Permiso, PERMISOS_QUE_SE_DAN, puede, textoPermiso, type Rol } from '../nucleo/permisos';
 import { pendientes, ultimaSincronizacion } from '../nucleo/sincronizar';
 import { ganancia, historialVentas, lineasDeVenta, masVendidos, ventasPorDia, ventasPorMedio, type VentaHistorial } from '../nucleo/reportes';
 import { diaCorto, fechaConHora, horaCorta, sumarDias } from '../nucleo/fechas';
 import { IcoBuscar } from '../componentes/iconos';
-import { anularVenta, MEDIOS } from '../nucleo/ventas';
+import { anularVenta, MEDIOS, type Medio } from '../nucleo/ventas';
 import { cambiarActivo, cambiarPermisos, cambiarPin, crearUsuario, idDueno, listarUsuarios, type Usuario } from '../nucleo/usuarios';
 import { pesos } from '../nucleo/pesos';
 import { ahora, dia } from '../nucleo/tiempo';
@@ -110,12 +113,18 @@ export function HistorialVentas({ alVolver }: { alVolver?: () => void }) {
     return () => clearTimeout(t);
   }, [d1, d2, buscar, limite]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [puede, setPuede] = useState<string | null>(null); // null = sí puede corregirla; si no, el porqué
+  const [devolviendo, setDevolviendo] = useState<VentaHistorial | null>(null);
   async function abrir(id: string) {
     setAbierta(abierta === id ? null : id);
     setLineas(await lineasDeVenta(db, id));
+    setPuede(await porQueNoCorregir(db, usuario, id).catch((e) => textoError(e)));
   }
 
   async function anular(v: VentaHistorial) {
+    // de un turno ya cerrado: anular no saca plata de la caja de hoy (para devolverle la plata, mejor «Devolver productos»)
+    const [tu] = await db.consultar<{ cerrado: string | null }>('select t.cerrado from ventas v join turnos t on t.id = v.turno_id where v.id = ?', [v.id]);
+    if (tu?.cerrado && !window.confirm('Esa venta es de un turno ya cerrado: anularla no saca plata de la caja de hoy. Si le va a devolver la plata al cliente, use «Devolver productos». ¿Anular de todos modos?')) return;
     const motivo = window.prompt(`Anular la venta ${v.numero} de ${pesos(v.total)}. ¿Por qué?`);
     if (!motivo) return;
     try {
@@ -179,11 +188,12 @@ export function HistorialVentas({ alVolver }: { alVolver?: () => void }) {
                     <span className="block truncate text-[13px] text-suave">
                       {v.cliente && <b className="text-texto">{v.cliente} · </b>}{v.productos || v.usuario}
                     </span>
-                    {(v.fiado > 0 || v.anulada) && (
+                    {(v.fiado > 0 || v.anulada) && v.tipo !== 'DEVOLUCION' && (
                       <span className="text-[13px] font-semibold">
                         {v.anulada ? <span className="text-error">Anulada</span> : <span className="text-aviso">Fiado {pesos(v.fiado)}</span>}
                       </span>
                     )}
+                    {v.tipo === 'DEVOLUCION' && <span className="text-[13px] font-semibold text-error" data-prueba="es-devolucion">Devolución de la venta {v.devuelveNumero}</span>}
                   </span>
                   <span className={`shrink-0 font-semibold ${v.anulada ? 'text-suave line-through' : ''}`}>{pesos(v.total)}</span>
                 </button>
@@ -195,8 +205,10 @@ export function HistorialVentas({ alVolver }: { alVolver?: () => void }) {
                     ))}
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Boton variante="texto" className="px-2" onClick={() => setRecibo(v.id)}>Ver recibo</Boton>
-                      {usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN' && !v.anulada && <Boton variante="peligro" className="px-2" onClick={() => anular(v)}>Anular venta</Boton>}
+                      {puede === null && !v.anulada && v.tipo !== 'DEVOLUCION' && <Boton variante="secundario" className="px-2" onClick={() => setDevolviendo(v)}>Devolver productos</Boton>}
+                      {puede === null && !v.anulada && v.tipo !== 'DEVOLUCION' && <Boton variante="peligro" className="px-2" onClick={() => anular(v)}>Anular venta</Boton>}
                     </div>
+                    {puede && !v.anulada && v.tipo !== 'DEVOLUCION' && v.tipo !== 'CONTEO' && <p className="mt-1 text-[12.5px] text-suave">Para devolver o anular: {puede}</p>}
                   </div>
                 )}
               </li>
@@ -206,7 +218,104 @@ export function HistorialVentas({ alVolver }: { alVolver?: () => void }) {
       ))}
       {res?.hayMas && <Boton variante="secundario" ancho onClick={() => setLimite(limite + 100)}>Ver más ventas</Boton>}
       {recibo && <HojaComprobante ventaId={recibo} alCerrar={() => setRecibo(null)} />}
+      {devolviendo && <HojaDevolver venta={devolviendo} alCerrar={async (hecho) => {
+        setDevolviendo(null);
+        if (hecho) { avisar(hecho); await recargarCatalogo(); await leer(); setAbierta(null); }
+      }} />}
     </Pagina>
+  );
+}
+
+/** Devolver una parte (o todo) de una venta: qué productos, si vienen dañados y cómo se le devuelve la plata. */
+function HojaDevolver({ venta, alCerrar }: { venta: VentaHistorial; alCerrar: (hecho?: string) => void }) {
+  const { db, usuario } = useApp();
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof paraDevolver>> | null>(null);
+  const [cant, setCant] = useState<Record<string, number>>({});
+  const [danado, setDanado] = useState<Record<string, boolean>>({});
+  const [medio, setMedio] = useState<Medio>('EFECTIVO');
+  const [motivo, setMotivo] = useState('');
+  const [cajas, setCajas] = useState<{ id: string; texto: string }[]>([]);
+  const [caja, setCaja] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void (async () => {
+      const i = await paraDevolver(db, venta.id);
+      setInfo(i);
+      if (i.fiado > i.fiadoDevuelto) setMedio('FIADO');
+      const propio = await turnoAbierto(db, usuario);
+      const otras = await turnosAbiertosDeOtros(db, usuario);
+      const l = [...(propio ? [{ id: propio.id, texto: 'Mi caja' }] : []), ...otras.map((o) => ({ id: o.id, texto: `Caja de ${o.nombre}` }))];
+      setCajas(l);
+      setCaja(l[0]?.id ?? '');
+    })().catch((e) => setError(textoError(e)));
+  }, [db, venta.id, usuario]);
+  const total = info ? info.lineas.reduce((s, l) => s + Math.round((cant[l.productoId] ?? 0) * l.precioNeto), 0) : 0;
+  const poner = (id: string, n: number, max: number) => setCant({ ...cant, [id]: Math.max(0, Math.min(max, Math.round(n * 1000) / 1000)) });
+  async function hacer() {
+    setError('');
+    try {
+      if (!caja) throw new Error('Abra la caja para devolver: la plata sale de la caja abierta');
+      const r = await devolver(db, usuario, { ventaId: venta.id, turnoId: caja, medio, motivo,
+        lineas: Object.entries(cant).map(([productoId, cantidad]) => ({ productoId, cantidad, danado: !!danado[productoId] })) });
+      alCerrar(medio === 'FIADO' ? `Devuelto: se le bajaron ${pesos(r.total)} de la deuda.` : `Devuelto: entréguele ${pesos(r.total)} al cliente.`);
+    } catch (e) { setError(textoError(e)); }
+  }
+  const puedeFiado = !!info && info.fiado - info.fiadoDevuelto > 0;
+  return (
+    <Hoja titulo={`Devolver de la venta ${venta.numero}`} alCerrar={() => alCerrar()}>
+      {!info ? <p className="text-[14px] text-suave">Cargando…</p> : (
+        <div className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2" aria-label="Qué devuelven">
+            {info.lineas.map((l) => {
+              const max = Math.round((l.vendido - l.devuelto) * 1000) / 1000;
+              const n = cant[l.productoId] ?? 0;
+              const paso = l.unidad === 'UND' ? 1 : 0.5;
+              return (
+                <li key={l.productoId} className="rounded-m border border-linea p-2" data-prueba="linea-devolver">
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{l.nombre}</span>
+                      <span className="text-[13px] text-suave">{max > 0 ? `Puede devolver hasta ${String(max).replace('.', ',')} · ${pesos(Math.round(l.precioNeto))} c/u` : 'Ya se devolvió todo'}</span>
+                    </span>
+                    <button aria-label={`Una menos de ${l.nombre}`} disabled={n <= 0} onClick={() => poner(l.productoId, n - paso, max)} className="grid h-10 w-10 place-items-center text-azul disabled:opacity-40"><IcoMenos tam={20} /></button>
+                    <span className="w-8 text-center font-semibold" data-prueba="cant-devolver">{String(n).replace('.', ',')}</span>
+                    <button aria-label={`Una más de ${l.nombre}`} disabled={n >= max} onClick={() => poner(l.productoId, n + paso, max)} className="grid h-10 w-10 place-items-center text-azul disabled:opacity-40"><IcoMas tam={20} /></button>
+                  </div>
+                  {n > 0 && (
+                    <label className="mt-1 flex min-h-10 items-center gap-2 text-[14px]">
+                      <input type="checkbox" checked={!!danado[l.productoId]} onChange={(e) => setDanado({ ...danado, [l.productoId]: e.target.checked })} className="h-5 w-5 accent-azul" />
+                      Vino dañado o vencido (no vuelve al inventario)
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div>
+            <span className="mb-1 block text-[13px] font-semibold text-suave">¿Cómo se le devuelve?</span>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo se le devuelve">
+              {([['EFECTIVO', 'Efectivo de la caja'], ['NEQUI', 'Nequi'], ['TRANSFERENCIA', 'Transferencia'], ...(puedeFiado ? [['FIADO', 'Bajarle de la deuda']] : [])] as [Medio, string][]).map(([m, t]) => (
+                <button key={m} role="radio" aria-checked={medio === m} onClick={() => setMedio(m)}
+                  className={`min-h-11 rounded-m border-2 px-2 text-[14px] font-semibold ${medio === m ? 'border-azul text-azul' : 'border-linea bg-white'}`}>{t}</button>
+              ))}
+            </div>
+          </div>
+          {cajas.length > 1 && (
+            <label className="block">
+              <span className="mb-1 block text-[13px] font-semibold text-suave">Sale de</span>
+              <select value={caja} onChange={(e) => setCaja(e.target.value)} className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]" aria-label="De qué caja sale">
+                {cajas.map((c) => <option key={c.id} value={c.id}>{c.texto}</option>)}
+              </select>
+            </label>
+          )}
+          {cajas.length === 0 && <Mensaje tipo="aviso">No hay caja abierta: ábrala primero, porque la devolución sale de la caja de hoy.</Mensaje>}
+          <Campo etiqueta="¿Por qué lo devuelven?" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: se equivocó de producto" />
+          {error && <Mensaje tipo="error">{error}</Mensaje>}
+          <Boton variante="principal" ancho disabled={total <= 0 || !motivo.trim() || !caja} onClick={() => void hacer()}>
+            {medio === 'FIADO' ? `Bajarle ${pesos(total)} de la deuda` : `Devolver ${pesos(total)}`}</Boton>
+        </div>
+      )}
+    </Hoja>
   );
 }
 

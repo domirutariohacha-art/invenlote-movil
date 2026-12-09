@@ -589,5 +589,63 @@ select public.familia_desvincular('00000000-0000-0000-0000-0000000000f1');
 select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
 select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculada');
 
+
+-- 31. Corregir errores: la tendera anula o devuelve su venta del turno abierto (30 min); lo viejo, solo la administradora
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.subir('turnos', jsonb_build_array(jsonb_build_object('id', 'a0000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', '2026-12-10T09:00:00Z', 'usuario_id', gen_random_uuid(), 'celular', '', 'base', 0, 'abierto', '2026-12-10T09:00:00Z', 'borrado', 0)));
+select public.subir('ventas', jsonb_build_array(
+  jsonb_build_object('id', 'a0000000-0000-0000-0000-000000000002', 'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'numero', 'C-1',
+    'turno_id', 'a0000000-0000-0000-0000-000000000001', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-10T10:00:00Z', 'total', 5000, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'borrado', 0),
+  jsonb_build_object('id', 'a0000000-0000-0000-0000-000000000003', 'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', 't', 'numero', 'C-2',
+    'turno_id', 'a0000000-0000-0000-0000-000000000001', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-10T10:00:00Z', 'total', 7000, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'borrado', 0)));
+select pg_temp.igual(public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', 't', 'venta_id', 'a0000000-0000-0000-0000-000000000002', 'usuario_id', gen_random_uuid(), 'motivo', 'Me equivoqué',
+  'fecha', '2026-12-10T10:10:00Z', 'borrado', 0))), 1, 'la tendera anula su error de hace 10 minutos');
+select pg_temp.debe_fallar(format($$select public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', %L,
+  'creado', 't', 'cambiado', 't', 'venta_id', 'a0000000-0000-0000-0000-000000000003', 'usuario_id', gen_random_uuid(), 'motivo', 'tarde',
+  'fecha', '2026-12-10T12:00:00Z', 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.igual(public.subir('ventas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', :'tienda_a', 'creado', 't',
+  'cambiado', 't', 'numero', 'C-3', 'turno_id', 'a0000000-0000-0000-0000-000000000001', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-10T10:20:00Z',
+  'total', -3500, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'tipo', 'DEVOLUCION', 'devuelve_venta_id', 'a0000000-0000-0000-0000-000000000003', 'borrado', 0))), 1, 'la tendera devuelve a tiempo');
+select pg_temp.debe_fallar(format($$select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', %L, 'creado', 't',
+  'cambiado', 't', 'numero', 'C-4', 'turno_id', 'a0000000-0000-0000-0000-000000000001', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-11T10:20:00Z',
+  'total', -3500, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'tipo', 'DEVOLUCION', 'devuelve_venta_id', 'a0000000-0000-0000-0000-000000000003', 'borrado', 0)))$$, :'tienda_a'), 'Devolver ventas viejas');
+-- sin internet: anuló a tiempo y después cerró el turno; el turno cerrado llega primero y la anulación igual entra
+select public.subir('turnos', jsonb_build_array(jsonb_build_object('id', 'a0000000-0000-0000-0000-000000000009', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', '2026-12-10T14:00:00Z', 'usuario_id', gen_random_uuid(), 'celular', '', 'base', 0, 'abierto', '2026-12-10T09:00:00Z',
+  'cerrado', '2026-12-10T14:00:00Z', 'borrado', 0)));
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', 'a0000000-0000-0000-0000-000000000010', 'tienda_id', :'tienda_a', 'creado', 't',
+  'cambiado', 't', 'numero', 'C-9', 'turno_id', 'a0000000-0000-0000-0000-000000000009', 'usuario_id', gen_random_uuid(), 'fecha', '2026-12-10T13:00:00Z',
+  'total', 1000, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'borrado', 0)));
+select pg_temp.igual(public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', 't', 'venta_id', 'a0000000-0000-0000-0000-000000000010', 'usuario_id', gen_random_uuid(), 'motivo', 'error',
+  'fecha', '2026-12-10T13:10:00Z', 'borrado', 0))), 1, 'la anulación hecha antes de cerrar entra aunque llegue después');
+select pg_temp.debe_fallar(format($$select public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', %L,
+  'creado', 't', 'cambiado', 't', 'venta_id', 'a0000000-0000-0000-0000-000000000010', 'usuario_id', gen_random_uuid(), 'motivo', 'después',
+  'fecha', '2026-12-10T14:20:00Z', 'borrado', 0)))$$, :'tienda_a'), 'solo se puede hacer en el celular de la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.subir('anulaciones', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', 't', 'venta_id', 'a0000000-0000-0000-0000-000000000003', 'usuario_id', gen_random_uuid(), 'motivo', 'La dueña',
+  'fecha', '2026-12-12T10:00:00Z', 'borrado', 0))), 1, 'la administradora anula cuando sea');
+
+-- 32. La familia cancela lo que registró mientras espera; la dueña deshace un «para la casa»
+reset role;
+update public.familia_celulares set activo = true where uid = '00000000-0000-0000-0000-00000000000f';
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000f');
+select public.familia_pedir('92000000-0000-0000-0000-000000000001', '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":1}]', 'CASA');
+select public.familia_cancelar('92000000-0000-0000-0000-000000000001');
+select pg_temp.igual(public.familia_yo() -> 'pedidos' -> 0 ->> 'nota', 'Lo canceló usted', 'Juan cancela su error');
+select pg_temp.debe_fallar($$select public.familia_cancelar('91000000-0000-0000-0000-000000000001')$$, 'Ya no se puede cancelar');
+select public.familia_pedir('92000000-0000-0000-0000-000000000002', '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":1}]', 'CASA');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.familia_tomar('92000000-0000-0000-0000-000000000002');
+select public.familia_resolver('92000000-0000-0000-0000-000000000002', 'HECHO');
+select pg_temp.debe_fallar($$select public.familia_deshacer('92000000-0000-0000-0000-000000000002')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.familia_deshacer('92000000-0000-0000-0000-000000000002') ->> 'nota', 'La dueña lo deshizo', 'la dueña deshace el para la casa');
+select pg_temp.debe_fallar($$select public.familia_deshacer('91000000-0000-0000-0000-000000000001')$$, 'no se puede deshacer');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

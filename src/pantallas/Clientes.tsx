@@ -14,7 +14,7 @@ import { textoError, useApp } from './contexto';
 import QRCode from 'qrcode';
 import { FORMAS_FAMILIA, type FormaFamilia } from '../nucleo/clientes';
 import { TEXTO_FORMA, type PedidoFamilia } from '../nucleo/modoFamilia';
-import { aceptarFamilia, celularesFamilia, desvincularFamilia, enlaceQrFamilia, familiaQr, generarCodigoFamilia, historialFamilia, quitarSolicitud, rechazarFamilia,
+import { aceptarFamilia, celularesFamilia, deshacerCasaFamilia, desvincularFamilia, enlaceQrFamilia, familiaQr, generarCodigoFamilia, historialFamilia, quitarSolicitud, rechazarFamilia,
   revisarSolicitudesFamilia, usarSolicitudesFamilia } from '../plataforma/modoFamilia';
 import { compartirArchivo } from '../plataforma/archivos';
 import { sincronizarAhora } from './sincronizarAhora';
@@ -372,6 +372,7 @@ export function EscogerCliente({ alEscoger, alCerrar, titulo = '¿A quién se le
 
 /** La dueña: el celular de familia de esta persona (código para vincularlo, quitarle el acceso) y lo que se ha llevado este mes. */
 function CelularDeFamilia({ cliente }: { cliente: ClienteConSaldo }) {
+  const { db, usuario, avisar } = useApp();
   const [codigo, setCodigo] = useState<{ c: string; qr: string } | null>(null);
   const [celulares, setCelulares] = useState<{ uid: string; nombre_celular: string }[] | null>(null);
   const [mes, setMes] = useState<PedidoFamilia[] | null>(null);
@@ -396,6 +397,11 @@ function CelularDeFamilia({ cliente }: { cliente: ClienteConSaldo }) {
     try { await desvincularFamilia(uid); await leer(); } catch (e) { setError(textoError(e)); }
   }
   const hechos = (mes ?? []).filter((p) => p.estado === 'HECHO');
+  async function deshacer(p: PedidoFamilia) {
+    if (!window.confirm(`¿Deshacer «para la casa» de ${pesos(p.total)}? Los productos vuelven al inventario.`)) return;
+    setError('');
+    try { await deshacerCasaFamilia(db, usuario, p); avisar('Listo: los productos volvieron al inventario.'); await leer(); } catch (e) { setError(textoError(e)); }
+  }
   const suma = (f: FormaFamilia) => hechos.filter((p) => p.forma === f).reduce((s, p) => s + p.total, 0);
   return (
     <Tarjeta className="flex flex-col gap-3">
@@ -426,6 +432,18 @@ function CelularDeFamilia({ cliente }: { cliente: ClienteConSaldo }) {
           {mes.filter((p) => p.estado === 'RECHAZADO').length > 0 && (
             <p className="text-[13px] text-error">{mes.filter((p) => p.estado === 'RECHAZADO').length} no quedaron (por ejemplo, la cajera no recibió la plata).</p>
           )}
+          <ul className="mt-2 flex flex-col gap-1" aria-label="Lo que registró este mes">
+            {hechos.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-2 text-[13px]" data-prueba="registro-familia">
+                <span className="min-w-0 flex-1 truncate">{TEXTO_FORMA[p.forma]} · {p.lineas.map((l) => l.nombre).join(', ')}</span>
+                <b>{pesos(p.total)}</b>
+                {p.forma === 'CASA' && (
+                  <button className="min-h-9 font-semibold text-error" onClick={() => void deshacer(p)}>Deshacer</button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {hechos.some((p) => p.forma !== 'CASA') && <p className="mt-1 text-[12.5px] text-suave">Lo fiado o pagado se devuelve como cualquier venta, desde el Historial de ventas.</p>}
         </div>
       )}
       {error && <Mensaje tipo="error">{error}</Mensaje>}

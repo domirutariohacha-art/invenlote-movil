@@ -149,3 +149,18 @@ export function codigoDeQr(texto: string): string {
   return (m ? m[1] : t).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
+
+/** La dueña deshace un «para la casa»: los productos vuelven al inventario (una sola vez aunque se intente de nuevo). */
+export async function deshacerCasa(db: Db, quien: Usuario, p: PedidoFamilia): Promise<void> {
+  if (p.forma !== 'CASA') throw new Error('Solo se deshace lo que fue para la casa; lo demás se devuelve desde el historial de ventas');
+  const marcaDeshecho = `[deshecho ${p.id.slice(0, 8)}]`;
+  const [ya] = await db.consultar<{ n: number }>('select count(*) n from movimientos where motivo like ?', [`%${marcaDeshecho}%`]);
+  if (ya.n > 0) return;
+  await db.transaccion(async (db) => {
+    for (const l of p.lineas) {
+      const [x] = await db.consultar<{ costo: number | null }>('select costo from productos where id = ?', [l.producto_id]);
+      await agregarMovimiento(db, { tipo: 'DEVOLUCION', productoId: l.producto_id, cantidad: l.cantidad, costoUnit: x?.costo ?? null,
+        usuarioId: quien.id, motivo: `Se deshizo «para la casa» de ${p.nombre ?? 'la familia'} ${marcaDeshecho}` });
+    }
+  });
+}

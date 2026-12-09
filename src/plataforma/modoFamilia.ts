@@ -9,7 +9,7 @@ import { turnoAbierto } from '../nucleo/turnos';
 import { pesos } from '../nucleo/pesos';
 import { guardarAjuste } from '../nucleo/ajustes';
 import {
-  aplicarPedidoFamilia, colaFamilia, cursorProductosFamilia, encolarPedido, guardarProductosFamilia, marcarErrorCola, quitarDeCola,
+  aplicarPedidoFamilia, colaFamilia, deshacerCasa, cursorProductosFamilia, encolarPedido, guardarProductosFamilia, marcarErrorCola, quitarDeCola,
   textoPedido, type EnCola, type PedidoFamilia, type ProductoFamilia,
 } from '../nucleo/modoFamilia';
 import { nube, mensajeNube } from './nube';
@@ -207,3 +207,18 @@ export async function revisarSolicitudesFamilia(quien: Usuario): Promise<void> {
   } catch { /* sin internet o sin la función todavía */ }
 }
 export const quitarSolicitud = (id: string) => ponerSolicitudes(solicitudes.filter((x) => x.id !== id));
+
+/** La familia cancela lo que registró mientras siga esperando a la caja. */
+export async function cancelarPedidoFamilia(id: string): Promise<void> {
+  if (esDemo()) {
+    const p = demoPedidos.find((x) => x.id === id);
+    if (p) { p.estado = 'RECHAZADO'; p.nota = 'Lo canceló usted'; }
+    return;
+  }
+  await rpc('familia_cancelar', { p_id: id });
+}
+/** La dueña deshace un «para la casa»: queda anotado en la nube y los productos vuelven al inventario en este celular. */
+export async function deshacerCasaFamilia(db: Db, quien: Usuario, p: PedidoFamilia): Promise<void> {
+  await rpc('familia_deshacer', { p_id: p.id });
+  await deshacerCasa(db, quien, p);
+}

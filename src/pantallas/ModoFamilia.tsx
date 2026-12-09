@@ -10,8 +10,8 @@ import type { Producto } from '../nucleo/productos';
 import type { FormaFamilia } from '../nucleo/clientes';
 import type { Medio } from '../nucleo/ventas';
 import { pesos } from '../nucleo/pesos';
-import { colaFamilia, datosFamilia, productosFamilia, TEXTO_FORMA, type EnCola, type PedidoFamilia } from '../nucleo/modoFamilia';
-import { bajarProductosFamilia, enviarColaFamilia, familiaYo, olvidarCelularFamilia, pedirFamilia, type Yo } from '../plataforma/modoFamilia';
+import { colaFamilia, datosFamilia, productosFamilia, quitarDeCola, TEXTO_FORMA, type EnCola, type PedidoFamilia } from '../nucleo/modoFamilia';
+import { bajarProductosFamilia, cancelarPedidoFamilia, enviarColaFamilia, familiaYo, olvidarCelularFamilia, pedirFamilia, type Yo } from '../plataforma/modoFamilia';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { mensajeNube } from '../plataforma/nube';
 import { FotoProducto } from './Productos';
@@ -231,6 +231,8 @@ export default function ModoFamilia({ db, alSalir }: { db: Db; alSalir: () => vo
                 <li key={c.id} className="border-b border-linea pb-2 text-[14px] last:border-0">
                   <span className="flex justify-between"><span className="truncate">{c.nombres.join(', ')}</span><b>{pesos(c.total)}</b></span>
                   <span className={`text-[13px] ${c.error ? 'text-error' : 'text-aviso'}`}>{TEXTO_FORMA[c.forma]} · {c.error ? `No quedó: ${c.error}` : 'Sin enviar (sin internet)'}</span>
+                  <button className="mt-1 block min-h-9 text-[13px] font-semibold text-error" onClick={async () => { await quitarDeCola(db, c.id); await recargarLocal(); }}>
+                    {c.error ? 'Quitar' : 'Cancelar'}</button>
                 </li>
               ))}
               {(yo?.pedidos ?? []).map((p) => (
@@ -238,6 +240,13 @@ export default function ModoFamilia({ db, alSalir }: { db: Db; alSalir: () => vo
                   <span className="flex justify-between gap-2"><span className="truncate">{p.lineas.map((l) => l.nombre).join(', ')}</span><b>{pesos(p.total)}</b></span>
                   <span className="text-[13px] text-suave">{hora(p.creado)} · {TEXTO_FORMA[p.forma]} · <span className={ESTADO[p.estado].clase}>{ESTADO[p.estado].texto}</span>
                     {p.estado === 'RECHAZADO' && p.nota ? `: ${p.nota}` : ''}</span>
+                  {p.estado === 'PENDIENTE' && (
+                    <button className="mt-1 block min-h-9 text-[13px] font-semibold text-error" onClick={async () => {
+                      if (!window.confirm('¿Cancelar este registro? Es por si se equivocó.')) return;
+                      try { await cancelarPedidoFamilia(p.id); } catch (e) { setResultado({ tipo: 'error', texto: mensajeNube(e) }); }
+                      await actualizar(false);
+                    }}>Cancelar (me equivoqué)</button>
+                  )}
                 </li>
               ))}
             </ul>

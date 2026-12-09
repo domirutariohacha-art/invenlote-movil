@@ -94,6 +94,10 @@ export interface VentaHistorial extends VentaDelDia {
   fiado: number;
   /** «Arroz x2, Leche x1». */
   productos: string;
+  /** 'DEVOLUCION' si es una devolución (valores negativos), 'CONTEO' si salió del conteo. */
+  tipo?: string | null;
+  /** Número de la venta que se devolvió (solo en devoluciones). */
+  devuelveNumero?: string | null;
 }
 
 const cantidadCorta = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
@@ -104,8 +108,9 @@ const cantidadCorta = (n: number) => String(Math.round(n * 1000) / 1000).replace
  */
 export async function historialVentas(db: Db, desde: string, hasta: string, buscar = '', limite = 300): Promise<{ ventas: VentaHistorial[]; total: number; cantidad: number; hayMas: boolean }> {
   const filas = await db.consultar<{ id: string; numero: string; fecha: string; total: number; usuario: string; anulada: number;
-    cliente: string | null; fiado: number; productos: string }>(
-    `select v.id, v.numero, v.fecha, v.total, coalesce(u.nombre, '') usuario,
+    cliente: string | null; fiado: number; productos: string; tipo: string | null; devuelveNumero: string | null }>(
+    `select v.id, v.numero, v.fecha, v.total, coalesce(u.nombre, '') usuario, v.tipo,
+       (select o.numero from ventas o where o.id = v.devuelve_venta_id) devuelveNumero,
        exists (select 1 from anulaciones a where a.venta_id = v.id and a.borrado = 0) anulada,
        nullif(coalesce(c.nombre, v.cliente, ''), '') cliente,
        coalesce((select sum(p.valor) from venta_pagos p where p.venta_id = v.id and p.medio = 'FIADO' and p.borrado = 0), 0) fiado,
@@ -122,7 +127,8 @@ export async function historialVentas(db: Db, desde: string, hasta: string, busc
     todas.push({ ...f, anulada: f.anulada === 1, productos });
   }
   const validas = todas.filter((v) => !v.anulada);
-  return { ventas: todas.slice(0, limite), total: validas.reduce((s, v) => s + v.total, 0), cantidad: validas.length, hayMas: todas.length > limite };
+  return { ventas: todas.slice(0, limite), total: validas.reduce((s, v) => s + v.total, 0),
+    cantidad: validas.filter((v) => v.tipo !== 'DEVOLUCION').length, hayMas: todas.length > limite };
 }
 
 /** Productos de una venta, para verla antes de anularla. */

@@ -165,6 +165,10 @@ const MIGRACIONES: string[] = [
   );
   CREATE TABLE familia_cola (id TEXT PRIMARY KEY, datos TEXT NOT NULL, creado TEXT NOT NULL, error TEXT);
   `,
+  // Devoluciones: una venta «DEVOLUCION» (valores negativos) que apunta a la venta original
+  `
+  ALTER TABLE ventas ADD COLUMN devuelve_venta_id TEXT;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */
