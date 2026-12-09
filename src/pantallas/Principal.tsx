@@ -1,4 +1,5 @@
 import { CierreDia, ConteoSemana, ModoDeVenta, Semana } from './ModoConteo';
+import { CatalogoComun } from './CatalogoComun';
 import { leerModo, type ModoTienda } from '../nucleo/conteo';
 import { BorradoresFlotantes } from '../componentes/BorradoresFlotantes';
 import { useEffect, useState } from 'react';
@@ -35,7 +36,7 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
     case 'compra': case 'compras': case 'proveedores': return p(Permiso.REGISTRAR_COMPRAS) && cel;
     case 'porPagar': case 'flujo': return p(Permiso.VER_CARTERA) && cel;
     case 'gastos': case 'gastosFijos': return p(Permiso.REGISTRAR_GASTOS);
-    case 'categorias': case 'importar': case 'precios': return p(Permiso.EDITAR_PRODUCTOS);
+    case 'categorias': case 'importar': case 'precios': case 'catalogo': return p(Permiso.EDITAR_PRODUCTOS);
     default: return true;
   }
 }
@@ -121,6 +122,7 @@ export default function Principal() {
           {ruta === 'vencer' && <PorVencer />}
           {ruta === 'costos' && <PonerCostos />}
           {ruta === 'precios' && <RevisarPrecios />}
+          {ruta === 'catalogo' && <CatalogoComun />}
           {ruta === 'cierreDia' && <CierreDia />}
           {ruta === 'conteo' && <ConteoSemana />}
           {ruta === 'semana' && <Semana />}

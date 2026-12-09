@@ -369,6 +369,9 @@ await p.getByRole('dialog', { name: 'Producto nuevo' }).waitFor();
 await p.getByText('Encontrado en el catálogo común', { exact: false }).waitFor(); // nombre y paquete llegan solos
 assert.equal(await p.getByLabel('Nombre', { exact: true }).inputValue(), 'Galletas Festival Chocolate');
 await foto(p, '16a_producto_del_catalogo');
+// la categoría del catálogo que la tienda no tiene queda lista para crearse
+assert.equal(await p.getByRole('dialog', { name: 'Producto nuevo' }).getByLabel('Categoría').inputValue(), '__nueva');
+await p.getByRole('dialog', { name: 'Producto nuevo' }).getByRole('option', { name: 'Dulces y snacks (nueva)' }).waitFor({ state: 'attached' });
 await p.getByLabel('Nombre', { exact: true }).fill('Galletas Festival');
 await p.getByLabel('Precio de venta (de una unidad)').fill('500');
 await p.getByRole('button', { name: 'Crear y agregar a la compra' }).click();
@@ -712,6 +715,19 @@ await p.getByRole('button', { name: 'Sí, terminar' }).click();
 await p.locator('[data-prueba=vendido-semana]').waitFor();
 assert.notEqual(await p.locator('[data-prueba=vendido-semana]').textContent(), '$ 0');
 await foto(p, '33_semana');
+// catálogo común: marcar lo que vende, ponerle precio y agregarlo de una vez (lo que ya tiene sale marcado)
+await ir(p, 'Inventario', 'Catálogo común');
+await p.locator('[data-prueba=item-catalogo]').filter({ hasText: 'Arroz Diana' }).getByText('Ya está en su tienda').waitFor();
+await p.getByRole('button', { name: 'Marcar Café Sello Rojo 250 g' }).click();
+await p.getByRole('button', { name: 'Marcar Galletas Festival Chocolate' }).click();
+await p.getByLabel('Precio de Café Sello Rojo 250 g').fill('7000');
+await p.getByRole('button', { name: 'Agregar 2 a mi tienda' }).click();
+await p.getByText('Escriba el precio de venta de Galletas Festival Chocolate').waitFor();
+await p.getByLabel('Precio de Galletas Festival Chocolate').fill('500');
+await foto(p, '34_catalogo');
+await p.getByRole('button', { name: 'Agregar 2 a mi tienda' }).click();
+await p.getByText('Se agregaron 2 productos', { exact: false }).waitFor();
+await p.locator('[data-prueba=item-catalogo]').filter({ hasText: 'Café Sello Rojo' }).getByText('Ya está en su tienda').waitFor();
 await p.close();
 
 await navegador.close();

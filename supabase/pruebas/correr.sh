@@ -5,5 +5,5 @@ cd "$(dirname "$0")"
 PG="psql -h ${PGHOST:-/tmp/pg} -p ${PGPORT:-5433} -U postgres -v ON_ERROR_STOP=1 -q"
 $PG -d postgres -c 'drop database if exists invenlote_prueba' -c 'create database invenlote_prueba'
 $PG -d invenlote_prueba -f simular_supabase.sql
-$PG -d invenlote_prueba -f ../001_esquema.sql -f ../002_fase2.sql -f ../003_tanda3.sql -f ../004_tanda3b.sql -f ../005_categorias_lotes.sql -f ../006_pacas.sql -f ../007_panel_proveedor.sql -f ../008_soporte.sql -f ../009_compras_anular.sql -f ../010_costo_aprox.sql -f ../011_catalogo_comun.sql -f ../012_modo_conteo.sql -f ../013_codigo_proveedor.sql -f ../014_foto_paca.sql
+$PG -d invenlote_prueba -f ../001_esquema.sql -f ../002_fase2.sql -f ../003_tanda3.sql -f ../004_tanda3b.sql -f ../005_categorias_lotes.sql -f ../006_pacas.sql -f ../007_panel_proveedor.sql -f ../008_soporte.sql -f ../009_compras_anular.sql -f ../010_costo_aprox.sql -f ../011_catalogo_comun.sql -f ../012_modo_conteo.sql -f ../013_codigo_proveedor.sql -f ../014_foto_paca.sql -f ../015_catalogo_automatico.sql -f ../016_catalogo_en_el_celular.sql
 $PG -d invenlote_prueba -f rls.sql

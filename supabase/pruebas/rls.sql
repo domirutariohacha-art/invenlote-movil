@@ -450,5 +450,38 @@ select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '700
   'paca', 25, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
 select pg_temp.igual((select x ->> 'foto_paca' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), 'data:paca', 'una app vieja no borra la foto de la paca');
 
+
+-- 26. El catálogo se llena solo: un producto con código de fábrica entra; si ya estaba, solo se completa lo que falta
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000dd',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-08', 'nombre', 'Café Sello Rojo 250 g', 'codigo', '7702032120345', 'unidad', 'UND',
+  'precio_venta', 7000, 'stock_minimo', 0, 'activo', 1, 'borrado', 0),
+  jsonb_build_object('id', '70000000-0000-0000-0000-0000000000de', 'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-08',
+  'nombre', 'Relleno', 'codigo', '7700000000017', 'unidad', 'UND', 'precio_venta', 100, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual(public.catalogo_buscar('7702032120345') ->> 'nombre', 'Café Sello Rojo 250 g', 'otra tienda lo encuentra sin que nadie lo copie');
+select pg_temp.igual(public.catalogo_buscar('7700000000017'), null, 'los de precio de relleno no entran');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000dd',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-09', 'nombre', 'cafe', 'codigo', '7702032120345', 'unidad', 'UND',
+  'precio_venta', 7000, 'foto', 'data:cafe', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual(public.catalogo_buscar('7702032120345') ->> 'foto', 'data:cafe', 'se completa la foto que faltaba');
+select pg_temp.igual(public.catalogo_buscar('7702032120345') ->> 'nombre', 'Café Sello Rojo 250 g', 'el nombre no se cambia');
+select pg_temp.igual(jsonb_array_length(public.catalogo_listar('cafe sello')), 1, 'la lista busca sin tildes');
+select pg_temp.igual(public.catalogo_listar('cafe sello') -> 0 ? 'precio_venta', false, 'la lista no tiene precios');
+select pg_temp.igual(jsonb_array_length(public.catalogo_listar('', 0, 1)), 1, 'la lista va de a pocos');
+
+
+-- 27. El catálogo en el celular: baja todo de a pedazos y después solo lo que cambió
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual(jsonb_array_length(public.catalogo_cambios(null, '', 200)) >= 2, true, 'baja todo la primera vez');
+select pg_temp.igual(jsonb_array_length(public.catalogo_cambios(null, '', 1)), 1, 'de a pedazos');
+select pg_temp.igual((select count(*) from (
+  select public.catalogo_cambios(null, '', 1) -> 0 as a) t
+  where public.catalogo_cambios((a ->> 'actualizado')::timestamptz, a ->> 'codigo', 200) @> jsonb_build_array(a)) ::int, 0, 'el siguiente pedazo no repite');
+select pg_temp.igual(jsonb_array_length(public.catalogo_cambios(now() + interval '1 day', '', 200)), 0, 'si no cambió nada no baja nada');
+select pg_temp.igual(public.catalogo_cambios(null, '', 1) -> 0 ? 'precio_venta', false, 'sin precios');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

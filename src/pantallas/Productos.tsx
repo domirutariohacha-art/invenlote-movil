@@ -48,7 +48,7 @@ export function FotoProducto({ foto: propia, respaldo, tam = 48 }: { foto: strin
 
 export default function Productos({ soloFaltan: inicial = false, codigoNuevo, alUsarCodigo }:
   { soloFaltan?: boolean; codigoNuevo?: string | null; alUsarCodigo?: () => void }) {
-  const { db, usuario, irA } = useApp();
+  const { db, usuario, irA, catalogo } = useApp();
   const [lista, setLista] = useState<ProductoConStock[]>([]);
   const [cats, setCats] = useState<Categoria[]>([]);
   const [cat, setCat] = useState<string>('');
@@ -129,6 +129,12 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
             <span className="font-semibold text-azul">Revisar</span>
           </button>
         )}
+        {editar && !soloFaltan && !texto && catalogo.todos().length < 40 && (
+          <button onClick={() => irA('catalogo')} className="flex min-h-12 w-full items-center gap-2 rounded-m border-l-4 border-azul bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="ir-catalogo">
+            <span className="flex-1">Agregue productos con nombre y foto desde el catálogo común</span>
+            <span className="font-semibold text-azul">Ver</span>
+          </button>
+        )}
         {soloFaltan && faltan > 0 && <Boton variante="secundario" ancho onClick={() => setPedido(true)}>Armar pedido</Boton>}
         <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Filtrar">
           <button className={chip(soloFaltan)} onClick={() => setSoloFaltan(!soloFaltan)}>
@@ -203,10 +209,13 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
   async function delCatalogoComun(c: string) {
     if (producto || !c) return;
     setDelCatalogo('buscando');
-    const k = await buscarEnCatalogo(c);
+    const k = await buscarEnCatalogo(c, db);
     if (!k) { setDelCatalogo(null); return; }
     const cs = await listarCategorias(db);
-    setD((x) => ({ ...x, nombre: x.nombre || k.nombre, codigo: k.codigo, foto: x.foto || k.foto || '', categoriaId: x.categoriaId || categoriaParecida(k.categoria, cs),
+    // si la tienda no tiene esa categoría, queda lista para crearse al guardar (se puede cambiar)
+    const cat = categoriaParecida(k.categoria, cs) || (k.categoria?.trim() ? '__nueva' : '');
+    if (cat === '__nueva') setNuevaCat((n) => n || k.categoria!.trim());
+    setD((x) => ({ ...x, nombre: x.nombre || k.nombre, codigo: k.codigo, foto: x.foto || k.foto || '', categoriaId: x.categoriaId || cat,
       paca: k.paca ? String(k.paca) : x.paca, codigoPaca: k.codigo_paca ?? x.codigoPaca }));
     setDelCatalogo('si');
   }

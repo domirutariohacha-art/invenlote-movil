@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IcoX, IconoDR } from '../componentes/iconos';
-import { guardarProducto, listarCategorias, listarProductos, type Categoria, type Producto, type ProductoConStock } from '../nucleo/productos';
+import { guardarCategoria, guardarProducto, listarCategorias, listarProductos, type Categoria, type Producto, type ProductoConStock } from '../nucleo/productos';
 import { FotoProducto } from './Productos';
 import { buscarEnCatalogo, categoriaParecida } from '../plataforma/catalogoComun';
 import { avisarCambio, formularioAbierto } from '../plataforma/borradores';
@@ -475,18 +475,22 @@ function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; 
   const [buscando, setBuscando] = useState(!!codigo);
   const [delCatalogo, setDelCatalogo] = useState(false);
   const [error, setError] = useState('');
+  /** La categoría del catálogo que la tienda todavía no tiene: se crea al guardar si la deja escogida. */
+  const [catNueva, setCatNueva] = useState('');
   useEffect(() => {
     let vivo = true;
     void (async () => {
       const cs = await listarCategorias(db);
       if (!vivo) return;
       setCats(cs);
-      const k = codigo ? await buscarEnCatalogo(codigo) : null;
+      const k = codigo ? await buscarEnCatalogo(codigo, db) : null;
       if (!vivo) return;
       setBuscando(false);
       if (!k) return;
       setDelCatalogo(true);
-      setD((x) => ({ ...x, nombre: k.nombre, codigo: k.codigo, codigoPaca: k.codigo_paca ?? '', categoriaId: categoriaParecida(k.categoria, cs),
+      const cat = categoriaParecida(k.categoria, cs);
+      if (!cat && k.categoria?.trim()) setCatNueva(k.categoria.trim());
+      setD((x) => ({ ...x, nombre: k.nombre, codigo: k.codigo, codigoPaca: k.codigo_paca ?? '', categoriaId: cat || (k.categoria?.trim() ? '__nueva' : ''),
         paca: k.paca ? String(k.paca) : '', foto: k.foto ?? '', esPaca: k.es_paca }));
     })();
     return () => { vivo = false; };
@@ -499,7 +503,8 @@ function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; 
     setError('');
     try {
       const paca = Number(d.paca) > 1 ? Number(d.paca) : null;
-      const p = await guardarProducto(db, usuario, { nombre: d.nombre, codigo: d.codigo || null, categoriaId: d.categoriaId || null, foto: d.foto || null,
+      const categoriaId = d.categoriaId === '__nueva' ? (await guardarCategoria(db, usuario, { nombre: catNueva })).id : d.categoriaId || null;
+      const p = await guardarProducto(db, usuario, { nombre: d.nombre, codigo: d.codigo || null, categoriaId, foto: d.foto || null,
         precioVenta: leerPesos(d.precio), paca, codigoPaca: paca ? d.codigoPaca || null : null });
       await alCrear(p, !!paca && d.esPaca);
     } catch (e) { setError(textoError(e)); }
@@ -519,6 +524,7 @@ function ProductoNuevoEnCompra({ codigo, alCerrar, alCrear }: { codigo: string; 
           <select value={d.categoriaId} onChange={(e) => setD({ ...d, categoriaId: e.target.value })} className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]">
             <option value="">Sin categoría</option>
             {cats.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            {catNueva && <option value="__nueva">{catNueva} (nueva)</option>}
           </select>
         </label>
         <Campo etiqueta="Precio de venta (de una unidad)" value={d.precio ? pesos(leerPesos(d.precio)) : ''} inputMode="numeric" onChange={(e) => setD({ ...d, precio: e.target.value })} />

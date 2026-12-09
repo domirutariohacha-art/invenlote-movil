@@ -146,6 +146,15 @@ const MIGRACIONES: string[] = [
   `
   ALTER TABLE productos ADD COLUMN foto_paca TEXT;
   `,
+  // Copia del catálogo común de InvenLote en el celular (no se sube: solo se baja). «buscar» = nombre y categoría sin tildes.
+  `
+  CREATE TABLE catalogo_comun (
+    codigo TEXT PRIMARY KEY, nombre TEXT NOT NULL, foto TEXT, categoria TEXT, unidad TEXT, paca REAL, codigo_paca TEXT,
+    actualizado TEXT NOT NULL, buscar TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX catalogo_comun_paca ON catalogo_comun (codigo_paca);
+  CREATE INDEX catalogo_comun_actualizado ON catalogo_comun (actualizado, codigo);
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */
