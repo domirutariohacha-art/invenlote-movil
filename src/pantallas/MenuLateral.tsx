@@ -12,15 +12,17 @@ import { BotonVersion } from './AvisoVersion';
 import { usarSinLeerSoporte } from '../plataforma/soporte';
 
 interface Opcion { ruta: Ruta; texto: string; ver: boolean }
+/** En el computador: teclas para ir rápido (se ven al lado de cada opción). */
+export const ATAJOS: Partial<Record<Ruta, string>> = { vender: 'F1', productos: 'F6', turno: 'F7', ventas: 'F8' };
 interface Grupo { id: string; texto: string; icono?: NombreIconoDR; ruta?: Ruta; opciones?: Opcion[]; ver: boolean }
 
 /**
  * Menú lateral azul, como la barra de DomiRuta: grupos TIENDA y AJUSTES, submenús que se abren
  * y la opción activa en blanco. Cada persona solo ve lo que su usuario puede hacer.
  */
-export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: () => void }) {
+export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ruta; alCerrar: () => void; fijo?: boolean }) {
   const { usuario, tienda, irA, salir } = useApp();
-  usarAtras(PRIORIDAD.ventana, alCerrar); // volver cierra el menú
+  usarAtras(PRIORIDAD.ventana, alCerrar, !fijo); // volver cierra el menú (en el computador el menú queda fijo)
   const admin = tienda.rol === 'ADMIN'; // celular de la administradora
   const p = (x: Permiso) => puede(usuario, x);
 
@@ -96,7 +98,8 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
         <li key={g.id}>
           <button onClick={() => ir(g.ruta!)} aria-current={activo ? 'page' : undefined}
             className={`flex min-h-12 w-full items-center gap-3 rounded-m px-3 text-left text-[15px] font-semibold ${activo ? 'bg-white text-azul' : 'text-white'}`}>
-            {icono}{g.texto}
+            {icono}<span className="flex-1">{g.texto}</span>
+            {fijo && ATAJOS[g.ruta!] && <kbd className={`font-texto text-[12px] font-semibold ${activo ? 'text-azul' : 'text-white/80'}`}>{ATAJOS[g.ruta!]}</kbd>}
           </button>
         </li>
       );
@@ -114,8 +117,9 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
             {opciones.map((o) => (
               <li key={o.ruta}>
                 <button onClick={() => ir(o.ruta)} aria-current={o.ruta === ruta ? 'page' : undefined}
-                  className={`min-h-11 w-full rounded-m px-3 text-left text-[14px] ${o.ruta === ruta ? 'bg-white font-semibold text-azul' : 'text-white/90'}`}>
-                  {o.texto}
+                  className={`flex min-h-11 w-full items-center rounded-m px-3 text-left text-[14px] ${o.ruta === ruta ? 'bg-white font-semibold text-azul' : 'text-white/90'}`}>
+                  <span className="flex-1">{o.texto}</span>
+                  {fijo && ATAJOS[o.ruta] && <kbd className={`font-texto text-[12px] font-semibold ${o.ruta === ruta ? 'text-azul' : 'text-white/80'}`}>{ATAJOS[o.ruta]}</kbd>}
                 </button>
               </li>
             ))}
@@ -126,6 +130,27 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
   };
 
   return (
+    fijo ? (
+      // en el computador: la barra azul de la izquierda, siempre a la vista
+      <nav aria-label="Menú principal" className="flex h-full w-56 shrink-0 xl:w-64 flex-col overflow-y-auto bg-azul px-3 pt-5 pb-3">
+        <div className="mb-2 pl-3"><Logo tam={30} blanco /></div>
+        <EstadoNubeChico />
+        <p className="mb-1 pl-3 text-[12px] font-semibold tracking-[.08em] text-white/70 uppercase">Tienda</p>
+        <ul className="flex flex-col gap-0.5">{tiendaGrupos.map(pintar)}</ul>
+        <p className="mt-5 mb-1 pl-3 text-[12px] font-semibold tracking-[.08em] text-white/70 uppercase">Ajustes</p>
+        <ul className="flex flex-col gap-0.5">{ajustes.map(pintar)}</ul>
+        <div className="mt-auto border-t border-white/20 pt-3 pl-3 text-white">
+          <p className="text-[14px] font-semibold">{usuario.nombre}</p>
+          <p className="text-[12.5px] text-white/70">{tienda.tienda} · {usuario.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</p>
+          <BotonHuella />
+          <button onClick={() => { alCerrar(); salir(); }} className="mt-2 flex min-h-11 items-center gap-2 text-[14px] font-semibold">
+            <IcoSalir tam={20} /> Cambiar de persona
+          </button>
+          <BotonVersion />
+          <button onClick={() => ir('proveedor')} className="mt-1 min-h-9 text-left text-[12px] text-white/60 underline">Panel de proveedor</button>
+        </div>
+      </nav>
+    ) : (
     <div className="fixed inset-0 z-40 flex" onClick={alCerrar}>
       <nav aria-label="Menú principal" onClick={(e) => e.stopPropagation()}
         className="flex h-full w-[84%] max-w-80 flex-col overflow-y-auto bg-azul shadow-2xl"
@@ -149,6 +174,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       </nav>
       <div className="flex-1 bg-black/40" />
     </div>
+    )
   );
 }
 

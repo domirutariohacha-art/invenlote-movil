@@ -8,7 +8,8 @@ import type { Usuario } from '../nucleo/usuarios';
 import { IcoMenu, IconoDR } from '../componentes/iconos';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { Contexto, useApp, type Ruta } from './contexto';
-import MenuLateral from './MenuLateral';
+import MenuLateral, { ATAJOS } from './MenuLateral';
+import { usarEscritorio } from '../plataforma/pantalla';
 import Vender from './Vender';
 import Productos from './Productos';
 import Turno from './Turno';
@@ -72,6 +73,17 @@ export default function Principal() {
     try { localStorage.setItem('ruta', JSON.stringify({ u: app.usuario.id, r: destino })); } catch { /* sin almacenamiento */ }
   };
   const [menu, setMenu] = useState(false);
+  const escritorio = usarEscritorio();
+  // en el computador: F1 Vender, F6 Productos, F7 Caja, F8 Historial (se ven al lado de cada opción del menú)
+  useEffect(() => {
+    if (!escritorio) return;
+    const tecla = (e: KeyboardEvent) => {
+      const r = (Object.entries(ATAJOS) as [Ruta, string][]).find(([, k]) => k === e.key)?.[0];
+      if (r && permitida(r)) { e.preventDefault(); setRuta(r); }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [escritorio]); // eslint-disable-line react-hooks/exhaustive-deps
   const [modo, setModo] = useState<ModoTienda>(() => { try { return localStorage.getItem('modo_tienda') === 'CONTEO' ? 'CONTEO' : 'VENTA'; } catch { return 'VENTA'; } });
   useEffect(() => { void leerModo(app.db).then(setModo); }, [app.db]);
   // en el modo de contar, la pantalla de inicio es el cierre de la noche
@@ -92,8 +104,10 @@ export default function Principal() {
 
   return (
     <Contexto.Provider value={ctx}>
-      <div className="flex h-full flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto" key={ruta}>
+      <div className="flex h-full flex-col lg:flex-row">
+        {escritorio && <MenuLateral fijo ruta={ruta} alCerrar={() => undefined} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className={`min-h-0 flex-1 overflow-y-auto ${ruta === 'vender' ? '' : 'contenido-escritorio'}`} key={ruta}>
           {ruta === 'vender' && <Vender irA={setRuta} />}
           {ruta === 'productos' && <Productos codigoNuevo={codigoNuevo} alUsarCodigo={() => setCodigoNuevo(null)} />}
           {ruta === 'faltantes' && <Productos soloFaltan />}
@@ -132,7 +146,7 @@ export default function Principal() {
           {ruta === 'soporte' && <Soporte />}
           {ruta === 'calculadora' && <CalculadoraPrecios />}
         </div>
-        <nav className="flex border-t border-linea bg-white" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
+        <nav className="flex border-t border-linea bg-white lg:hidden" style={{ paddingBottom: 'var(--sab)' }} aria-label="Menú de abajo">
           {abajo.map(({ ruta: r, texto }) => (
             <button key={r} onClick={() => (r === 'menu' ? setMenu(true) : setRuta(r))} aria-current={activoAbajo(r) ? 'page' : undefined}
               className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${activoAbajo(r) ? 'text-azul' : 'text-suave'}`}>
@@ -141,9 +155,10 @@ export default function Principal() {
             </button>
           ))}
         </nav>
+        </div>
       </div>
       {!menu && <BorradoresFlotantes irA={setRuta} />}
-      {menu && <MenuLateral ruta={ruta} alCerrar={() => setMenu(false)} />}
+      {menu && !escritorio && <MenuLateral ruta={ruta} alCerrar={() => setMenu(false)} />}
     </Contexto.Provider>
   );
 }

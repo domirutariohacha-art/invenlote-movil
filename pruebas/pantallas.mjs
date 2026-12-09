@@ -846,5 +846,24 @@ await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', 
 await p.getByText('$ 22.500').first().waitFor(); // efectivo que debe haber: 20.000 + 5.000 − 2.500
 await p.close();
 
+// en el computador: menú fijo a la izquierda, la venta a la derecha y atajos de teclado
+p = await navegador.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+p.on('pageerror', (e) => console.error('ERROR EN LA PÁGINA:', e.message));
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Ana/ }).click();
+await pin(p, '3333');
+await p.getByRole('navigation', { name: 'Menú principal' }).waitFor();
+assert.equal(await p.getByRole('navigation', { name: 'Menú de abajo' }).isVisible(), false, 'sin la barra de abajo del celular');
+await p.keyboard.press('F7');
+await p.getByLabel('Base').fill('20000');
+await p.getByRole('button', { name: 'Abrir turno' }).click();
+await p.keyboard.press('F1');
+await p.getByRole('complementary', { name: 'Venta actual' }).getByText('La venta está vacía', { exact: false }).waitFor();
+await p.getByRole('region', { name: /Productos de / }).getByRole('button').first().click();
+await p.keyboard.press('F2');
+await p.getByRole('dialog', { name: 'Cobrar' }).waitFor();
+await foto(p, '39_escritorio_cobrar');
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

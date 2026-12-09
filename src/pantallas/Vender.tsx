@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AvisoSolicitudesFamilia, PagosFamilia } from '../componentes/PagosFamilia';
 import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
+import { usarEscritorio } from '../plataforma/pantalla';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
 import { IcoEspera, IcoMas, IcoMenos, IcoX, IconoDR } from '../componentes/iconos';
@@ -46,6 +47,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   const [rapidos, setRapidos] = useState<{ id: string; nombre: string }[]>([]);
   const [cats, setCats] = useState<Categoria[]>([]);
   const [grilla, setGrilla] = useState<Categoria | null>(null);
+  const escritorio = usarEscritorio();
   const [ficha, setFicha] = useState<ProductoConStock | null>(null);
   useEffect(() => { listarCategorias(db).then((l) => setCats(l.filter((c) => (c.productos ?? 0) > 0))).catch(() => {}); }, [db, catalogo]);
   /** Mantener presionado un producto: se abre para cambiarle precio, foto o lo que haga falta. */
@@ -106,6 +108,20 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     if (problema && !/^Escoja|^La cantidad/.test(problema)) { setError(''); setAgotado({ p, texto: problema }); }
     return problema;
   };
+
+  // en el computador la grilla de una categoría queda a la vista (la primera, si no se ha escogido otra)
+  const enGrilla = escritorio ? grilla ?? cats[0] ?? null : null;
+  const productosDe = (c: Categoria) => catalogo.todos().filter((p) => p.categoriaId === c.id && p.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  useEffect(() => {
+    if (!escritorio) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'F2') { e.preventDefault(); if (!carrito.vacio()) setCobrando(true); }
+      else if (e.key === 'F3') { e.preventDefault(); buscador.current?.focus(); }
+      else if (e.key === 'F4') { e.preventDefault(); void listarEnEspera(db).then(setEspera); }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  });
 
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 20) : []), [texto, catalogo]);
 
@@ -181,16 +197,18 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <Cabecera titulo="Vender" />
-      <div className="flex flex-col gap-2 px-3 pt-3 empty:hidden"><AvisoSinEnviar /><PagosFamilia /><AvisoSolicitudesFamilia /></div>
+    <div className="flex min-h-full flex-col lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="contents lg:col-span-2 lg:block"><Cabecera titulo="Vender" /></div>
+      {/* en el computador: a la izquierda buscar y los productos; a la derecha la venta */}
+      <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:pb-6">
+      <div className="flex flex-col gap-2 px-3 pt-3 empty:hidden lg:px-6"><AvisoSinEnviar /><PagosFamilia /><AvisoSolicitudesFamilia /></div>
       {deOtra && (
         <p className="mx-3 mt-3 flex items-center gap-2 rounded-m bg-[#E8F1FA] px-3 py-2 text-[14px]" data-prueba="caja-de-otra">
           <span className="flex-1">La plata entra a la <b>caja de {deOtra.nombre}</b>. La venta queda a su nombre.</span>
           {cajas.length > 1 && <button className="min-h-10 font-semibold text-azul" onClick={() => { setDeOtra(null); setTurno(null); }}>Cambiar</button>}
         </p>
       )}
-      <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3">
+      <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3 lg:top-0 lg:px-6 lg:pt-5 lg:pb-1">
         <div className="flex gap-2">
           <div className="relative flex-1">
             <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
@@ -217,18 +235,18 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           </ul>
         )}
         {!texto.trim() && (cats.length > 0 || rapidos.length > 0) && (
-          <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1">
+          <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
             {/* categorías con su foto: se toca y salen sus productos en cuadros, como en la caja de DomiRuta */}
-            <div className="flex shrink-0 gap-2" role="group" aria-label="Categorías">
+            <div className="flex shrink-0 gap-2 lg:min-w-0 lg:shrink lg:flex-wrap" role="group" aria-label="Categorías">
               {cats.map((c) => (
-                <button key={c.id} onClick={() => setGrilla(c)}
-                  className="flex min-h-12 shrink-0 items-center gap-2 rounded-m border-2 border-azul/30 bg-white py-1 pr-3 pl-1 text-[14px] font-semibold text-azul">
+                <button key={c.id} onClick={() => setGrilla(c)} aria-pressed={escritorio ? enGrilla?.id === c.id : undefined}
+                  className={`flex min-h-12 shrink-0 items-center gap-2 rounded-m border-2 bg-white py-1 pr-3 pl-1 text-[14px] font-semibold text-azul ${escritorio && enGrilla?.id === c.id ? 'border-azul' : 'border-azul/30'}`}>
                   <FotoProducto foto={c.foto ?? null} tam={36} /> {c.nombre}
                 </button>
               ))}
             </div>
-            {cats.length > 0 && rapidos.length > 0 && <span className="w-px shrink-0 self-stretch bg-linea" />}
-            <div className="flex shrink-0 gap-2" role="group" aria-label="Productos sin código">
+            {cats.length > 0 && rapidos.length > 0 && <span className="w-px shrink-0 self-stretch bg-linea lg:hidden" />}
+            <div className="flex shrink-0 gap-2 lg:hidden" role="group" aria-label="Productos sin código">
               {rapidos.map((r) => {
                 const p = catalogo.todos().find((x) => x.id === r.id);
                 return p && (
@@ -250,8 +268,37 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
         {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
       </div>
+      {escritorio && !texto.trim() && enGrilla && (
+        <section className="mt-3 px-6" aria-label={`Productos de ${enGrilla.nombre}`}>
+          <p className="mb-2 text-[13px] text-suave">{enGrilla.nombre} · clic para vender · clic derecho para editar</p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2">
+            {productosDe(enGrilla).map((p) => {
+              const llevo = carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
+              return (
+                <button key={p.id} onClick={() => agregarDirecto(p)} onContextMenu={(e) => { e.preventDefault(); void abrirFicha(p); }}
+                  className={`relative flex flex-col items-center gap-1 rounded-m border border-linea bg-white p-2 text-center shadow-[0_2px_8px_rgba(0,0,0,.04)] hover:border-azul ${queda(p) <= 0 && llevo === 0 ? 'opacity-50' : ''}`}>
+                  <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={72} />
+                  <span className="line-clamp-2 text-[13px] leading-tight font-semibold">{p.nombre}</span>
+                  {queda(p) <= 0 && llevo === 0
+                    ? <span className="text-[13px] font-semibold text-error">Agotado</span>
+                    : <span className="text-[13px] text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && `/${UNIDAD[p.unidad]}`}</span>}
+                  {llevo > 0 && <span className="absolute top-1 right-1 grid h-6 min-w-6 place-items-center rounded-[2px] bg-azul px-1 text-[12px] font-bold text-white" aria-label={`Lleva ${cant(llevo)}`}>{cant(llevo)}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      </div>
 
-      <ul className="flex flex-1 flex-col gap-2 p-3">
+      <aside className="contents lg:flex lg:min-h-0 lg:flex-col lg:border-l lg:border-linea lg:bg-white" aria-label="Venta actual">
+      {escritorio && (
+        <div className="flex items-center justify-between border-b border-linea px-4 py-3">
+          <h2 className="font-titulo text-[15px] font-medium tracking-[.06em] uppercase">Venta actual</h2>
+          <span className="text-[13px] text-suave">{carrito.lineas.length} producto{carrito.lineas.length === 1 ? '' : 's'}</span>
+        </div>
+      )}
+      <ul className="flex flex-1 flex-col gap-2 p-3 lg:min-h-0 lg:overflow-y-auto">
         {/* cancelar la venta que se está armando: pequeño y a un lado, para no tocarlo por error */}
         {!carrito.vacio() && (
           <li className="-mb-1 flex justify-end">
@@ -264,7 +311,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
         )}
         {carrito.lineas.map((l, i) => (
-          <li key={i} className="flex items-center gap-2 rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+          <li key={i} className="flex items-center gap-2 rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)] lg:border lg:border-linea lg:shadow-none">
             <button className="min-w-0 flex-1 text-left" onClick={() => setEditando(i)}>
               <span className="block truncate font-semibold">{l.nombre}</span>
               <span className="text-[13px] text-suave">
@@ -286,17 +333,21 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         ))}
       </ul>
 
-      <div className="sticky bottom-0 border-t border-linea bg-white p-3">
+      <div className="sticky bottom-0 border-t border-linea bg-white p-3 lg:static lg:p-4">
         <div className="mb-2 flex items-end justify-between">
           <span className="text-[14px] text-suave">Total</span>
           <span className="font-titulo text-[28px] font-bold leading-none" data-prueba="total">{pesos(carrito.total())}</span>
         </div>
         <div className="flex gap-2">
-          <button onClick={async () => setEspera(await listarEnEspera(db))} aria-label="Ventas en espera"
+          <button onClick={async () => setEspera(await listarEnEspera(db))} aria-label={escritorio ? 'Ventas en espera (F4)' : 'Ventas en espera'}
+            title={escritorio ? 'Ventas en espera · F4' : undefined}
             className="grid h-12 w-12 place-items-center rounded-m border border-borde text-azul"><IcoEspera /></button>
-          <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>Cobrar</Boton>
+          <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>
+            {escritorio ? <>Cobrar <kbd className="ml-1 font-texto text-[12px] font-semibold">F2</kbd></> : 'Cobrar'}</Boton>
         </div>
+        {escritorio && <p className="mt-2 text-center text-[12.5px] text-suave">F3 buscar · F4 en espera · Enter agrega lo escaneado</p>}
       </div>
+      </aside>
 
       {agotado && (
         <Hoja titulo="No alcanza el inventario" alCerrar={() => setAgotado(null)}>
@@ -315,7 +366,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         </Hoja>
       )}
 
-      {grilla && (
+      {grilla && !escritorio && (
         <Hoja titulo={grilla.nombre} alCerrar={() => setGrilla(null)}>
           <p className="mb-2 text-[13px] text-suave">Toque para vender · mantenga presionado para editar</p>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Productos de ${grilla.nombre}`}>

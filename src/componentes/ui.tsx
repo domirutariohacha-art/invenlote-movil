@@ -67,9 +67,9 @@ export function Barra({ titulo, alVolver, alMenu, derecha }:
   { titulo: ReactNode; alVolver?: () => void; alMenu?: () => void; derecha?: ReactNode }) {
   usarAtras(PRIORIDAD.pantalla, () => alVolver?.(), !!alVolver); // el botón o gesto de volver hace lo mismo que la flecha
   return (
-    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-azul px-2 text-white">
+    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-azul px-2 text-white lg:bg-azul-profundo">
       {!alVolver && alMenu && (
-        <button aria-label="Abrir el menú" onClick={alMenu} className="grid h-12 w-12 place-items-center rounded-m">
+        <button aria-label="Abrir el menú" onClick={alMenu} className="grid h-12 w-12 place-items-center rounded-m lg:hidden">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
       )}
@@ -78,7 +78,7 @@ export function Barra({ titulo, alVolver, alMenu, derecha }:
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
       )}
-      <h1 className={`flex-1 truncate font-titulo text-[18px] font-semibold ${alVolver || alMenu ? '' : 'pl-2'}`}>{titulo}</h1>
+      <h1 className={`flex-1 truncate font-titulo text-[18px] font-semibold ${alVolver || alMenu ? '' : 'pl-2'} ${alVolver ? '' : 'lg:pl-4'} lg:text-[20px]`}>{titulo}</h1>
       {derecha}
     </header>
   );
@@ -111,10 +111,10 @@ export function Cubo({ tam = 40, blanco }: { tam?: number; blanco?: boolean }) {
 export function Hoja({ titulo, children, alCerrar }: { titulo: string; children: ReactNode; alCerrar: () => void }) {
   usarAtras(PRIORIDAD.ventana, alCerrar); // volver cierra la ventana
   return (
-    <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/40" onClick={alCerrar}
+    <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/40 lg:items-center lg:justify-center lg:p-8" onClick={alCerrar}
       style={{ paddingTop: 'calc(var(--sat) + 24px)', paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)' }}>
       <div role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()}
-        className="max-h-full overflow-y-auto rounded-t-[10px] bg-fondo p-4 pb-seguro">
+        className="max-h-full overflow-y-auto rounded-t-[10px] bg-fondo p-4 pb-seguro lg:max-h-[88vh] lg:w-full lg:max-w-[560px] lg:rounded-[5px] lg:p-6 lg:shadow-[0_8px_32px_rgba(0,0,0,.2)]">
         <div className="mb-3 flex items-center">
           <h2 className="flex-1 font-titulo text-[18px] font-semibold">{titulo}</h2>
           <button aria-label="Cerrar" onClick={alCerrar} className="grid h-12 w-12 place-items-center text-suave">

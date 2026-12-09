@@ -137,7 +137,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
       <AvisoVersion />
       {aviso && (
         <div role="status" style={{ bottom: 'calc(80px + var(--sab))', left: 'calc(12px + var(--sal))', right: 'calc(12px + var(--sar))' }}
-          className={`fixed z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg
+          className={`fixed z-20 rounded-m px-4 py-3 text-[14px] font-semibold text-white shadow-lg aviso-app
           ${aviso.tipo === 'error' ? 'bg-error' : 'bg-azul-profundo'}`}>{aviso.texto}</div>
       )}
     </Contexto.Provider>

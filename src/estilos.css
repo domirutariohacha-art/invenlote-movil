@@ -66,3 +66,17 @@ html.escaneando .escaner-panel { visibility: visible; }
   .nube-baja, .nube-girando, .nube-luz { animation: none; }
   .nube-sube { animation: none; transform: rotate(180deg); }
 }
+
+/* En el computador, las pantallas de trabajo no se estiran de lado a lado: el contenido queda en una columna cómoda
+   (la barra azul de arriba sí va de lado a lado). Vender tiene su propio arreglo en dos columnas. */
+@media (min-width: 1024px) {
+  .contenido-escritorio > *:not(header):not(:has(> header)):not(.fixed),
+  .contenido-escritorio > :has(> header) > *:not(header):not(.fixed) {
+    width: 100%; max-width: 1040px; margin-left: auto; margin-right: auto;
+  }
+  .contenido-escritorio > :has(> header) > *:not(header):not(.fixed) { padding-left: 24px; padding-right: 24px; }
+}
+
+/* En el computador el aviso sale abajo a la derecha, sin tapar el menú */
+@media (min-width: 1024px) { .aviso-app { left: 248px !important; right: auto !important; bottom: 24px !important; max-width: 440px; } }
+@media (min-width: 1280px) { .aviso-app { left: 280px !important; } }
