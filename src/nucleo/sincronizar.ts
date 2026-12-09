@@ -128,3 +128,11 @@ export async function sincronizar(db: Db, remoto: Remoto, alAvanzar?: (texto: st
 export async function ultimaSincronizacion(db: Db): Promise<string | null> {
   return leerAjuste(db, 'ultima_sincronizacion');
 }
+
+/** Ventas que llevan rato en el celular sin llegar a la nube (si se pierde el celular, se pierden). null si no hay de qué avisar. */
+export async function ventasSinEnviar(db: Db, ahoraMs = Date.now(), horas = 6): Promise<{ n: number; desde: string } | null> {
+  const [f] = await db.consultar<{ n: number; desde: string | null }>(
+    'select count(*) n, min(creado) desde from ventas where pendiente = 1 and borrado = 0');
+  if (!f?.n || !f.desde) return null;
+  return ahoraMs - Date.parse(f.desde) >= horas * 3600_000 ? { n: f.n, desde: f.desde } : null;
+}

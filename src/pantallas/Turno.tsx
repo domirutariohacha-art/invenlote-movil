@@ -2,7 +2,8 @@ import { Fragment, useEffect, useState } from 'react';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { listarFamilia, registrarRetiro, type TipoRetiro } from '../nucleo/familia';
-import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto, type ResumenTurno, type Turno as TurnoT } from '../nucleo/turnos';
+import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto, turnosAbiertosDeOtros, type ResumenTurno, type Turno as TurnoT, type TurnoDeOtro } from '../nucleo/turnos';
+import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
 import { MEDIOS } from '../nucleo/ventas';
 import { leerPesos, pesos } from '../nucleo/pesos';
 import { textoError, useApp } from './contexto';
@@ -29,11 +30,14 @@ export default function Turno() {
   const [nota, setNota] = useState('');
   const [error, setError] = useState('');
   const [cerrado, setCerrado] = useState<{ diferencia: number; enviado: string } | null>(null);
+  const [deOtros, setDeOtros] = useState<TurnoDeOtro[]>([]);
+  const [cerrandoOtro, setCerrandoOtro] = useState<TurnoDeOtro | null>(null);
 
   const leer = async () => {
     const t = await turnoAbierto(db, usuario);
     setTurno(t);
     setResumen(t ? await resumenTurno(db, t.id) : null);
+    setDeOtros(await turnosAbiertosDeOtros(db, usuario));
   };
   useEffect(() => {
     void leer();
@@ -81,6 +85,7 @@ export default function Turno() {
     <>
       <Cabecera titulo="Turno" />
       <div className="flex flex-col gap-3 p-3">
+        <AvisoSinEnviar />
         {(stock.agotados > 0 || stock.seAcaban > 0) && (
           <button onClick={() => irA('faltantes')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{[stock.seAcaban > 0 && `${stock.seAcaban} producto${stock.seAcaban === 1 ? '' : 's'} se están acabando`, stock.agotados > 0 && `${stock.agotados} agotado${stock.agotados === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
@@ -161,7 +166,26 @@ export default function Turno() {
             </Tarjeta>
           </>
         )}
+
+        {deOtros.length > 0 && (
+          <Tarjeta className="flex flex-col gap-2" >
+            <TituloSeccion>Turnos abiertos de otras personas</TituloSeccion>
+            <p className="text-[13px] text-suave">Si alguien perdió o cambió de celular, su turno queda abierto. Cuente la plata de ese turno y ciérrelo aquí.</p>
+            <ul className="flex flex-col gap-2" aria-label="Turnos abiertos de otras personas">
+              {deOtros.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 rounded-m border border-linea p-3" data-prueba="turno-de-otro">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{t.nombre}</span>
+                    <span className="block text-[13px] text-suave">Abierto el {new Date(t.abierto).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' })}</span>
+                  </span>
+                  <Boton variante="secundario" onClick={() => setCerrandoOtro(t)}>Cerrar</Boton>
+                </li>
+              ))}
+            </ul>
+          </Tarjeta>
+        )}
       </div>
+      {cerrandoOtro && <HojaCerrarOtro turno={cerrandoOtro} alCerrar={async (hecho) => { setCerrandoOtro(null); if (hecho) { avisar(hecho); await leer(); } }} />}
       {sacando && turno && <HojaRetiro turnoId={turno.id} alCerrar={async (hecho) => { setSacando(false); if (hecho) { avisar(hecho); await leer(); } }} />}
     </>
   );
@@ -217,6 +241,46 @@ function HojaRetiro({ turnoId, alCerrar }: { turnoId: string; alCerrar: (hecho?:
           <Boton variante="principal" ancho disabled={!persona || !valor} onClick={guardar}>Sacar {valor ? pesos(valor) : ''} de la caja</Boton>
         </div>
       )}
+    </Hoja>
+  );
+}
+
+/** La administradora cierra el turno que otra persona dejó abierto: ve cuánto debe haber, cuenta y cierra. */
+function HojaCerrarOtro({ turno, alCerrar }: { turno: TurnoDeOtro; alCerrar: (hecho?: string) => void }) {
+  const { db, usuario } = useApp();
+  const [r, setR] = useState<ResumenTurno | null>(null);
+  const [valor, setValor] = useState(0);
+  const [nota, setNota] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { resumenTurno(db, turno.id).then(setR).catch((e) => setError(textoError(e))); }, [db, turno.id]);
+  async function cerrar() {
+    setError('');
+    try {
+      const x = await cerrarTurno(db, usuario, turno.id, valor, `Lo cerró ${usuario.nombre}${nota.trim() ? `: ${nota.trim()}` : ''}`);
+      try { await sincronizarAhora(db, undefined, usuario); } catch { /* se envía en la próxima */ }
+      alCerrar(`Turno de ${turno.nombre} cerrado. ${x.diferencia === 0 ? 'La caja cuadró.' : x.diferencia < 0 ? `Faltaron ${pesos(-x.diferencia)}.` : `Sobraron ${pesos(x.diferencia)}.`}`);
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Hoja titulo={`Cerrar el turno de ${turno.nombre}`} alCerrar={() => alCerrar()}>
+      <div className="flex flex-col gap-3">
+        {r && (
+          <dl className="grid grid-cols-2 gap-y-1 text-[15px]">
+            <dt className="text-suave">Ventas</dt><dd className="text-right">{r.cantidadVentas} · {pesos(r.ventas)}</dd>
+            <dt className="text-suave">Base</dt><dd className="text-right">{pesos(r.base)}</dd>
+            <dt className="font-semibold">Efectivo que debe haber</dt><dd className="text-right font-semibold">{pesos(r.efectivoEsperado)}</dd>
+          </dl>
+        )}
+        <label className="block">
+          <span className="mb-1 block text-[13px] font-semibold text-suave">¿Cuánta plata hay de ese turno?</span>
+          <input aria-label="Efectivo contado del turno" value={valor ? pesos(valor) : ''} placeholder="$ 0" inputMode="numeric"
+            onChange={(e) => setValor(leerPesos(e.target.value))} className={campoPesos} />
+        </label>
+        <input aria-label="Nota del cierre" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Nota (opcional): ej. perdió el celular"
+          className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]" />
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho onClick={cerrar}>Cerrar el turno de {turno.nombre}</Boton>
+      </div>
     </Hoja>
   );
 }

@@ -731,5 +731,26 @@ await p.getByText('Se agregaron 2 productos', { exact: false }).waitFor();
 await p.locator('[data-prueba=item-catalogo]').filter({ hasText: 'Café Sello Rojo' }).getByText('Ya está en su tienda').waitFor();
 await p.close();
 
+// turno que otra persona dejó abierto (perdió el celular): la administradora lo ve y lo cierra contando la plata
+p = await nueva();
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Ana/ }).click();
+await pin(p, '3333');
+await p.getByRole('button', { name: 'Ir a abrir el turno' }).click();
+await p.getByLabel('Base').fill('50000');
+await p.getByRole('button', { name: 'Abrir turno' }).click();
+await p.getByRole('button', { name: 'Menú', exact: true }).click();
+await p.getByRole('button', { name: 'Cambiar de persona' }).click();
+await p.getByRole('button', { name: /Temistocle/ }).click();
+await pin(p, '1111');
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Caja' }).click();
+await p.locator('[data-prueba=turno-de-otro]').filter({ hasText: 'Ana' }).getByRole('button', { name: 'Cerrar' }).click();
+await p.getByLabel('Efectivo contado del turno').fill('50000');
+await foto(p, '35_cerrar_turno_de_otra');
+await p.getByRole('button', { name: 'Cerrar el turno de Ana' }).click();
+await p.getByText(/Turno de Ana cerrado\. La caja cuadró/).waitFor();
+assert.equal(await p.locator('[data-prueba=turno-de-otro]').count(), 0);
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

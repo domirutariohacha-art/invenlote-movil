@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
 import { IcoEspera, IcoMas, IcoMenos, IcoX, IconoDR } from '../componentes/iconos';
@@ -149,6 +150,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   return (
     <div className="flex min-h-full flex-col">
       <Cabecera titulo="Vender" />
+      <div className="px-3 pt-3 empty:hidden"><AvisoSinEnviar /></div>
       <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3">
         <div className="flex gap-2">
           <div className="relative flex-1">

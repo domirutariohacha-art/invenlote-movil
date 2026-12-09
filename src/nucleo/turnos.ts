@@ -30,6 +30,16 @@ export async function abrirTurno(db: Db, quien: Usuario, base: number): Promise<
   return turno;
 }
 
+export interface TurnoDeOtro extends Turno { nombre: string }
+
+/** Turnos que dejaron abiertos otras personas (por ejemplo, alguien que perdió el celular). Solo para la administradora. */
+export async function turnosAbiertosDeOtros(db: Db, quien: Usuario): Promise<TurnoDeOtro[]> {
+  if (quien.rol !== 'ADMIN') return [];
+  const fs = await db.consultar<{ id: string; usuario_id: string; base: number; abierto: string; nombre: string | null }>(
+    `select t.id, t.usuario_id, t.base, t.abierto, u.nombre from turnos t left join usuarios u on u.id = t.usuario_id
+     where t.cerrado is null and t.borrado = 0 and t.usuario_id <> ? order by t.abierto`, [quien.id]);
+  return fs.map((f) => ({ id: f.id, usuarioId: f.usuario_id, base: f.base, abierto: f.abierto, cerrado: null, nombre: f.nombre ?? 'Usuario borrado' }));
+}
 
 export interface ResumenTurno {
   ventas: number;

@@ -45,7 +45,19 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
     for (const u of activos) if (huellaPermitida(u, esCelularAdmin ? 'ADMIN' : 'CAJERO') && await usaHuella(db, u)) con.add(u.id);
     setConHuella(con);
   });
-  useEffect(() => { void leer(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Sin usuarios en el celular: 'trayendo' de la nube, 'sinNube' (no se pudo) o 'vacia' (la nube confirmó que la tienda no tiene). */
+  const [estadoVacio, setEstadoVacio] = useState<'trayendo' | 'sinNube' | 'vacia' | null>(null);
+  async function traerUsuarios() {
+    setEstadoVacio('trayendo');
+    try {
+      await alActualizar();
+      const n = (await listarUsuarios(db)).filter((u) => u.activo).length;
+      await leer();
+      setEstadoVacio(n ? null : 'vacia');
+    } catch { setEstadoVacio('sinNube'); }
+  }
+  // un celular recién unido llega sin usuarios: se traen solos, así nadie crea otro usuario por error
+  useEffect(() => { void leer().then(async () => { if (!(await listarUsuarios(db)).some((u) => u.activo)) void traerUsuarios(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function tocar(t: string) {
     setError('');
@@ -116,12 +128,17 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
               </li>
             ))}
           </ul>
-          {usuarios.length === 0 && !esCelularAdmin && (
-            <Mensaje tipo="info">Todavía no hay usuarios en este celular. La administradora debe crearle uno y luego usted oprime «Sincronizar».</Mensaje>
+          {usuarios.length === 0 && estadoVacio === 'trayendo' && <Mensaje tipo="info">Trayendo los usuarios de la tienda desde la nube…</Mensaje>}
+          {usuarios.length === 0 && estadoVacio === 'sinNube' && (
+            <Mensaje tipo="error">No se pudieron traer los usuarios. Conéctese a internet y toque «Traer mis usuarios». Su usuario y su PIN son los mismos de siempre: no cree otro.</Mensaje>
           )}
-          {usuarios.length === 0 && esCelularAdmin && <CrearDueno db={db} alCrear={leer} />}
+          {usuarios.length === 0 && estadoVacio === 'vacia' && !esCelularAdmin && (
+            <Mensaje tipo="info">Esta tienda todavía no tiene usuarios. La administradora debe crearle uno; después toque «Traer mis usuarios».</Mensaje>
+          )}
+          {usuarios.length === 0 && estadoVacio === 'vacia' && esCelularAdmin && <CrearDueno db={db} alCrear={leer} />}
           {error && <Mensaje tipo="error">{error}</Mensaje>}
-          <Boton variante="texto" onClick={actualizar} disabled={cargando}>{cargando ? 'Actualizando…' : 'Actualizar usuarios'}</Boton>
+          <Boton variante={usuarios.length === 0 && estadoVacio === 'sinNube' ? 'secundario' : 'texto'} onClick={usuarios.length === 0 ? traerUsuarios : actualizar}
+            disabled={cargando || estadoVacio === 'trayendo'}>{cargando || estadoVacio === 'trayendo' ? 'Trayendo…' : usuarios.length === 0 ? 'Traer mis usuarios' : 'Actualizar usuarios'}</Boton>
         </>
       ) : (
         <>
@@ -166,7 +183,7 @@ function CrearDueno({ db, alCrear }: { db: Db; alCrear: () => void }) {
   }
   return (
     <Tarjeta className="flex flex-col gap-3">
-      <p className="text-[14px] text-suave">Esta tienda no tiene usuarios en este celular. Si ya tenía, oprima primero «Actualizar usuarios». Si no, cree el suyo:</p>
+      <p className="text-[14px] text-suave">La nube confirma que esta tienda todavía no tiene usuarios. Cree el suyo (será la administradora):</p>
       <Campo etiqueta="Su nombre" value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} />
       <Campo etiqueta="Usuario" value={d.usuario} autoCapitalize="none" onChange={(e) => setD({ ...d, usuario: e.target.value })} />
       <Campo etiqueta="PIN" type="password" inputMode="numeric" maxLength={6} value={d.pin}

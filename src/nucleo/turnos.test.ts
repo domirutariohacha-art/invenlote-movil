@@ -3,7 +3,8 @@ import { tiendaPrueba, type TiendaPrueba } from './pruebas/tienda';
 import { guardarProducto, type ProductoConStock } from './productos';
 import { Carrito } from './carrito';
 import { anularVenta, cobrar } from './ventas';
-import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto } from './turnos';
+import { abrirTurno, cerrarTurno, resumenTurno, turnoAbierto, turnosAbiertosDeOtros } from './turnos';
+import { ventasSinEnviar } from './sincronizar';
 
 let t: TiendaPrueba;
 let p: ProductoConStock;
@@ -58,5 +59,34 @@ describe('turnos', () => {
   it('una cajera no cierra el turno de otra persona', async () => {
     const tu = await abrirTurno(t.db, t.dueno, 0);
     await expect(cerrarTurno(t.db, t.cajera, tu.id, 0)).rejects.toThrow('Solo quien abrió el turno o un administrador lo puede cerrar');
+  });
+});
+
+describe('turnos que otra persona dejó abiertos', () => {
+  it('la administradora los ve y los cierra contando la plata; la cajera no los ve', async () => {
+    const tu = await abrirTurno(t.db, t.cajera, 50000);
+    await vender(tu.id, 2, [{ medio: 'EFECTIVO', valor: 20000 }]);
+    expect(await turnosAbiertosDeOtros(t.db, t.cajera)).toEqual([]);
+    const otros = await turnosAbiertosDeOtros(t.db, t.dueno);
+    expect(otros.map((x) => [x.id, x.nombre])).toEqual([[tu.id, 'Ana']]);
+    const r = await cerrarTurno(t.db, t.dueno, tu.id, 70000, 'Lo cerró Dueña: perdió el celular');
+    expect(r.diferencia).toBe(0);
+    expect(await turnosAbiertosDeOtros(t.db, t.dueno)).toEqual([]);
+    // su propio turno abierto no sale en la lista
+    await abrirTurno(t.db, t.dueno, 0);
+    expect(await turnosAbiertosDeOtros(t.db, t.dueno)).toEqual([]);
+  });
+});
+
+describe('aviso de ventas sin enviar', () => {
+  it('avisa solo cuando hay ventas que llevan horas sin llegar a la nube', async () => {
+    const tu = await abrirTurno(t.db, t.cajera, 0);
+    expect(await ventasSinEnviar(t.db)).toBeNull();
+    await vender(tu.id, 1, [{ medio: 'EFECTIVO', valor: 10000 }]);
+    expect(await ventasSinEnviar(t.db)).toBeNull(); // recién hecha: todavía no
+    const en7h = Date.now() + 7 * 3600_000;
+    expect((await ventasSinEnviar(t.db, en7h))?.n).toBe(1);
+    await t.db.ejecutar('update ventas set pendiente = 0');
+    expect(await ventasSinEnviar(t.db, en7h)).toBeNull(); // ya se enviaron
   });
 });
