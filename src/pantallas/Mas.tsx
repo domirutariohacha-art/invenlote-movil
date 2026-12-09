@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ProgresoNube } from '../componentes/ProgresoNube';
 import { Barra, Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { Permiso, PERMISOS_QUE_SE_DAN, puede, textoPermiso, type Rol } from '../nucleo/permisos';
 import { pendientes, ultimaSincronizacion } from '../nucleo/sincronizar';
@@ -61,7 +62,13 @@ export function Nube({ alVolver }: { alVolver?: () => void }) {
         <p className="text-[15px]">{faltan === 0 ? 'Todo lo de este celular ya está en la nube.' : faltan === null ? '…' : <>Faltan por enviar <b>{faltan}</b> datos.</>}</p>
         <p className="text-[13px] text-suave">{ultima ? `Última vez: ${hora(ultima)}` : 'Todavía no se ha sincronizado.'}</p>
       </Tarjeta>
-      {paso && <Mensaje tipo="info">{paso}</Mensaje>}
+      {paso && (
+        <div aria-live="polite"><Tarjeta className="py-4">
+          <ProgresoNube modo={paso.startsWith('Paso 2') ? 'bajar' : 'subir'} progreso={null} tam={140}
+            texto={paso.startsWith('Paso 2') ? 'Recibiendo lo de los otros celulares' : 'Enviando lo de este celular'} />
+          <p className="mt-2 text-center text-[13px] text-suave">{paso.replace(/^Paso \d de 2 · /, '')}</p>
+        </Tarjeta></div>
+      )}
       {resultado && <Mensaje tipo={resultado.tipo}>{resultado.texto}</Mensaje>}
       <Boton variante="principal" ancho disabled={!!paso} onClick={ir}>{paso ? 'Sincronizando…' : 'Enviar y recibir ahora'}</Boton>
       <p className="text-[13px] text-suave">

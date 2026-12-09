@@ -51,3 +51,18 @@ body { margin: 0; background: var(--color-fondo); color: var(--color-texto); fon
 html.escaneando, html.escaneando body, html.escaneando #root { background: transparent !important; }
 html.escaneando body { visibility: hidden; }
 html.escaneando .escaner-panel { visibility: visible; }
+
+/* Anillo de la nube (ProgresoNube): la flecha se mueve, las luces del servidor titilan, y sin número el anillo da vueltas */
+@keyframes nube-baja { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+@keyframes nube-sube { 0%, 100% { transform: rotate(180deg) translateY(0); } 50% { transform: rotate(180deg) translateY(3px); } }
+@keyframes nube-gira { to { transform: rotate(360deg); } }
+@keyframes nube-luz { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.nube-baja { animation: nube-baja 1s ease-in-out infinite; }
+.nube-sube { animation: nube-sube 1s ease-in-out infinite; }
+.nube-girando { animation: nube-gira 1.2s linear infinite; }
+.nube-luz { animation: nube-luz .9s ease-in-out infinite; }
+.nube-luz-1 { animation-delay: .2s; } .nube-luz-2 { animation-delay: .45s; } .nube-luz-3 { animation-delay: .65s; }
+@media (prefers-reduced-motion: reduce) {
+  .nube-baja, .nube-girando, .nube-luz { animation: none; }
+  .nube-sube { animation: none; transform: rotate(180deg); }
+}

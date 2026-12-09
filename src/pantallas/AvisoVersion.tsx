@@ -1,6 +1,7 @@
 // «Hay una versión nueva»: la app revisa sola (al abrir y cada 6 horas) y se actualiza desde el mismo celular.
 import { useEffect, useSyncExternalStore } from 'react';
 import { Boton, Hoja, Mensaje } from '../componentes/ui';
+import { ProgresoNube } from '../componentes/ProgresoNube';
 import { megas } from '../nucleo/actualizar';
 import { buscarVersionNueva, descargarEInstalar, estadoActualizacion, puedeActualizarse, usarActualizacion, versionInstalada } from '../plataforma/actualizar';
 import { sincronizarAhora } from './sincronizarAhora';
@@ -66,10 +67,12 @@ export function AvisoVersion() {
           {e.instalada !== null && <span className="block text-[13px] text-suave">Usted tiene la versión 1.{e.instalada}.</span>}</p>
         {v.notas && <p className="rounded-m bg-fondo p-3 text-[14px]"><span className="block text-[12.5px] font-semibold text-suave">Qué trae</span>{v.notas}</p>}
         <p className="text-[13px] text-suave">Lo que hay en este celular no se borra. Antes de actualizar se envía todo a la nube. Android le pedirá tocar «Instalar» (la primera vez, también permitir que InvenLote instale actualizaciones).</p>
-        {e.bajando !== null && (
-          <div aria-live="polite">
-            <div className="h-2 overflow-hidden rounded-full bg-fondo"><div className="h-full bg-azul transition-all" style={{ width: `${e.bajando}%` }} /></div>
-            <p className="mt-1 text-[13px] text-suave">Descargando… {e.bajando} %</p>
+        {(enviando || e.bajando !== null) && (
+          <div aria-live="polite" className="py-2">
+            {enviando
+              ? <ProgresoNube modo="subir" progreso={null} tam={140} texto="Enviando a la nube lo de este celular…" />
+              : <ProgresoNube modo="bajar" progreso={e.bajando} listo={e.bajando === 100} tam={140}
+                  texto={e.bajando === 100 ? 'Descargada: abriendo el instalador' : `Descargando ${v.nombre}`} />}
           </div>
         )}
         {e.problema && <Mensaje tipo="error">{e.problema}</Mensaje>}
