@@ -14,14 +14,18 @@ import { textoError, useApp } from './contexto';
 import QRCode from 'qrcode';
 import { FORMAS_FAMILIA, type FormaFamilia } from '../nucleo/clientes';
 import { TEXTO_FORMA, type PedidoFamilia } from '../nucleo/modoFamilia';
-import { celularesFamilia, desvincularFamilia, generarCodigoFamilia, historialFamilia } from '../plataforma/modoFamilia';
+import { aceptarFamilia, celularesFamilia, desvincularFamilia, enlaceQrFamilia, familiaQr, generarCodigoFamilia, historialFamilia, quitarSolicitud, rechazarFamilia,
+  revisarSolicitudesFamilia, usarSolicitudesFamilia } from '../plataforma/modoFamilia';
+import { compartirArchivo } from '../plataforma/archivos';
+import { sincronizarAhora } from './sincronizarAhora';
 import { HojaComprobante, HojaCuenta } from './Documentos';
 import { fechaConHora } from '../nucleo/fechas';
 import { ahora, dia } from '../nucleo/tiempo';
 
 /** Más › Clientes: quién debe, cuánto, abonos y cupo. */
 export default function Clientes({ alVolver }: { alVolver?: () => void }) {
-  const { db, abrirMenu } = useApp();
+  const { db, abrirMenu, usuario, tienda } = useApp();
+  const esDuena = usuario.rol === 'ADMIN' && tienda.rol === 'ADMIN';
   const [lista, setLista] = useState<ClienteConSaldo[]>([]);
   const [texto, setTexto] = useState('');
   const [abierto, setAbierto] = useState<string | 'nuevo' | null>(null);
@@ -45,6 +49,7 @@ export default function Clientes({ alVolver }: { alVolver?: () => void }) {
     <div className="min-h-full bg-fondo">
       <Barra titulo="Clientes" alVolver={alVolver} alMenu={abrirMenu} />
       <div className="flex flex-col gap-3 p-3">
+        {esDuena && <LaFamilia clientes={lista} alCambiar={leer} />}
         <Tarjeta className="flex items-end justify-between">
           <span className="text-[14px] text-suave">Le deben a la tienda</span>
           <span className="font-titulo text-[24px] font-bold">{pesos(total)}</span>
@@ -425,5 +430,119 @@ function CelularDeFamilia({ cliente }: { cliente: ClienteConSaldo }) {
       )}
       {error && <Mensaje tipo="error">{error}</Mensaje>}
     </Tarjeta>
+  );
+}
+
+/** Arriba de Clientes, para la dueña: quién pide entrar como familia (aceptar con un toque) y el QR fijo de la tienda. */
+function LaFamilia({ clientes, alCambiar }: { clientes: ClienteConSaldo[]; alCambiar: () => Promise<void> }) {
+  const { db, usuario, tienda, avisar } = useApp();
+  const solicitudes = usarSolicitudesFamilia();
+  const [verQr, setVerQr] = useState(false);
+  const [quien, setQuien] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { void revisarSolicitudesFamilia(usuario); }, [usuario]);
+  const familia = clientes.filter((c) => c.familia && c.activo);
+
+  async function aceptar(id: string, nombreGoogle: string) {
+    setError('');
+    setOcupado(id);
+    try {
+      let clienteId = quien[id] ?? familia[0]?.id ?? 'nueva';
+      if (clienteId === 'nueva') {
+        // una persona nueva de la familia: se crea y se envía a la nube antes de aceptarla
+        const c = await guardarCliente(db, usuario, { nombre: nombreGoogle || 'Familia', familia: true, cupo: 0 });
+        await sincronizarAhora(db, undefined, usuario);
+        clienteId = c.id;
+      }
+      await aceptarFamilia(id, clienteId);
+      quitarSolicitud(id);
+      avisar('Aceptado. Ya puede registrar desde su celular lo que se lleva.');
+      await alCambiar();
+    } catch (e) { setError(textoError(e)); } finally { setOcupado(null); }
+  }
+  async function rechazar(id: string) {
+    if (!window.confirm('¿Rechazar esta solicitud? Esa persona no podrá registrar nada.')) return;
+    try { await rechazarFamilia(id); quitarSolicitud(id); } catch (e) { setError(textoError(e)); }
+  }
+
+  return (
+    <>
+      {solicitudes.length > 0 && (
+        <Tarjeta className="flex flex-col gap-3">
+          <TituloSeccion>Piden entrar como familia</TituloSeccion>
+          {solicitudes.map((x) => (
+            <div key={x.id} className="flex flex-col gap-2 border-b border-linea pb-3 last:border-0 last:pb-0" data-prueba="solicitud-familia">
+              <p className="text-[15px]"><b>{x.nombre ?? 'Alguien'}</b><span className="block text-[13px] text-suave">{x.correo}</span></p>
+              <label className="block">
+                <span className="mb-1 block text-[13px] font-semibold text-suave">¿Quién es?</span>
+                <select value={quien[x.id] ?? familia[0]?.id ?? 'nueva'} onChange={(e) => setQuien({ ...quien, [x.id]: e.target.value })}
+                  className="h-12 w-full rounded-m border border-borde bg-white px-3 text-[16px]" aria-label={`Quién es ${x.nombre ?? ''}`}>
+                  {familia.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  <option value="nueva">Una persona nueva: {x.nombre ?? 'Familia'}</option>
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <Boton variante="principal" disabled={ocupado === x.id} onClick={() => void aceptar(x.id, x.nombre ?? '')}>Aceptar</Boton>
+                <Boton variante="texto" disabled={ocupado === x.id} onClick={() => void rechazar(x.id)}>Rechazar</Boton>
+              </div>
+            </div>
+          ))}
+          {error && <Mensaje tipo="error">{error}</Mensaje>}
+        </Tarjeta>
+      )}
+      <Boton variante="texto" ancho onClick={() => setVerQr(true)}>QR para la familia</Boton>
+      {verQr && <HojaQrFamilia tienda={tienda.tienda} alCerrar={() => setVerQr(false)} />}
+    </>
+  );
+}
+
+/** El QR fijo de la tienda: se imprime una vez y se pega. La familia lo escanea con InvenLote para pedir entrar. */
+function HojaQrFamilia({ tienda, alCerrar }: { tienda: string; alCerrar: () => void }) {
+  const [codigo, setCodigo] = useState<string | null>(null);
+  const [qr, setQr] = useState('');
+  const [error, setError] = useState('');
+  const cargar = async (nuevo = false) => {
+    setError('');
+    try {
+      const c = await familiaQr(nuevo);
+      setCodigo(c);
+      setQr(await QRCode.toDataURL(enlaceQrFamilia(c), { margin: 1, width: 600, color: { dark: '#1F2933', light: '#FFFFFF' } }));
+    } catch (e) { setError(textoError(e)); }
+  };
+  useEffect(() => { void cargar(); }, []);
+  async function compartir() {
+    if (!codigo || !qr) return;
+    // una hoja para imprimir: el nombre de la tienda, el QR y cómo usarlo
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 1000; lienzo.height = 1300;
+    const g = lienzo.getContext('2d')!;
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 1000, 1300);
+    g.fillStyle = '#005198'; g.fillRect(0, 0, 1000, 150);
+    g.fillStyle = '#FFFFFF'; g.font = 'bold 52px sans-serif'; g.textAlign = 'center'; g.fillText(tienda, 500, 95);
+    g.fillStyle = '#1F2933'; g.font = 'bold 46px sans-serif'; g.fillText('Familia: escanee con InvenLote', 500, 240);
+    const img = new Image();
+    img.src = qr;
+    await new Promise((r) => { img.onload = r; });
+    g.drawImage(img, 200, 290, 600, 600);
+    g.font = 'bold 60px monospace'; g.fillText(codigo, 500, 980);
+    g.font = '34px sans-serif'; g.fillStyle = '#5B6670';
+    g.fillText('1. Abra InvenLote › «Soy de la familia de la dueña»', 500, 1080);
+    g.fillText('2. Entre con su Google y escanee este código', 500, 1135);
+    g.fillText('3. Espere a que la dueña lo acepte', 500, 1190);
+    const datos = await new Promise<Blob>((r) => lienzo.toBlob((b) => r(b!), 'image/png'));
+    await compartirArchivo('qr-familia.png', new Uint8Array(await datos.arrayBuffer()), 'image/png', `QR de la familia · ${tienda}`).catch((e) => setError(textoError(e)));
+  }
+  return (
+    <Hoja titulo="QR para la familia" alCerrar={alCerrar}>
+      <div className="flex flex-col items-center gap-3 text-center">
+        <p className="text-[14px] text-suave">Imprímalo y péguelo en la tienda. El hijo, el papá… lo escanean con InvenLote y a usted le llega la solicitud para aceptarlos.</p>
+        {qr ? <img src={qr} alt={`QR de la familia ${codigo}`} width={220} height={220} /> : <p className="text-[14px] text-suave">Cargando…</p>}
+        {codigo && <p className="font-titulo text-[26px] font-bold tracking-[.12em]" data-prueba="codigo-familia">{codigo}</p>}
+        {error && <Mensaje tipo="error">{error}</Mensaje>}
+        <Boton variante="principal" ancho disabled={!qr} onClick={() => void compartir()}>Compartir o imprimir</Boton>
+        <Boton variante="texto" ancho onClick={() => { if (window.confirm('¿Cambiar el QR? El que está pegado deja de servir (los que ya entraron siguen igual).')) void cargar(true); }}>Cambiar el QR</Boton>
+      </div>
+    </Hoja>
   );
 }

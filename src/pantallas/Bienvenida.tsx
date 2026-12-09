@@ -1,6 +1,6 @@
 import { Boton, Cubo } from '../componentes/ui';
 
-export type Camino = 'crear' | 'codigo' | 'cuenta';
+export type Camino = 'crear' | 'codigo' | 'cuenta' | 'familia';
 
 export default function Bienvenida({ alEscoger }: { alEscoger: (c: Camino) => void }) {
   return (
@@ -16,6 +16,7 @@ export default function Bienvenida({ alEscoger }: { alEscoger: (c: Camino) => vo
         <Boton variante="principal" ancho onClick={() => alEscoger('crear')}>Soy la administradora: crear mi tienda</Boton>
         <Boton variante="secundario" ancho onClick={() => alEscoger('codigo')}>Me dieron un código</Boton>
         <Boton variante="texto" ancho onClick={() => alEscoger('cuenta')}>Ya tengo mi tienda: entrar con Google o con mi correo</Boton>
+        <Boton variante="texto" ancho onClick={() => alEscoger('familia')}>Soy de la familia de la dueña</Boton>
       </div>
     </main>
   );

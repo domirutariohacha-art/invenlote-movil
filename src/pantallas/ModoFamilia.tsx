@@ -57,7 +57,7 @@ export default function ModoFamilia({ db, alSalir }: { db: Db; alSalir: () => vo
       if (forma && !y.opciones.includes(forma)) setForma(null);
     } catch (e) {
       const m = mensajeNube(e);
-      if (/ya no está vinculado|ya no lo tiene/i.test(m)) setSinAcceso(m);
+      if (/ya no está vinculad|ya no lo tiene/i.test(m)) setSinAcceso(m);
     }
     await recargarLocal();
   }
@@ -129,7 +129,7 @@ export default function ModoFamilia({ db, alSalir }: { db: Db; alSalir: () => vo
       <main className="flex min-h-full flex-col gap-4 bg-fondo p-6 pb-seguro">
         <Logo tam={36} />
         <Mensaje tipo="error">{sinAcceso}</Mensaje>
-        <Boton variante="principal" ancho onClick={async () => { await olvidarCelularFamilia(db); alSalir(); }}>Vincular con un código nuevo</Boton>
+        <Boton variante="principal" ancho onClick={async () => { await olvidarCelularFamilia(db); alSalir(); }}>Volver a entrar</Boton>
       </main>
     );
   }
@@ -244,6 +244,11 @@ export default function ModoFamilia({ db, alSalir }: { db: Db; alSalir: () => vo
           </Tarjeta>
         ) : null}
         <Boton variante="texto" ancho onClick={() => void actualizar(true)}>Actualizar</Boton>
+        <Boton variante="texto" ancho onClick={async () => {
+          if (!window.confirm('¿Salir de su cuenta en este celular? Puede volver a entrar con su Google cuando quiera.')) return;
+          await olvidarCelularFamilia(db);
+          alSalir();
+        }}>Salir de mi cuenta</Boton>
       </div>
     </main>
   );

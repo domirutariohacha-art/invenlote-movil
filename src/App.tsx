@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ModoFamilia from './pantallas/ModoFamilia';
+import EntrarFamilia from './pantallas/EntrarFamilia';
 import { esCelularDeFamilia } from './nucleo/modoFamilia';
 import { enviarColaFamilia } from './plataforma/modoFamilia';
 import type { Db } from './nucleo/db';
@@ -105,6 +106,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     if (fase.camino === 'crear') return <CrearTienda db={db} alVolver={volver} alTerminar={listo} />;
     if (fase.camino === 'cuenta') return <EntrarCuenta db={db} alVolver={volver} alTerminar={listo} />;
     if (fase.camino === 'codigo') return <Vincular db={db} alVolver={volver} alTerminar={listo} />;
+    if (fase.camino === 'familia') return <EntrarFamilia db={db} alVolver={volver} alTerminar={listo} />;
     return <Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />;
   }
 

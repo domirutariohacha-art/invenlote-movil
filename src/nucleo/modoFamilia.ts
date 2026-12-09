@@ -13,6 +13,7 @@ import { normalizar } from './catalogo';
 import { ahora } from './tiempo';
 import { guardarAjuste, leerAjuste } from './ajustes';
 import { nuevoId } from './ids';
+import { REPO } from './actualizar';
 
 export interface LineaPedido { producto_id: string; nombre: string; unidad: Unidad; cantidad: number; precio_unit: number; total: number }
 
@@ -138,3 +139,13 @@ export async function datosFamilia(db: Db): Promise<{ tienda: string; nombre: st
 
 /** Busca sin tildes ni mayúsculas (para la lista de productos del celular de familia). */
 export const coincide = (p: Producto, texto: string) => normalizar(p.nombre).includes(normalizar(texto));
+
+/** Lo que va dentro del QR: la página de InvenLote (si lo escanean con la cámara, sale para descargar la app) con el código. */
+export const enlaceQrFamilia = (codigo: string) => `https://${REPO.split('/')[0]}.github.io/${REPO.split('/')[1]}/?familia=${codigo}`;
+/** El código de la tienda sacado de lo que se escaneó o escribió (el enlace completo o solo el código). */
+export function codigoDeQr(texto: string): string {
+  const t = texto.trim();
+  const m = t.match(/[?&]familia=([A-Za-z0-9]+)/);
+  return (m ? m[1] : t).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+

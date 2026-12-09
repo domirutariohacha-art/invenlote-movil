@@ -42,6 +42,11 @@ assert.equal(await clave.getAttribute('type'), 'password');
 assert.equal(await p.getByRole('button', { name: 'Mostrar pin' }).count(), 1, 'el PIN también tiene ojito');
 await foto(p, '01b_crear_tienda');
 await p.keyboard.press('Escape'); // volver a la bienvenida
+// la familia entra con su Google (en el navegador avisa que es en el celular)
+await p.getByRole('button', { name: 'Soy de la familia de la dueña' }).click();
+await p.getByText('Entrar con Google funciona en el celular', { exact: false }).waitFor();
+await foto(p, '01c_soy_de_la_familia');
+await p.getByRole('button', { name: 'Volver' }).click();
 await p.getByRole('button', { name: 'Me dieron un código' }).click();
 await foto(p, '02_vincular');
 await p.close();
@@ -783,6 +788,24 @@ await p.getByText('Quedó registrado. Ya puede llevárselo.').waitFor();
 await p.locator('[data-prueba=pedido-familia]').getByText('Esperando a la caja').waitFor();
 await p.locator('[data-prueba=debe]').getByText('$ 17.000').waitFor(); // lo fiado que está por entrar ya cuenta
 await foto(p, '36b_familia_registrado');
+await p.close();
+
+// la dueña: alguien de la familia pide entrar; escoge quién es y lo acepta. Y el QR fijo para imprimir
+p = await nueva();
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Temistocle/ }).click();
+await pin(p, '1111');
+await ir(p, 'Cuentas', 'Clientes y fiado');
+const sol = p.locator('[data-prueba=solicitud-familia]');
+await sol.getByText('pedro@gmail.com').waitFor();
+await sol.getByLabel('Quién es Pedro Ipuana').selectOption({ label: 'Esposo (familia)' });
+await foto(p, '37_solicitud_familia');
+await sol.getByRole('button', { name: 'Aceptar' }).click();
+await p.getByText('Aceptado. Ya puede registrar', { exact: false }).waitFor();
+assert.equal(await sol.count(), 0);
+await p.getByRole('button', { name: 'QR para la familia' }).click();
+await p.locator('[data-prueba=codigo-familia]').getByText('DEMO23456A').waitFor();
+await foto(p, '37b_qr_familia');
 await p.close();
 
 await navegador.close();

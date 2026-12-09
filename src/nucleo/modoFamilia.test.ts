@@ -72,3 +72,13 @@ describe('celular de familia', () => {
     expect(await colaFamilia(t.db)).toEqual([]);
   });
 });
+
+describe('QR fijo de la familia', () => {
+  it('el QR lleva a la página de InvenLote y la app saca el código del enlace o de lo escrito', async () => {
+    const { codigoDeQr, enlaceQrFamilia } = await import('./modoFamilia');
+    const enlace = enlaceQrFamilia('AB12CD34EF');
+    expect(enlace).toBe('https://domirutariohacha-art.github.io/invenlote-movil/?familia=AB12CD34EF');
+    expect(codigoDeQr(enlace)).toBe('AB12CD34EF');
+    expect(codigoDeQr(' ab12-cd34 ef ')).toBe('AB12CD34EF');
+  });
+});

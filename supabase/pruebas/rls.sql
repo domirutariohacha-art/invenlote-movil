@@ -544,7 +544,50 @@ select pg_temp.igual(jsonb_array_length(public.familia_historial(now() - interva
 select pg_temp.igual(jsonb_array_length(public.familia_celulares_lista()), 1, 'y el celular de Juan');
 select public.familia_desvincular('00000000-0000-0000-0000-00000000000f');
 select pg_temp.como('00000000-0000-0000-0000-00000000000f');
-select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculado');
+select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculad');
+
+
+-- 30. La familia entra con su Google: QR fijo de la tienda, la dueña acepta una vez, y en otro celular sigue igual
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000f1', 'pedro@gmail.com', '{"full_name": "Pedro Ipuana"}'),
+  ('00000000-0000-0000-0000-0000000000f2', null, null);
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.familia_qr()$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.familia_qr() as qr_tienda \gset
+select pg_temp.igual(public.familia_qr(), :'qr_tienda', 'el QR fijo no cambia solo');
+select pg_temp.como('00000000-0000-0000-0000-0000000000f2');
+select pg_temp.debe_fallar(format($$select public.familia_solicitar(%L)$$, :'qr_tienda'), 'Primero entre con su cuenta de Google');
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.debe_fallar($$select public.familia_solicitar('NOEXISTE00')$$, 'no es de ninguna tienda');
+select pg_temp.igual(public.familia_solicitar(lower(:'qr_tienda')) ->> 'estado', 'PENDIENTE', 'Pedro pide entrar');
+select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculada');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.familia_solicitudes() -> 0 ->> 'correo', 'pedro@gmail.com', 'a la dueña le llega con el correo');
+select pg_temp.igual(public.familia_solicitudes() -> 0 ->> 'nombre', 'Pedro Ipuana', 'y el nombre de Google');
+select (public.familia_solicitudes() -> 0 ->> 'id') as sol_pedro \gset
+select pg_temp.debe_fallar(format($$select public.familia_aceptar(%L, '10000000-0000-0000-0000-000000000001')$$, :'sol_pedro'), 'no está marcada como de la familia');
+select public.subir('clientes', jsonb_build_array(jsonb_build_object('id', '90000000-0000-0000-0000-000000000002', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', '2026-12-09', 'nombre', 'Pedro (papá)', 'cupo', 0, 'activo', 1, 'familia', 1, 'familia_opciones', 'CASA', 'borrado', 0)));
+select public.familia_aceptar(:'sol_pedro', '90000000-0000-0000-0000-000000000002');
+select pg_temp.igual(jsonb_array_length(public.familia_solicitudes()), 0, 'ya no queda por responder');
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.igual(public.familia_mi_solicitud() ->> 'estado', 'ACEPTADA', 'Pedro ve que lo aceptaron');
+select pg_temp.igual(public.familia_yo() ->> 'nombre', 'Pedro (papá)', 'entra como Pedro');
+select pg_temp.igual(public.familia_yo() ->> 'tienda_id', :'tienda_a', 'y sabe de qué tienda');
+-- en otro celular, con la misma cuenta de Google, sigue igual (la cuenta es la misma)
+select pg_temp.igual(public.familia_solicitar(:'qr_tienda') ->> 'estado', 'ACEPTADA', 'otra vez el QR: ya está aceptado');
+-- la dueña cambia el QR: el viejo deja de servir
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.familia_qr(true) <> :'qr_tienda', true, 'QR nuevo');
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.debe_fallar(format($$select public.familia_solicitar(%L)$$, :'qr_tienda'), 'no es de ninguna tienda');
+-- la dueña le quita el acceso
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.familia_desvincular('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculada');
 
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

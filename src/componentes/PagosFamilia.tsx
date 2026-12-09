@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Boton } from './ui';
 import { pesos } from '../nucleo/pesos';
-import { atenderPedidosFamilia, confirmarPagoFamilia, usarPagosFamilia } from '../plataforma/modoFamilia';
+import { atenderPedidosFamilia, confirmarPagoFamilia, usarPagosFamilia, usarSolicitudesFamilia } from '../plataforma/modoFamilia';
 import { textoError, useApp } from '../pantallas/contexto';
 
 export function PagosFamilia() {
@@ -29,5 +29,19 @@ export function PagosFamilia() {
         </div>
       ))}
     </section>
+  );
+}
+
+/** Para la dueña: alguien de la familia pide entrar (se acepta en Clientes). */
+export function AvisoSolicitudesFamilia() {
+  const { irA, usuario } = useApp();
+  const l = usarSolicitudesFamilia();
+  if (usuario.rol !== 'ADMIN' || !l.length) return null;
+  return (
+    <button onClick={() => irA('clientes')} data-prueba="aviso-solicitud-familia"
+      className="flex w-full flex-col gap-0.5 rounded-m border-l-4 border-azul bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+      <span className="font-semibold">{l.length === 1 ? `${l[0].nombre ?? 'Alguien'} quiere entrar como familia` : `${l.length} personas quieren entrar como familia`}</span>
+      <span className="mt-1 text-[13px] font-semibold text-azul">Ver y aceptar ›</span>
+    </button>
   );
 }

@@ -14,6 +14,8 @@ import {
 } from '../nucleo/modoFamilia';
 import { nube, mensajeNube } from './nube';
 import { notificar } from './notificaciones';
+import { entrarConGoogle } from './google';
+import { unirCelularFamilia } from '../nucleo/modoFamilia';
 
 async function rpc<T>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await nube().rpc(nombre, args);
@@ -85,7 +87,7 @@ export const historialFamilia = (desde: string) => rpc<PedidoFamilia[]>('familia
 // ---------- En el celular de familia ----------
 
 export interface Yo {
-  tienda: string; cliente_id: string; nombre: string; cupo: number; activo: boolean; opciones: FormaFamilia[];
+  tienda: string; tienda_id?: string; cliente_id: string; nombre: string; cupo: number; activo: boolean; opciones: FormaFamilia[];
   debe: number; fiado_pendiente: number; caja_abierta: boolean; pedidos: PedidoFamilia[];
 }
 const esDemo = () => import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === 'familia';
@@ -149,6 +151,59 @@ export async function pedirFamilia(db: Db, p: { lineas: { producto_id: string; c
 /** Le quitaron el acceso (o se va a vincular a otra tienda): el celular vuelve a empezar. */
 export async function olvidarCelularFamilia(db: Db): Promise<void> {
   for (const k of ['tienda_id', 'tienda', 'rol_celular', 'familia_cliente', 'familia_nombre']) await guardarAjuste(db, k, '');
+  await nube().auth.signOut().catch(() => {}); // cierra la cuenta de Google en este celular (en otro puede volver a entrar)
   await db.ejecutar('delete from familia_productos');
   await db.ejecutar('delete from familia_cola');
 }
+
+// ---------- Entrar con Google y el QR fijo de la tienda ----------
+
+export { codigoDeQr, enlaceQrFamilia } from '../nucleo/modoFamilia';
+
+// en la tienda de ejemplo (?demo) se responde sin nube, para poder probar las pantallas
+const esDemoTienda = () => import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === '';
+let demoSolicitudes: SolicitudFamilia[] = [{ id: 'sol-demo', correo: 'pedro@gmail.com', nombre: 'Pedro Ipuana', creado: '2026-12-09T15:00:00Z' }];
+export const familiaQr = (nuevo = false) => (esDemoTienda() ? Promise.resolve(nuevo ? 'NUEVO23456' : 'DEMO23456A') : rpc<string>('familia_qr', { p_nuevo: nuevo }));
+export const familiaSolicitar = (codigo: string) => rpc<{ estado: 'PENDIENTE' | 'ACEPTADA'; tienda: string }>('familia_solicitar', { p_codigo: codigo });
+export const familiaMiSolicitud = () => rpc<{ estado: 'PENDIENTE' | 'ACEPTADA' | 'RECHAZADA'; tienda: string } | null>('familia_mi_solicitud');
+export interface SolicitudFamilia { id: string; correo: string | null; nombre: string | null; creado: string }
+export const aceptarFamilia = (id: string, clienteId: string) => (esDemoTienda()
+  ? Promise.resolve(void (demoSolicitudes = demoSolicitudes.filter((x) => x.id !== id)))
+  : rpc<void>('familia_aceptar', { p_solicitud: id, p_cliente: clienteId }));
+export const rechazarFamilia = (id: string) => rpc<void>('familia_rechazar', { p_solicitud: id });
+
+/** Si esta cuenta de Google ya es de la familia de una tienda, deja el celular listo y devuelve true. */
+export async function entrarSiYaEsFamilia(db: Db): Promise<boolean> {
+  try {
+    const y = await familiaYo();
+    await unirCelularFamilia(db, { tiendaId: y.tienda_id ?? 'familia', tienda: y.tienda, clienteId: y.cliente_id, nombre: y.nombre });
+    await bajarProductosFamilia(db).catch(() => 0);
+    return true;
+  } catch { return false; }
+}
+/** Entra con Google: si ya lo aceptaron (por ejemplo, en otro celular), queda adentro de una vez. */
+export async function entrarFamiliaConGoogle(db: Db): Promise<{ correo: string; adentro: boolean }> {
+  const correo = await entrarConGoogle(nube());
+  return { correo, adentro: await entrarSiYaEsFamilia(db) };
+}
+
+// La dueña: quién pide entrar como familia (se avisa una vez por cada solicitud nueva)
+let solicitudes: SolicitudFamilia[] = [];
+const oyentesSol = new Set<() => void>();
+const ponerSolicitudes = (l: SolicitudFamilia[]) => { solicitudes = l; for (const o of oyentesSol) o(); };
+export const usarSolicitudesFamilia = () => useSyncExternalStore((o) => { oyentesSol.add(o); return () => oyentesSol.delete(o); }, () => solicitudes);
+export async function revisarSolicitudesFamilia(quien: Usuario): Promise<void> {
+  if (quien.rol !== 'ADMIN') return;
+  try {
+    const l = esDemoTienda() ? demoSolicitudes : await rpc<SolicitudFamilia[]>('familia_solicitudes');
+    ponerSolicitudes(l);
+    let avisadas: string[] = [];
+    try { avisadas = JSON.parse(localStorage.getItem('familia_avisadas') ?? '[]') as string[]; } catch { /* nada */ }
+    const nuevas = l.filter((x) => !avisadas.includes(x.id));
+    if (nuevas.length) {
+      await notificar(nuevas.map((x) => `${x.nombre ?? 'Alguien'} (${x.correo ?? 'sin correo'}) quiere entrar como familia`), 'La familia').catch(() => {});
+      try { localStorage.setItem('familia_avisadas', JSON.stringify([...avisadas, ...nuevas.map((x) => x.id)].slice(-50))); } catch { /* nada */ }
+    }
+  } catch { /* sin internet o sin la función todavía */ }
+}
+export const quitarSolicitud = (id: string) => ponerSolicitudes(solicitudes.filter((x) => x.id !== id));
