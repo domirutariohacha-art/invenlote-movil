@@ -286,6 +286,7 @@ export function ImportarProductos() {
             <ol className="flex list-decimal flex-col gap-1 pl-5 text-[14px]">
               <li>Descargue la plantilla y llénela en Excel (o use su propia lista).</li>
               <li>También sirve el <b>Excel que saca esta app</b> en «Exportar a Excel»: se lee la hoja «Inventario». Cambie ahí los precios y vuelva a cargarlo.</li>
+              <li>Para <b>actualizar solo costos o precios</b>: un archivo con dos columnas, <b>Código</b> y <b>Costo</b> (o <b>Precio</b>). No cambia nombres ni cantidades.</li>
               <li>Sirve tal cual el <b>productos.csv que saca DomiRuta</b>. Columnas: nombre, codigo, unidad (und, lb o kg), precio_venta, precio_compra, stock, minimo y categoria. Solo el nombre y el precio son obligatorios.</li>
               <li>Escoja el archivo: primero se revisa y usted confirma.</li>
             </ol>

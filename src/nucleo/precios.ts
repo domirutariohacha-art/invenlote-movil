@@ -49,3 +49,15 @@ export function nivelGanancia(g: Ganancia | null): 'sin-costo' | 'pierde' | 'poc
   if (g.sobreVenta < 10) return 'poco';
   return 'bien';
 }
+
+/** Por qué revisar el precio de un producto (null si está bien). $100 o menos casi siempre es un precio de relleno. */
+export type MotivoPrecio = 'relleno' | 'pierde' | 'poco';
+export function revisarPrecio(precioVenta: number, costo: number | null | undefined): MotivoPrecio | null {
+  if (!(precioVenta > 100)) return 'relleno';
+  if (costo != null && costo > 0) {
+    const n = nivelGanancia(ganancia(precioVenta, costo));
+    if (n === 'pierde') return 'pierde';
+    if (n === 'poco') return 'poco';
+  }
+  return null;
+}

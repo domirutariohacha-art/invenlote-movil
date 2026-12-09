@@ -7,6 +7,7 @@ import { usarPresion } from '../componentes/presion';
 import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock } from '../nucleo/productos';
 import { Carrito } from '../nucleo/carrito';
 import { pesos, leerPesos } from '../nucleo/pesos';
+import { enPacas } from '../nucleo/precios';
 import type { Producto } from '../nucleo/productos';
 import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
 import { Permiso, puede } from '../nucleo/permisos';
@@ -227,6 +228,8 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               <span className="text-[13px] text-suave">
                 {cant(l.cantidad)} {UNIDAD[l.unidad]} × {pesos(l.precioUnit)}{l.descuento > 0 && <> · desc. {pesos(l.descuento)}</>}
               </span>
+              {(() => { const p = catalogo.deId(l.productoId); const t = p && l.unidad === 'UND' ? enPacas(l.cantidad, p.paca) : null;
+                return t ? <span className="block text-[12.5px] font-semibold text-azul" data-prueba="linea-paca">= {t} de {p!.paca}</span> : null; })()}
             </button>
             {l.unidad === 'UND' && !l.porValor && (
               <span className="flex items-center">

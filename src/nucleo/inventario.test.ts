@@ -77,3 +77,15 @@ describe('borrar producto', () => {
     await expect(borrarProducto(t.db, t.cajera, p.id)).rejects.toThrow('No tiene permiso');
   });
 });
+
+describe('revisar precios', () => {
+  it('marca los de relleno, los que pierden y los que ganan poco', async () => {
+    const { revisarPrecio } = await import('./precios');
+    expect(revisarPrecio(100, null)).toBe('relleno');
+    expect(revisarPrecio(100, 3750)).toBe('relleno');
+    expect(revisarPrecio(2000, 2417)).toBe('pierde');
+    expect(revisarPrecio(6000, 5600)).toBe('poco');
+    expect(revisarPrecio(5000, 3750)).toBeNull();
+    expect(revisarPrecio(1300, null)).toBeNull();
+  });
+});

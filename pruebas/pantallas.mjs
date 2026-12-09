@@ -388,6 +388,10 @@ await p.getByRole('radio', { name: 'Todos' }).click();
 await p.locator('[data-prueba=poner-costo]').first().getByRole('button', { name: /≈ 20 %/ }).click();
 await p.getByText(/✓ ≈/).first().waitFor();
 await foto(p, '21c_poner_costos');
+// revisar precios: los de $100 (relleno), los que pierden y los que ganan poco
+await ir(p, 'Inventario', 'Revisar precios');
+await p.getByText('productos para revisar', { exact: false }).waitFor();
+await foto(p, '21d_revisar_precios');
 await foto(p, '22_valor');
 await ir(p, 'Inventario', 'Categorías');
 await p.getByRole('button', { name: 'Nueva categoría' }).click();

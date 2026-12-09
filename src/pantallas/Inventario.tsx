@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { IconoDR } from '../componentes/iconos';
 import { borrarCategoria, kardex, valorInventario, type LineaKardex, type ValorInventario } from '../nucleo/inventario';
-import { guardarCategoria, listarCategorias, ponerCosto, productosParaCostos, type Categoria, type ParaCosto, type TipoMovimiento } from '../nucleo/productos';
+import { guardarCategoria, listarCategorias, listarProductos, ponerCosto, ponerPrecio, type ProductoConStock, productosParaCostos, type Categoria, type ParaCosto, type TipoMovimiento } from '../nucleo/productos';
 import { leerPesos } from '../nucleo/pesos';
+import { ganancia, precioConPorcentaje, revisarPrecio, type MotivoPrecio } from '../nucleo/precios';
 import { pesos } from '../nucleo/pesos';
 import { Pagina } from './Mas';
 import { FotoProducto } from './Productos';
@@ -296,6 +297,83 @@ export function PonerCostos() {
             )}
           </li>
         ))}
+      </ul>
+    </Pagina>
+  );
+}
+
+const MOTIVO: Record<MotivoPrecio, string> = { relleno: 'Precio de relleno', pierde: 'Pierde plata', poco: 'Gana poco' };
+
+/** Inventario › Revisar precios: los de $100 (relleno), los que se venden por debajo del costo y los que ganan muy poco. */
+export function RevisarPrecios() {
+  const { db, usuario, recargarCatalogo } = useApp();
+  const [lista, setLista] = useState<(ProductoConStock & { motivo: MotivoPrecio })[] | null>(null);
+  const [ver, setVer] = useState<MotivoPrecio | 'todos'>('todos');
+  const [texto, setTexto] = useState<Record<string, string>>({});
+  const [listos, setListos] = useState<Record<string, number>>({});
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listarProductos(db, usuario, true).then((ps) => setLista(ps.flatMap((p) => { const m = revisarPrecio(p.precioVenta, p.costo); return m ? [{ ...p, motivo: m }] : []; })))
+      .catch((e) => setError(textoError(e)));
+  }, [db, usuario]);
+  const visibles = (lista ?? []).filter((p) => ver === 'todos' || p.motivo === ver);
+  const cuenta = (m: MotivoPrecio) => (lista ?? []).filter((p) => p.motivo === m).length;
+
+  async function guardar(p: ProductoConStock, precio: number) {
+    setError('');
+    try {
+      await ponerPrecio(db, usuario, p.id, precio);
+      setListos({ ...listos, [p.id]: precio });
+      void recargarCatalogo();
+    } catch (e) { setError(textoError(e)); }
+  }
+  return (
+    <Pagina titulo="Revisar precios">
+      <Tarjeta>
+        <p className="text-[15px]">{lista ? <><b>{lista.length}</b> productos para revisar</> : '…'}</p>
+        <p className="mt-1 text-[13px] text-suave">Un precio de $100 casi siempre es de relleno: con él, la venta y la ganancia salen mal en los reportes y en la semana.</p>
+      </Tarjeta>
+      <div className="flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="Qué ver">
+        {([['todos', `Todos (${lista?.length ?? 0})`], ['relleno', `Relleno (${cuenta('relleno')})`], ['pierde', `Pierden (${cuenta('pierde')})`], ['poco', `Ganan poco (${cuenta('poco')})`]] as const).map(([k, t]) => (
+          <button key={k} role="radio" aria-checked={ver === k} onClick={() => setVer(k)}
+            className={`min-h-10 shrink-0 rounded-m border-2 px-3 text-[13px] font-semibold ${ver === k ? 'border-azul text-azul' : 'border-linea text-suave'}`}>{t}</button>
+        ))}
+      </div>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {lista && visibles.length === 0 && <p className="py-6 text-center text-[14px] text-suave">No hay productos aquí.</p>}
+      <ul className="flex flex-col gap-2">
+        {visibles.map((p) => {
+          const g = p.costo != null ? ganancia(p.precioVenta, p.costo) : null;
+          return (
+            <li key={p.id} className="rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="revisar-precio">
+              <div className="flex items-center gap-3">
+                <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={44} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-tight">{p.nombre}</span>
+                  <span className="text-[13px] text-suave">Vende a {pesos(p.precioVenta)}{p.costo != null ? ` · cuesta ${p.costoAprox ? '≈ ' : ''}${pesos(p.costo)}` : ' · sin costo'}</span>
+                </span>
+                {listos[p.id] ? <b className="text-exito">✓ {pesos(listos[p.id])}</b>
+                  : <span className={`text-right text-[12.5px] font-semibold ${p.motivo === 'poco' ? 'text-aviso' : 'text-error'}`}>{MOTIVO[p.motivo]}
+                    {g && p.motivo !== 'relleno' && <span className="block font-normal">{g.pesos < 0 ? `pierde ${pesos(-g.pesos)}` : `gana ${g.sobreVenta} %`}</span>}</span>}
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <input aria-label={`Precio de ${p.nombre}`} placeholder="Precio real" inputMode="numeric" value={texto[p.id] ? pesos(leerPesos(texto[p.id])) : ''}
+                  onChange={(e) => setTexto({ ...texto, [p.id]: e.target.value })}
+                  className="h-11 min-w-0 flex-1 rounded-m border border-borde bg-white px-2 text-right font-semibold" />
+                <button disabled={!(leerPesos(texto[p.id] ?? '') > 0)} onClick={() => void guardar(p, leerPesos(texto[p.id]))}
+                  className="min-h-11 rounded-m bg-azul px-4 text-[14px] font-semibold text-white disabled:opacity-40">Guardar</button>
+              </div>
+              {p.costo != null && p.costo > 0 && (
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                  {[20, 25, 30].map((m) => (
+                    <button key={m} onClick={() => void guardar(p, precioConPorcentaje(p.costo!, m))}
+                      className="min-h-10 rounded-m border border-linea bg-white px-1 text-[12px]">{m} % · <b>{pesos(precioConPorcentaje(p.costo!, m))}</b></button>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Pagina>
   );

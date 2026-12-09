@@ -89,8 +89,10 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
     const k = SINONIMOS[campo].map((s) => enc.indexOf(s)).find((x) => x >= 0);
     col[campo] = k ?? (enc.some((e) => Object.values(SINONIMOS).flat().includes(e)) ? -1 : i);
   });
-  if (col.nombre < 0 || col.precio < 0) {
-    r.errores.push({ fila: 1, mensaje: 'No se encontraron las columnas «Nombre» y «Precio de venta». Use la plantilla.' });
+  // un archivo solo con «código y costo» (o «código y precio») sirve para actualizar los que ya existen
+  const soloActualizar = col.codigo >= 0 && (col.costo >= 0 || col.precio >= 0);
+  if ((col.nombre < 0 || col.precio < 0) && !soloActualizar) {
+    r.errores.push({ fila: 1, mensaje: 'No se encontraron las columnas «Nombre» y «Precio de venta» (o «Código» y «Costo»). Use la plantilla.' });
     return r;
   }
   const verCostos = await puedeVerCostos(db, quien);
@@ -103,10 +105,17 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
   filas.slice(1).forEach((f, i) => {
     const n = i + 2; // número de fila como se ve en Excel
     if (f.every((c) => texto(c) === '')) return;
-    const nombre = texto(celda(f, 'nombre'));
     const error = (mensaje: string) => r.errores.push({ fila: n, mensaje });
-    if (!nombre) return error('Falta el nombre');
-    const precio = numero(celda(f, 'precio'), true);
+    const codigoCelda = celda(f, 'codigo');
+    const codigo = (typeof codigoCelda === 'number' ? codigoCelda.toFixed(0) : texto(codigoCelda).replace(/\.0$/, '').replace(/\s+/g, '')) || null;
+    if (codigo && /\d[.,]\d+e\+?\d+/i.test(codigo)) {
+      return error(`El código «${codigo}» lo dañó Excel. Ponga la columna de códigos como Texto y vuelva a guardar`);
+    }
+    // un producto que ya existe se encuentra por su código: así sirve un archivo solo con «código y costo» (o «código y precio»)
+    const yaPorCodigo = codigo ? porCodigo.get(codigo) : undefined;
+    const nombre = texto(celda(f, 'nombre')) || yaPorCodigo?.nombre || '';
+    if (!nombre) return error(codigo ? `No hay ningún producto con el código ${codigo} y falta el nombre` : 'Falta el nombre');
+    const precio = numero(celda(f, 'precio'), true) ?? yaPorCodigo?.precioVenta ?? null;
     if (precio === null) return error('Falta el precio de venta');
     if (Number.isNaN(precio) || precio <= 0) return error(`El precio «${texto(celda(f, 'precio'))}» no es válido`);
     const u = unidad(celda(f, 'unidad'));
@@ -118,11 +127,6 @@ export async function analizarImportacion(db: Db, quien: Usuario, filas: Celda[]
     const vence = leerFecha(celda(f, 'vence'));
     if (venceTexto && !vence) return error(`La fecha de vencimiento «${venceTexto}» no se entiende (use 2027-03-30 o 30/03/2027)`);
     if ([costo, cantidad, minimo].some((x) => Number.isNaN(x) || (x !== null && x < 0))) return error('Hay un costo o una cantidad que no es un número válido');
-    const codigoCelda = celda(f, 'codigo');
-    const codigo = (typeof codigoCelda === 'number' ? codigoCelda.toFixed(0) : texto(codigoCelda).replace(/\.0$/, '')) || null;
-    if (codigo && /\d[.,]\d+e\+?\d+/i.test(codigo)) {
-      return error(`El código «${codigo}» lo dañó Excel. Ponga la columna de códigos como Texto y vuelva a guardar`);
-    }
     const clave = codigo ?? normalizar(nombre);
     // con código, el código manda (dos presentaciones pueden llamarse igual: «Coca-Cola» de 400 ml y de 1,5 L);
     // sin código, el nombre

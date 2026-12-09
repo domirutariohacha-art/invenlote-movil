@@ -3,7 +3,7 @@ import { Cabecera } from '../componentes/Cabecera';
 import { Barra, Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { AZUL, Barras } from '../componentes/graficas';
 import { Calculadora } from '../componentes/Calculadora';
-import { costoPorUnidad, enPacas, ganancia, nivelGanancia } from '../nucleo/precios';
+import { costoPorUnidad, enPacas, ganancia, nivelGanancia, revisarPrecio } from '../nucleo/precios';
 import { estadoStock, minimoSugerido, pedidoSugerido, textoPedido, type LineaPedido } from '../nucleo/alertas';
 import { compartirTexto } from '../plataforma/compartir';
 import { fechaCorta } from '../componentes/formularios';
@@ -47,7 +47,7 @@ export function FotoProducto({ foto: propia, respaldo, tam = 48 }: { foto: strin
 
 export default function Productos({ soloFaltan: inicial = false, codigoNuevo, alUsarCodigo }:
   { soloFaltan?: boolean; codigoNuevo?: string | null; alUsarCodigo?: () => void }) {
-  const { db, usuario } = useApp();
+  const { db, usuario, irA } = useApp();
   const [lista, setLista] = useState<ProductoConStock[]>([]);
   const [cats, setCats] = useState<Categoria[]>([]);
   const [cat, setCat] = useState<string>('');
@@ -94,6 +94,7 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
     } catch (e) { setAviso(textoError(e)); }
   }
   const faltan = lista.filter((p) => p.activo && estadoStock(p) !== 'bien').length;
+  const porRevisar = lista.filter((p) => p.activo && ['relleno', 'pierde'].includes(revisarPrecio(p.precioVenta, p.costo) ?? '')).length;
   const agotados = lista.filter((p) => p.activo && p.stock <= 0).length;
   const verGanancia = lista.some((p) => p.costo != null); // solo quien ve costos, en el celular de la administradora
   const [pedido, setPedido] = useState(false);
@@ -121,6 +122,12 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
           {editar && <Boton variante="secundario" onClick={() => setAbierto('nuevo')} aria-label="Nuevo producto"><IcoMas tam={20} /> Nuevo</Boton>}
         </div>
         {aviso && <Mensaje tipo="error">{aviso}</Mensaje>}
+        {editar && porRevisar > 0 && !soloFaltan && (
+          <button onClick={() => irA('precios')} className="flex min-h-12 w-full items-center gap-2 rounded-m border-l-4 border-aviso bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="aviso-precios">
+            <span className="flex-1"><b>{porRevisar}</b> producto{porRevisar === 1 ? '' : 's'} con el precio para revisar ($100 de relleno o vendiéndose por debajo del costo)</span>
+            <span className="font-semibold text-azul">Revisar</span>
+          </button>
+        )}
         {soloFaltan && faltan > 0 && <Boton variante="secundario" ancho onClick={() => setPedido(true)}>Armar pedido</Boton>}
         <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label="Filtrar">
           <button className={chip(soloFaltan)} onClick={() => setSoloFaltan(!soloFaltan)}>
@@ -326,6 +333,10 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         <Tarjeta className="flex flex-col gap-3">
           <Campo etiqueta={d.unidad === 'UND' ? 'Precio de venta' : `Precio de venta por ${d.unidad === 'LB' ? 'libra' : 'kilo'}`}
             value={d.precio ? pesos(leerPesos(d.precio)) : ''} onChange={poner('precio')} inputMode="numeric" />
+          {d.precio && leerPesos(d.precio) <= 100 && <Mensaje tipo="aviso">Un precio de {pesos(leerPesos(d.precio))} parece de relleno: escriba el precio real para que la ganancia salga bien.</Mensaje>}
+          {verCosto && leerPesos(d.costo) > 0 && leerPesos(d.precio) > 100 && leerPesos(d.precio) < leerPesos(d.costo) && (
+            <Mensaje tipo="error">Se vende por debajo del costo: pierde {pesos(leerPesos(d.costo) - leerPesos(d.precio))} en cada uno.</Mensaje>
+          )}
           {verCosto && <Campo etiqueta={producto?.costoAprox && leerPesos(d.costo) === producto.costo ? 'Precio de compra (costo) ≈ aproximado' : 'Precio de compra (costo)'} value={d.costo ? pesos(leerPesos(d.costo)) : ''} onChange={poner('costo')}
             inputMode="numeric" nota={leerPesos(d.costo) > 0 && leerPesos(d.precio) > 0
               ? `Ganancia: ${pesos(leerPesos(d.precio) - leerPesos(d.costo))} por ${d.unidad === 'UND' ? 'unidad' : d.unidad.toLowerCase()} · ${ganancia(leerPesos(d.precio), leerPesos(d.costo))?.sobreVenta ?? 0} %` : undefined} />}

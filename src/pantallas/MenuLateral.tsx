@@ -34,6 +34,7 @@ export default function MenuLateral({ ruta, alCerrar }: { ruta: Ruta; alCerrar: 
       { ruta: 'calculadora', texto: 'Calculadora de precios', ver: true },
       { ruta: 'kardex', texto: 'Movimientos (kárdex)', ver: true },
       { ruta: 'valor', texto: 'Valor del inventario', ver: p(Permiso.VER_COSTOS) && admin },
+      { ruta: 'precios', texto: 'Revisar precios', ver: p(Permiso.EDITAR_PRODUCTOS) },
       { ruta: 'costos', texto: 'Poner costos', ver: p(Permiso.VER_COSTOS) && p(Permiso.EDITAR_PRODUCTOS) && admin },
       { ruta: 'importar', texto: 'Importar desde Excel', ver: p(Permiso.EDITAR_PRODUCTOS) },
     ] },

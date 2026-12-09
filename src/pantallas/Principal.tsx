@@ -13,7 +13,7 @@ import Productos from './Productos';
 import Turno from './Turno';
 import Clientes from './Clientes';
 import Compras, { NuevaCompra, Proveedores } from './Compras';
-import { CalculadoraPrecios, Categorias, Kardex, PonerCostos, PorVencer, Valor } from './Inventario';
+import { CalculadoraPrecios, Categorias, Kardex, PonerCostos, PorVencer, RevisarPrecios, Valor } from './Inventario';
 import Finanzas from './Finanzas';
 import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
@@ -35,7 +35,7 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
     case 'compra': case 'compras': case 'proveedores': return p(Permiso.REGISTRAR_COMPRAS) && cel;
     case 'porPagar': case 'flujo': return p(Permiso.VER_CARTERA) && cel;
     case 'gastos': case 'gastosFijos': return p(Permiso.REGISTRAR_GASTOS);
-    case 'categorias': case 'importar': return p(Permiso.EDITAR_PRODUCTOS);
+    case 'categorias': case 'importar': case 'precios': return p(Permiso.EDITAR_PRODUCTOS);
     default: return true;
   }
 }
@@ -120,6 +120,7 @@ export default function Principal() {
           {ruta === 'importar' && <ImportarProductos />}
           {ruta === 'vencer' && <PorVencer />}
           {ruta === 'costos' && <PonerCostos />}
+          {ruta === 'precios' && <RevisarPrecios />}
           {ruta === 'cierreDia' && <CierreDia />}
           {ruta === 'conteo' && <ConteoSemana />}
           {ruta === 'semana' && <Semana />}

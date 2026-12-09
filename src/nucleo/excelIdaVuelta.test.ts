@@ -43,3 +43,20 @@ describe('el Excel que exporta la app se puede volver a cargar', () => {
     expect(m).toEqual({ tipo: 'AJUSTE', cantidad: -2, motivo: 'Conteo desde Excel' });
   });
 });
+
+describe('archivo solo con código y costo', () => {
+  it('actualiza el costo de los que ya existen sin tocar nombre, precio ni cantidad', async () => {
+    const { tiendaPrueba } = await import('./pruebas/tienda');
+    const { guardarProducto, buscarProducto, stockDe } = await import('./productos');
+    const { analizarImportacion, aplicarImportacion } = await import('./importar');
+    const t = await tiendaPrueba();
+    const p = await guardarProducto(t.db, t.dueno, { nombre: 'Arroz Pinillar', codigo: '7700798036139', precioVenta: 4500 }, 72);
+    const a = await analizarImportacion(t.db, t.dueno, [['Código', 'Costo'], ['7700798036139', 3750], ['999', 100]]);
+    expect(a.actualizar.length).toBe(1);
+    expect(a.errores[0].mensaje).toMatch('No hay ningún producto con el código 999');
+    await aplicarImportacion(t.db, t.dueno, a);
+    const x = await buscarProducto(t.db, t.dueno, p.id);
+    expect([x.nombre, x.precioVenta, x.costo]).toEqual(['Arroz Pinillar', 4500, 3750]);
+    expect(await stockDe(t.db, p.id)).toBe(72);
+  });
+});

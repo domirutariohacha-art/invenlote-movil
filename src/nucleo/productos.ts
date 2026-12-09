@@ -291,3 +291,11 @@ export async function borrarProducto(db: Db, quien: Usuario, productoId: string)
   const t = ahora();
   await db.ejecutar('update productos set borrado = 1, activo = 0, cambiado = ?, pendiente = 1 where id = ? and borrado = 0', [t, productoId]);
 }
+
+/** Cambia solo el precio de venta (desde «Revisar precios»). */
+export async function ponerPrecio(db: Db, quien: Usuario, productoId: string, precio: number): Promise<void> {
+  exigir(quien, Permiso.EDITAR_PRODUCTOS, 'No tiene permiso para editar productos');
+  if (!(precio > 0)) throw new Error('El precio debe ser mayor que cero');
+  const t = ahora();
+  await db.ejecutar('update productos set precio_venta = ?, cambiado = ?, pendiente = 1 where id = ?', [Math.round(precio), t, productoId]);
+}
