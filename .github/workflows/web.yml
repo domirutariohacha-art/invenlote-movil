@@ -1,0 +1,53 @@
+# Publica la página (docs/) y la caja para el computador (/app/) en GitHub Pages.
+name: Web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar
+        run: npm ci
+
+      - name: Armar la caja
+        run: npm run build
+
+      - name: Juntar página y caja
+        run: |
+          mkdir -p sitio
+          cp -r docs/. sitio/
+          rm -rf sitio/superpowers sitio/_config.yml
+          cp -r dist sitio/app
+          touch sitio/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: sitio
+
+      - id: publicar
+        uses: actions/deploy-pages@v4

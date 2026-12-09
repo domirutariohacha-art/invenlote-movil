@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import ModoFamilia from './pantallas/ModoFamilia';
 import EntrarFamilia from './pantallas/EntrarFamilia';
 import EntrarTendera from './pantallas/EntrarTendera';
@@ -102,14 +102,16 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   if (fase.cual === 'error') return <main className="p-6"><Mensaje tipo="error">{fase.texto}</Mensaje></main>;
 
   const listo = () => revisar(db);
+  // en el computador las pantallas de entrada van en una columna angosta, como en el celular
+  const angosta = (x: ReactNode) => <div className="h-full lg:mx-auto lg:max-w-[460px]">{x}</div>;
   if (fase.cual === 'nuevo') {
     const volver = () => setFase({ cual: 'nuevo' });
-    if (fase.camino === 'crear') return <CrearTienda db={db} alVolver={volver} alTerminar={listo} />;
-    if (fase.camino === 'cuenta') return <EntrarCuenta db={db} alVolver={volver} alTerminar={listo} />;
-    if (fase.camino === 'codigo') return <Vincular db={db} alVolver={volver} alTerminar={listo} />;
-    if (fase.camino === 'familia') return <EntrarFamilia db={db} alVolver={volver} alTerminar={listo} />;
-    if (fase.camino === 'tendera') return <EntrarTendera db={db} alVolver={volver} alTerminar={listo} />;
-    return <Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />;
+    if (fase.camino === 'crear') return angosta(<CrearTienda db={db} alVolver={volver} alTerminar={listo} />);
+    if (fase.camino === 'cuenta') return angosta(<EntrarCuenta db={db} alVolver={volver} alTerminar={listo} />);
+    if (fase.camino === 'codigo') return angosta(<Vincular db={db} alVolver={volver} alTerminar={listo} />);
+    if (fase.camino === 'familia') return angosta(<EntrarFamilia db={db} alVolver={volver} alTerminar={listo} />);
+    if (fase.camino === 'tendera') return angosta(<EntrarTendera db={db} alVolver={volver} alTerminar={listo} />);
+    return angosta(<Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />);
   }
 
   if (fase.cual === 'familia') return <><ModoFamilia db={db} alSalir={listo} /><AvisoVersion antes={() => enviarColaFamilia(db)} /></>;
@@ -117,9 +119,9 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   const recargarCatalogo = async (u: Usuario) => setCatalogo(new Catalogo(await listarProductos(db, u, true)));
 
   if (fase.cual === 'pin') {
-    return <EntrarPin db={db} tienda={fase.tienda.tienda} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
+    return angosta(<EntrarPin db={db} tienda={fase.tienda.tienda} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
       alActualizar={async () => { await sincronizarAhora(db); }}
-      alEntrar={async (u) => { await recordarSesion(db, u.id); await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />;
+      alEntrar={async (u) => { await recordarSesion(db, u.id); await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />);
   }
 
   const ctx: Ctx = {
