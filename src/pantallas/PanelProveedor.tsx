@@ -102,7 +102,7 @@ export default function PanelProveedor() {
           {avisos.length > 0 && (
             <Tarjeta className="flex flex-col gap-1.5">
               <TituloSeccion>Avisos</TituloSeccion>
-              {avisos.map((a, i) => <p key={i} className="text-[14px] font-semibold text-aviso">⚠ {a}</p>)}
+              {avisos.map((a, i) => <p key={i} className="text-[14px] font-semibold text-aviso">{a}</p>)}
             </Tarjeta>
           )}
 

@@ -178,7 +178,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     costo: producto?.costo != null ? String(producto.costo) : '', minimo: producto ? String(producto.stockMinimo) : '',
     stock: '', activo: producto?.activo ?? true, entrada: '', contado: '', motivo: '', foto: producto?.foto ?? '',
     controla: producto?.controlaVence ?? false, venceInicial: '', costoEntrada: '', venceEntrada: '',
-    paca: producto?.paca ? String(producto.paca) : '', codigoPaca: producto?.codigoPaca ?? '', precioPaca: producto?.precioPaca ? String(producto.precioPaca) : '',
+    paca: producto?.paca ? String(producto.paca) : '', codigoPaca: producto?.codigoPaca ?? '', fotoPaca: producto?.fotoPaca ?? '', precioPaca: producto?.precioPaca ? String(producto.precioPaca) : '',
     entradaPacas: false,
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // lo que se dejó a medias (la app se cerró, una llamada, la cámara…) vuelve tal como estaba
@@ -241,7 +241,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
       const p = await guardarProducto(db, usuario, {
         id: producto?.id, nombre: d.nombre, codigo: d.codigo, categoriaId, unidad: d.unidad, precioVenta: leerPesos(d.precio),
         costo: d.costo ? leerPesos(d.costo) : null, stockMinimo: num(d.minimo), activo: d.activo, foto: d.foto || null, controlaVence: d.controla,
-        paca: num(d.paca) > 1 ? num(d.paca) : null, codigoPaca: d.codigoPaca || null, precioPaca: d.precioPaca ? leerPesos(d.precioPaca) : null,
+        paca: num(d.paca) > 1 ? num(d.paca) : null, codigoPaca: d.codigoPaca || null, fotoPaca: d.fotoPaca || null, precioPaca: d.precioPaca ? leerPesos(d.precioPaca) : null,
       }, producto ? 0 : num(d.stock), !producto && d.controla && num(d.stock) > 0 ? (d.venceInicial || null) : null);
       if (producto && d.contado.trim() !== '') {
         // el ajuste se calcula contra el stock de este celular: primero se trae lo último de la nube
@@ -282,7 +282,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
       <fieldset disabled={!editar} className="flex flex-col gap-3 p-3">
         {recuperado && (
           <div className="flex items-center gap-2 rounded-m bg-[#E8F1FA] p-3 text-[14px]" role="status">
-            <span className="flex-1">📝 Se recuperó lo que había llenado{guardado ? ` (${new Date(guardado.guardado).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })})` : ''}.</span>
+            <span className="flex-1">Se recuperó lo que había llenado{guardado ? ` (${new Date(guardado.guardado).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })})` : ''}.</span>
             <button type="button" className="min-h-10 font-semibold text-error" onClick={() => { setD(inicial); setRecuperado(false); borrarBorradorProducto(producto?.id ?? null); }}>Descartar</button>
           </div>
         )}
@@ -355,6 +355,14 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
             </div>
             <Campo etiqueta="Precio de la paca completa (opcional)" value={d.precioPaca ? pesos(leerPesos(d.precioPaca)) : ''} onChange={poner('precioPaca')} inputMode="numeric"
               nota={leerPesos(d.precio) > 0 ? `${d.paca} sueltas valen ${pesos(Math.round(num(d.paca) * leerPesos(d.precio)))}. Vacío = se cobra por unidad.` : undefined} />
+            <div className="flex flex-col gap-1" data-prueba="foto-paca">
+              <span className="text-[14px] font-semibold">Foto de la paca (opcional)</span>
+              <div className="flex items-center gap-3">
+                <FotoProducto foto={d.fotoPaca || null} respaldo={d.foto || null} tam={72} />
+                {editar && <FotoEditor foto={d.fotoPaca} de="de la paca" alCambiar={(fotoPaca) => setD((x) => ({ ...x, fotoPaca }))} alError={setError} />}
+              </div>
+              {!d.fotoPaca && <span className="text-[13px] text-suave">Sin foto de la paca se muestra la de la unidad.</span>}
+            </div>
           </>}
         </Tarjeta>
         <Tarjeta className="flex flex-col gap-3">

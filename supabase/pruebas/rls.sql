@@ -437,5 +437,18 @@ select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '700
   'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
 select pg_temp.igual((select x ->> 'cod_proveedor' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), '{"p1":{"c":"778631","u":25}}', 'una app vieja no borra el código del proveedor');
 
+
+-- 25. Foto de la paca: la tendera también la guarda, y una app vieja (sin la columna) no la borra
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000cc',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-10', 'nombre', 'Azúcar Riopaila', 'unidad', 'UND', 'precio_venta', 4500,
+  'paca', 25, 'foto_paca', 'data:paca', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select x ->> 'foto_paca' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), 'data:paca', 'la tendera guarda la foto de la paca');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000cc',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-11', 'nombre', 'Azúcar Riopaila 1 Kg', 'unidad', 'UND', 'precio_venta', 4500,
+  'paca', 25, 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select x ->> 'foto_paca' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), 'data:paca', 'una app vieja no borra la foto de la paca');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

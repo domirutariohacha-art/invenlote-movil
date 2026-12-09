@@ -8,7 +8,9 @@ import { detalleFallo, puedeQuitarFondo, quitarFondo, usarEstadoHerramienta } fr
 
 const textoError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function FotoEditor({ foto, alCambiar, alError }: { foto: string; alCambiar: (foto: string) => void; alError: (m: string) => void }) {
+/** `de` distingue otra foto en la misma pantalla (por ejemplo «de la paca»). */
+export function FotoEditor({ foto, alCambiar, alError, de = '' }: { foto: string; alCambiar: (foto: string) => void; alError: (m: string) => void; de?: string }) {
+  const y = de ? ` ${de}` : '';
   const [pegando, setPegando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [sinFondo, setSinFondo] = useState<Imagen | null>(null);
@@ -27,16 +29,16 @@ export function FotoEditor({ foto, alCambiar, alError }: { foto: string; alCambi
   return (
     <div className="flex flex-1 flex-col gap-0.5">
       <button type="button" className={boton} disabled={ocupado} onClick={() => usar(desdeGaleria)}>
-        <IconoDR nombre="foto" tam={22} /> {foto ? 'Cambiar foto (galería)' : 'Escoger de la galería'}
+        <IconoDR nombre="foto" tam={22} /> {foto ? `Cambiar foto${y} (galería)` : `Escoger de la galería${y}`}
       </button>
       <button type="button" className={boton} disabled={ocupado} onClick={() => usar(desdeCamara)}>
-        <IconoDR nombre="foto" tam={22} /> Tomar foto
+        <IconoDR nombre="foto" tam={22} /> Tomar foto{y}
       </button>
       <button type="button" className={boton} disabled={ocupado} onClick={() => setPegando(true)}>
-        <IconoDR nombre="subir" tam={22} /> Pegar imagen o enlace
+        <IconoDR nombre="subir" tam={22} /> Pegar imagen o enlace{y}
       </button>
       {ocupado && <span className="text-[13px] text-suave">Preparando la foto…</span>}
-      {foto && !ocupado && <button type="button" className="min-h-9 text-left text-[14px] text-error" onClick={() => alCambiar('')}>Quitar foto</button>}
+      {foto && !ocupado && <button type="button" className="min-h-9 text-left text-[14px] text-error" onClick={() => alCambiar('')}>Quitar foto{y}</button>}
       {pegando && <HojaPegar alCerrar={() => setPegando(false)} alListo={(f) => { setPegando(false); recibir(f); }} />}
       {sinFondo && <HojaSinFondo imagen={sinFondo} alCerrar={() => setSinFondo(null)} alUsar={(f) => { setSinFondo(null); alCambiar(f); }} />}
     </div>

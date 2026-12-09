@@ -102,7 +102,7 @@ export function Conversacion({ mensajes, soyProveedor, alEnviar, alElegirFoto, v
                       <img src={m.foto} alt={`Foto de ${m.autor}`} className="block max-h-72 w-auto max-w-[240px] object-cover" />
                     </button>
                   )}
-                  {borrada && <p className={`text-[13px] italic ${mio ? 'text-white/80' : 'text-suave'}`}>📷 Foto (se borró a las 24 horas)</p>}
+                  {borrada && <p className={`text-[13px] italic ${mio ? 'text-white/80' : 'text-suave'}`}>Foto (se borró a las 24 horas)</p>}
                   {m.texto && <span className="whitespace-pre-wrap break-words font-texto text-[14.5px] leading-[19px]">{m.texto}</span>}
                   <span className={`relative top-[5px] float-right ml-2 inline-flex h-4 items-center gap-1 text-[11px] leading-none ${mio ? 'text-white/85' : 'text-suave'}`}>
                     {queda && <span>{queda} ·</span>}

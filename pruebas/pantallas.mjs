@@ -275,6 +275,14 @@ await pin(p, '1111');
 await p.getByRole('button', { name: 'Productos', exact: true }).click();
 await p.getByRole('button', { name: /Se acaban/ }).waitFor();
 await foto(p, '10_productos');
+// la paca tiene su propia foto (el paquete se ve distinto a la unidad)
+await p.getByLabel('Buscar', { exact: true }).fill('gaseosa');
+await p.getByRole('button', { name: /Gaseosa Postobón 1,5 L/ }).first().click();
+await p.locator('[data-prueba=foto-paca]').scrollIntoViewIfNeeded();
+await p.getByRole('button', { name: 'Escoger de la galería de la paca' }).waitFor();
+await foto(p, '10b_foto_paca');
+await p.getByRole('button', { name: 'Volver' }).click();
+await p.getByLabel('Buscar', { exact: true }).fill('');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 assert.equal(await p.getByText('Precio de compra (costo)').count(), 1);
 await foto(p, '11_producto_duena');

@@ -95,3 +95,21 @@ describe('cambio de alertas', () => {
     expect(minimoSugerido(6.5)).toBe(7);
   });
 });
+
+describe('foto de la paca', () => {
+  it('se guarda aparte, se puede quitar, y se borra si deja de venir en paca', async () => {
+    const t2 = await tiendaPrueba();
+    const p = await guardarProducto(t2.db, t2.dueno, { nombre: 'Oreo', precioVenta: 1300, foto: 'data:u', paca: 12, fotoPaca: 'data:p' });
+    expect((await buscarProducto(t2.db, t2.dueno, p.id)).fotoPaca).toBe('data:p');
+    // editar sin tocar la foto de la paca la deja como estaba
+    await guardarProducto(t2.db, t2.dueno, { ...(await buscarProducto(t2.db, t2.dueno, p.id)), fotoPaca: undefined, precioVenta: 1400 });
+    expect((await buscarProducto(t2.db, t2.dueno, p.id)).fotoPaca).toBe('data:p');
+    // quitar las fotos
+    await guardarProducto(t2.db, t2.dueno, { ...(await buscarProducto(t2.db, t2.dueno, p.id)), foto: null, fotoPaca: null });
+    const q = await buscarProducto(t2.db, t2.dueno, p.id);
+    expect([q.foto, q.fotoPaca]).toEqual([null, null]);
+    await guardarProducto(t2.db, t2.dueno, { ...q, fotoPaca: 'data:p2' });
+    await guardarProducto(t2.db, t2.dueno, { ...(await buscarProducto(t2.db, t2.dueno, p.id)), paca: null });
+    expect((await buscarProducto(t2.db, t2.dueno, p.id)).fotoPaca).toBeNull();
+  });
+});

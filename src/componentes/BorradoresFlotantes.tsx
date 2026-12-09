@@ -32,7 +32,7 @@ export function BorradoresFlotantes({ irA }: { irA: (r: 'productos' | 'compra') 
       )}
       <div className="flex items-center gap-1 rounded-full bg-azul pl-1 text-white shadow-[0_3px_10px_rgba(0,0,0,.25)]" data-prueba="borrador-flotante">
         <button className="min-h-12 max-w-64 truncate px-3 text-[14px] font-semibold" onClick={() => (lista.length === 1 ? seguir(lista[0]) : setVer(!ver))}>
-          📝 {lista.length === 1 ? texto(lista[0]) : `${lista.length} cosas a medias`}
+          {lista.length === 1 ? texto(lista[0]) : `${lista.length} cosas a medias`}
         </button>
         {lista.length === 1 && (
           <button className="grid h-12 w-11 place-items-center text-white/80" aria-label={`Descartar ${lista[0].titulo}`} onClick={() => quitar(lista[0])}>✕</button>

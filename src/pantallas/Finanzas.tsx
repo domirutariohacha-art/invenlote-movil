@@ -184,7 +184,7 @@ function Familia({ f, alCambiarTope }: { f: ResumenFamilia; alCambiarTope: () =>
   return (
     <Tarjeta>
       <TituloSeccion>La familia</TituloSeccion>
-      {f.avisos.map((a) => <p key={a} className="mb-1 text-[14px] font-semibold text-aviso">⚠ {a}</p>)}
+      {f.avisos.map((a) => <p key={a} className="mb-1 text-[14px] font-semibold text-aviso">{a}</p>)}
       <div className="flex items-end justify-between">
         <span className="text-[14px] text-suave">Se llevó este mes</span>
         <span className="font-titulo text-[22px] font-bold" data-prueba="familia-usado">{pesos(f.usado)}</span>

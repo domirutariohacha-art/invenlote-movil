@@ -201,7 +201,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         )}
         {!texto.trim() && (alertas.agotados > 0 || alertas.seAcaban > 0) && (
           <button onClick={() => irA('faltantes')} className="mt-2 flex min-h-10 w-full items-center gap-2 rounded-m bg-white px-3 text-left text-[13px] font-semibold text-aviso">
-            ⚠ {[alertas.seAcaban > 0 && `${alertas.seAcaban} se están acabando`, alertas.agotados > 0 && `${alertas.agotados} agotados`].filter(Boolean).join(' · ')}
+            {[alertas.seAcaban > 0 && `${alertas.seAcaban} se están acabando`, alertas.agotados > 0 && `${alertas.agotados} agotados`].filter(Boolean).join(' · ')}
             <span className="ml-auto text-azul">Ver ›</span>
           </button>
         )}

@@ -268,7 +268,7 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
         <Tarjeta className="flex flex-col gap-1 text-[14px]">
           <p>{forma === 'CREDITO' ? 'A crédito con el proveedor' : `De contado · ${medio === 'TRANSFERENCIA' ? 'transferencia' : 'efectivo del cajón'}`}</p>
           {subieron > 0 && <p className="font-semibold text-aviso">↑ {subieron} producto{subieron === 1 ? '' : 's'} subió de costo</p>}
-          {pierden > 0 && <p className="font-semibold text-error">⚠ {pierden} producto{pierden === 1 ? '' : 's'} queda{pierden === 1 ? '' : 'n'} vendiéndose por debajo del costo</p>}
+          {pierden > 0 && <p className="font-semibold text-error">{pierden} producto{pierden === 1 ? '' : 's'} queda{pierden === 1 ? '' : 'n'} vendiéndose por debajo del costo</p>}
         </Tarjeta>
         {!yaContada && lineas.some((l) => l.quedaban?.trim()) && (() => {
           const v = lineas.reduce((acc, l) => { const p = prod(l.productoId); if (!p || !l.quedaban?.trim()) return acc;
@@ -344,7 +344,7 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
           return (
             <div key={i} data-prueba="linea-compra"><Tarjeta className="flex flex-col gap-2">
               <div className="flex items-center gap-3">
-                <FotoProducto foto={p?.foto ?? null} respaldo={p?.fotoCategoria} tam={56} />
+                <FotoProducto foto={(l.porPaca && p?.fotoPaca) || (p?.foto ?? null)} respaldo={p?.fotoCategoria} tam={56} />
                 <span className="min-w-0 flex-1 font-semibold">{l.nombre}</span>
                 <button aria-label={`Quitar ${l.nombre}`} className="grid h-10 w-10 place-items-center text-suave"
                   onClick={() => setLineas(lineas.filter((_, j) => j !== i))}><IcoX tam={20} /></button>

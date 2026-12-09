@@ -21,4 +21,4 @@ export function demoLeer(soyProveedor: boolean, desde: string | null): MensajeSo
 }
 export const demoSinLeer = (soyProveedor: boolean) => lista.filter((m) => m.de_proveedor !== soyProveedor && !m.leido).length;
 export const demoLista = () => [{ tienda_id: demoTienda.id, tienda: demoTienda.nombre, sin_leer: demoSinLeer(true),
-  ultimo: lista.at(-1)?.creado ?? null, ultimo_texto: lista.at(-1)?.texto || '📷 Foto' }];
+  ultimo: lista.at(-1)?.creado ?? null, ultimo_texto: lista.at(-1)?.texto || 'Foto' }];

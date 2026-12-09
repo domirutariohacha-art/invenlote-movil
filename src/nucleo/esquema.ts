@@ -142,6 +142,10 @@ const MIGRACIONES: string[] = [
   `
   ALTER TABLE productos ADD COLUMN cod_proveedor TEXT;
   `,
+  // Foto de la paca (el paquete se ve distinto a la unidad)
+  `
+  ALTER TABLE productos ADD COLUMN foto_paca TEXT;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */
