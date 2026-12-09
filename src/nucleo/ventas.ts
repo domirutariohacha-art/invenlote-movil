@@ -102,8 +102,13 @@ export function primeroQueNoAlcanza(carrito: Carrito, hayDe: (productoId: string
 export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: Carrito, pagos: Pago[],
   clienteId: string | null = null): Promise<Venta> {
   if (carrito.vacio()) throw new Error('No hay productos en la venta');
-  const [turno] = await db.consultar('select 1 from turnos where id = ? and usuario_id = ? and cerrado is null', [turnoId, quien.id]);
+  // se vende en el turno propio; la administradora también puede vender en la caja que tenga abierta otra persona
+  // (la venta queda a su nombre, pero la plata se suma a esa caja y así cuadra al cerrar)
+  const [turno] = await db.consultar<{ usuario_id: string; cerrado: string | null }>(
+    'select usuario_id, cerrado from turnos where id = ? and borrado = 0', [turnoId]);
   if (!turno) throw new Error('Abra el turno para vender');
+  if (turno.cerrado) throw new Error('Esa caja ya se cerró. Vuelva a entrar a Vender.');
+  if (turno.usuario_id !== quien.id && quien.rol !== 'ADMIN') throw new Error('Solo puede vender en su propia caja');
   const total = carrito.total();
   const vu = vueltas(total, pagos);
   const fiado = pagos.filter((p) => p.medio === 'FIADO').reduce((s, p) => s + p.valor, 0);

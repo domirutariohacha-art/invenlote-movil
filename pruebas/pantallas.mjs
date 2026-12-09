@@ -743,9 +743,21 @@ await p.getByRole('button', { name: 'Menú', exact: true }).click();
 await p.getByRole('button', { name: 'Cambiar de persona' }).click();
 await p.getByRole('button', { name: /Temistocle/ }).click();
 await pin(p, '1111');
+// sin abrir turno, la administradora vende y la plata entra a la caja de Ana
+await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Vender' }).click();
+await p.locator('[data-prueba=caja-de-otra]').getByText('caja de Ana').waitFor();
+await p.getByLabel('Buscar producto').fill('arr');
+await p.getByRole('button', { name: /Arroz Diana/ }).click();
+await foto(p, '35a_vender_en_caja_de_ana');
+await p.getByRole('button', { name: 'Cobrar', exact: true }).click();
+await p.getByRole('button', { name: '$ 10 mil' }).click();
+await p.getByRole('button', { name: 'Cobrar $ 2.500' }).click();
+await p.locator('[data-prueba=vueltas]').waitFor();
+await p.getByRole('button', { name: 'Nueva venta' }).click();
 await p.getByRole('navigation', { name: 'Menú de abajo' }).getByRole('button', { name: 'Caja' }).click();
 await p.locator('[data-prueba=turno-de-otro]').filter({ hasText: 'Ana' }).getByRole('button', { name: 'Cerrar' }).click();
-await p.getByLabel('Efectivo contado del turno').fill('50000');
+await p.getByText('$ 52.500').first().waitFor(); // la base de Ana + la venta de la administradora
+await p.getByLabel('Efectivo contado del turno').fill('52500');
 await foto(p, '35_cerrar_turno_de_otra');
 await p.getByRole('button', { name: 'Cerrar el turno de Ana' }).click();
 await p.getByText(/Turno de Ana cerrado\. La caja cuadró/).waitFor();

@@ -90,3 +90,26 @@ describe('aviso de ventas sin enviar', () => {
     expect(await ventasSinEnviar(t.db, en7h)).toBeNull(); // ya se enviaron
   });
 });
+
+describe('vender en la caja de la cajera', () => {
+  it('la administradora vende en la caja abierta de la cajera: la venta queda a su nombre y la caja cuadra', async () => {
+    const tu = await abrirTurno(t.db, t.cajera, 50000);
+    const c = new Carrito();
+    c.agregar(p, 2);
+    const v = await cobrar(t.db, t.dueno, tu.id, c, [{ medio: 'EFECTIVO', valor: 20000 }]);
+    const [f] = await t.db.consultar<{ usuario_id: string; turno_id: string }>('select usuario_id, turno_id from ventas where id = ?', [v.id]);
+    expect(f).toEqual({ usuario_id: t.dueno.id, turno_id: tu.id });
+    expect((await resumenTurno(t.db, tu.id)).efectivoEsperado).toBe(70000);
+    expect((await cerrarTurno(t.db, t.cajera, tu.id, 70000)).diferencia).toBe(0);
+    // cerrada la caja, ya no se puede vender en ella
+    const c2 = new Carrito();
+    c2.agregar(p, 1);
+    await expect(cobrar(t.db, t.dueno, tu.id, c2, [{ medio: 'EFECTIVO', valor: 10000 }])).rejects.toThrow('Esa caja ya se cerró');
+  });
+  it('la cajera no puede vender en la caja de otra persona', async () => {
+    const delDueno = await abrirTurno(t.db, t.dueno, 0);
+    const c = new Carrito();
+    c.agregar(p, 1);
+    await expect(cobrar(t.db, t.cajera, delDueno.id, c, [{ medio: 'EFECTIVO', valor: 10000 }])).rejects.toThrow('Solo puede vender en su propia caja');
+  });
+});

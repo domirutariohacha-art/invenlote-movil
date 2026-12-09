@@ -126,6 +126,9 @@ export default function Turno() {
         {!turno ? (
           <Tarjeta className="flex flex-col gap-3">
             <TituloSeccion>Abrir turno</TituloSeccion>
+            {deOtros.length > 0 && (
+              <Mensaje tipo="info">No necesita abrir turno para vender: {deOtros.length === 1 ? `la venta entra a la caja de ${deOtros[0].nombre}` : 'escoge en qué caja abierta entra la venta'}. Abra uno solo si va a manejar una caja aparte.</Mensaje>
+            )}
             <p className="text-[14px] text-suave">¿Con cuánta plata empieza la caja (la base para dar vueltas)?</p>
             <input aria-label="Base" value={valor ? pesos(valor) : ''} placeholder="$ 0" inputMode="numeric"
               onChange={(e) => setValor(leerPesos(e.target.value))} className={campoPesos} />

@@ -13,7 +13,7 @@ import { granelPorCantidad, leerCantidad } from '../nucleo/granel';
 import type { Producto } from '../nucleo/productos';
 import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
 import { Permiso, puede } from '../nucleo/permisos';
-import { turnoAbierto, type Turno } from '../nucleo/turnos';
+import { turnoAbierto, turnosAbiertosDeOtros, type Turno, type TurnoDeOtro } from '../nucleo/turnos';
 import { hayEscaner } from '../plataforma/escaner';
 import { EscanerSeguido } from './EscanerSeguido';
 import { rapidosSinCodigo } from '../nucleo/reportes';
@@ -59,8 +59,20 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   useEffect(() => { rapidosSinCodigo(db, 10).then(setRapidos).catch(() => {}); }, [db, catalogo]);
   const conCamara = hayEscaner() || (import.meta.env.DEV && location.search.includes('demo')); // en pruebas se muestra igual
 
+  /** Sin turno propio, la administradora vende en la caja que tenga abierta otra persona (si hay varias, escoge). */
+  const [cajas, setCajas] = useState<TurnoDeOtro[]>([]);
+  const [deOtra, setDeOtra] = useState<TurnoDeOtro | null>(null);
+  async function buscarCaja() {
+    const propio = await turnoAbierto(db, usuario);
+    if (propio) { setDeOtra(null); setCajas([]); setTurno(propio); return; }
+    const otras = await turnosAbiertosDeOtros(db, usuario);
+    setCajas(otras);
+    if (otras.length === 1) { setDeOtra(otras[0]); setTurno(otras[0]); return; }
+    setDeOtra(null);
+    setTurno(null);
+  }
   useEffect(() => {
-    turnoAbierto(db, usuario).then(setTurno);
+    void buscarCaja();
     leerCarritoActual(db).then(setCarrito); // si la app se cerró a mitad de una venta, se recupera
   }, [db, usuario]);
 
@@ -132,6 +144,22 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     }
   }
 
+  if (turno === null && cajas.length > 1) {
+    return (
+      <>
+        <Cabecera titulo="Vender" />
+        <div className="p-4">
+          <Tarjeta className="flex flex-col gap-3">
+            <p className="font-titulo text-[16px] font-semibold">¿En qué caja entra la plata?</p>
+            <p className="text-[14px] text-suave">Hay varias cajas abiertas. La venta queda a su nombre y se suma a la caja que escoja.</p>
+            {cajas.map((c) => (
+              <Boton key={c.id} variante="secundario" ancho onClick={() => { setDeOtra(c); setTurno(c); }}>Caja de {c.nombre}</Boton>
+            ))}
+          </Tarjeta>
+        </div>
+      </>
+    );
+  }
   if (turno === null) {
     return (
       <>
@@ -140,7 +168,11 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <Tarjeta className="flex flex-col gap-3">
             <p className="font-titulo text-[16px] font-semibold">Primero abra su turno</p>
             <p className="text-[14px] text-suave">Así al final del día se sabe cuánta plata debe haber en la caja.</p>
+            {usuario.rol === 'ADMIN' && (
+              <p className="text-[14px] text-suave">Si la cajera ya abrió la caja en su celular, sincronice este celular y la venta entrará en la caja de ella.</p>
+            )}
             <Boton variante="principal" onClick={() => irA('turno')}>Ir a abrir el turno</Boton>
+            {usuario.rol === 'ADMIN' && <Boton variante="texto" onClick={() => irA('nube')}>Sincronizar</Boton>}
           </Tarjeta>
         </div>
       </>
@@ -151,6 +183,12 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     <div className="flex min-h-full flex-col">
       <Cabecera titulo="Vender" />
       <div className="px-3 pt-3 empty:hidden"><AvisoSinEnviar /></div>
+      {deOtra && (
+        <p className="mx-3 mt-3 flex items-center gap-2 rounded-m bg-[#E8F1FA] px-3 py-2 text-[14px]" data-prueba="caja-de-otra">
+          <span className="flex-1">La plata entra a la <b>caja de {deOtra.nombre}</b>. La venta queda a su nombre.</span>
+          {cajas.length > 1 && <button className="min-h-10 font-semibold text-azul" onClick={() => { setDeOtra(null); setTurno(null); }}>Cambiar</button>}
+        </p>
+      )}
       <div className="sticky top-14 z-[5] bg-fondo px-3 pt-3">
         <div className="flex gap-2">
           <div className="relative flex-1">
