@@ -99,8 +99,19 @@ export function primeroQueNoAlcanza(carrito: Carrito, hayDe: (productoId: string
   return null;
 }
 
+export interface OpcionesCobro {
+  /** Id fijo para la venta (un pedido de la familia se vuelve venta con su mismo id: así nunca queda dos veces). */
+  id?: string;
+  /** Lo que ya se llevaron se registra aunque el inventario diga que no hay (el inventario estaba mal). */
+  sinRevisarStock?: boolean;
+  /** El cupo ya lo revisó la nube al registrar el pedido. */
+  sinRevisarCupo?: boolean;
+  /** No vaciar la venta que se está armando en la pantalla (el pedido se registra por debajo). */
+  noTocarCarrito?: boolean;
+}
+
 export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: Carrito, pagos: Pago[],
-  clienteId: string | null = null): Promise<Venta> {
+  clienteId: string | null = null, op: OpcionesCobro = {}): Promise<Venta> {
   if (carrito.vacio()) throw new Error('No hay productos en la venta');
   // se vende en el turno propio; la administradora también puede vender en la caja que tenga abierta otra persona
   // (la venta queda a su nombre, pero la plata se suma a esa caja y así cuadra al cerrar)
@@ -119,11 +130,11 @@ export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: C
     // no se vende lo que no hay: se revisa contra el inventario de ahora (pudo venderse lo último en otra venta)
     const hay = new Map<string, number>();
     for (const id of new Set(carrito.lineas.map((l) => l.productoId))) hay.set(id, await stockDe(db, id));
-    const falta = primeroQueNoAlcanza(carrito, (id) => hay.get(id));
+    const falta = op.sinRevisarStock ? null : primeroQueNoAlcanza(carrito, (id) => hay.get(id));
     if (falta) throw new Error(falta);
-    if (fiado > 0) await revisarCupo(db, clienteId!, fiado);
+    if (fiado > 0 && !op.sinRevisarCupo) await revisarCupo(db, clienteId!, fiado);
     const v: Venta = {
-      id: nuevoId(), numero: await siguienteNumero(db), turnoId, usuarioId: quien.id, fecha: t, total,
+      id: op.id ?? nuevoId(), numero: await siguienteNumero(db), turnoId, usuarioId: quien.id, fecha: t, total,
       recibido: pagos.reduce((s, p) => s + p.valor, 0), vueltas: vu,
     };
     const descuento = carrito.lineas.reduce((s, l) => s + l.descuento, 0);
@@ -152,7 +163,7 @@ export async function cobrar(db: Db, quien: Usuario, turnoId: string, carrito: C
       await db.ejecutar('insert into venta_pagos (id, tienda_id, creado, cambiado, venta_id, medio, valor) values (?, ?, ?, ?, ?, ?, ?)',
         [nuevoId(), tienda, t, t, v.id, p.medio, p.valor]);
     }
-    await guardarAjuste(db, 'carrito_actual', '[]');
+    if (!op.noTocarCarrito) await guardarAjuste(db, 'carrito_actual', '[]');
     return v;
   });
 }

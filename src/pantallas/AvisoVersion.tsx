@@ -1,11 +1,11 @@
 // «Hay una versión nueva»: la app revisa sola (al abrir y cada 6 horas) y se actualiza desde el mismo celular.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useSyncExternalStore } from 'react';
 import { Boton, Hoja, Mensaje } from '../componentes/ui';
 import { ProgresoNube } from '../componentes/ProgresoNube';
 import { megas } from '../nucleo/actualizar';
 import { buscarVersionNueva, descargarEInstalar, estadoActualizacion, puedeActualizarse, usarActualizacion, versionInstalada } from '../plataforma/actualizar';
 import { sincronizarAhora } from './sincronizarAhora';
-import { useApp } from './contexto';
+import { Contexto } from './contexto';
 
 const CADA = 3600_000; // una vez por hora (si falla, se reintenta a los 10 minutos)
 const REINTENTO = 10 * 60_000;
@@ -31,9 +31,12 @@ async function revisar(forzar = false) {
   if (nueva) ponerVisible(true);
 }
 
-/** Va dentro de la app: revisa sola y muestra la hoja cuando hay versión nueva. */
-export function AvisoVersion() {
-  const { db, usuario } = useApp();
+/**
+ * Va dentro de la app: revisa sola y muestra la hoja cuando hay versión nueva.
+ * En el celular de familia (sin tienda ni usuario) recibe `antes`: lo que se envía antes de actualizar.
+ */
+export function AvisoVersion({ antes }: { antes?: () => Promise<unknown> }) {
+  const ctx = useContext(Contexto);
   const e = usarActualizacion();
   const ver = usarVisible();
   const enviando = usarPreparando();
@@ -53,7 +56,7 @@ export function AvisoVersion() {
     ponerPreparando(true);
     try {
       // primero se envía a la nube lo que haya en el celular: así nada se pierde aunque algo salga mal
-      try { await sincronizarAhora(db, undefined, usuario); } catch {
+      try { await (antes ? antes() : ctx ? sincronizarAhora(ctx.db, undefined, ctx.usuario) : Promise.resolve()); } catch {
         if (!window.confirm('No se pudo enviar a la nube lo de este celular (¿hay internet?). Lo guardado queda en el celular igual. ¿Actualizar de todos modos?')) return;
       }
     } finally { ponerPreparando(false); }

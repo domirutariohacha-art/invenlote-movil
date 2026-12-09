@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ModoFamilia from './pantallas/ModoFamilia';
+import { esCelularDeFamilia } from './nucleo/modoFamilia';
+import { enviarColaFamilia } from './plataforma/modoFamilia';
 import type { Db } from './nucleo/db';
 import { migrar } from './nucleo/esquema';
 import { datosTienda, estadoCelular, olvidarSesion, recordarSesion, sesionAbierta, type DatosTienda } from './nucleo/sesion';
@@ -26,7 +29,7 @@ import { AvisoVersion } from './pantallas/AvisoVersion';
 import { Permiso, puede } from './nucleo/permisos';
 import { Cubo, Mensaje } from './componentes/ui';
 
-type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino }
+type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino } | { cual: 'familia' }
   | { cual: 'pin'; tienda: DatosTienda } | { cual: 'dentro'; tienda: DatosTienda; usuario: Usuario };
 
 export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Promise<Db> }) {
@@ -38,6 +41,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
 
   const revisar = useCallback(async (base: Db) => {
     if ((await estadoCelular(base)) === 'NUEVO') return setFase({ cual: 'nuevo' });
+    if (await esCelularDeFamilia(base)) return setFase({ cual: 'familia' }); // el celular del hijo, el papá…: solo «me llevé esto»
     const tienda = (await datosTienda(base))!;
     // Android pudo cerrar la app para ahorrar batería: si la persona la estaba usando hace poco, sigue adentro
     const u = await sesionAbierta(base);
@@ -103,6 +107,8 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     if (fase.camino === 'codigo') return <Vincular db={db} alVolver={volver} alTerminar={listo} />;
     return <Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />;
   }
+
+  if (fase.cual === 'familia') return <><ModoFamilia db={db} alSalir={listo} /><AvisoVersion antes={() => enviarColaFamilia(db)} /></>;
 
   const recargarCatalogo = async (u: Usuario) => setCatalogo(new Catalogo(await listarProductos(db, u, true)));
 

@@ -155,6 +155,16 @@ const MIGRACIONES: string[] = [
   CREATE INDEX catalogo_comun_paca ON catalogo_comun (codigo_paca);
   CREATE INDEX catalogo_comun_actualizado ON catalogo_comun (actualizado, codigo);
   `,
+  // Modo familia: qué puede escoger cada persona; y, en el celular de familia, los productos (sin costos) y lo que falta enviar
+  `
+  ALTER TABLE clientes ADD COLUMN familia_opciones TEXT DEFAULT 'PAGADO,FIADO,CASA';
+  CREATE TABLE familia_productos (
+    id TEXT PRIMARY KEY, nombre TEXT NOT NULL, codigo TEXT, codigo_paca TEXT, paca REAL, precio_venta INTEGER NOT NULL,
+    precio_paca INTEGER, unidad TEXT NOT NULL DEFAULT 'UND', foto TEXT, activo INTEGER NOT NULL DEFAULT 1,
+    borrado INTEGER NOT NULL DEFAULT 0, cambiado TEXT NOT NULL
+  );
+  CREATE TABLE familia_cola (id TEXT PRIMARY KEY, datos TEXT NOT NULL, creado TEXT NOT NULL, error TEXT);
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

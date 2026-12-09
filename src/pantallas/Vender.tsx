@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PagosFamilia } from '../componentes/PagosFamilia';
 import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
@@ -182,7 +183,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   return (
     <div className="flex min-h-full flex-col">
       <Cabecera titulo="Vender" />
-      <div className="px-3 pt-3 empty:hidden"><AvisoSinEnviar /></div>
+      <div className="flex flex-col gap-2 px-3 pt-3 empty:hidden"><AvisoSinEnviar /><PagosFamilia /></div>
       {deOtra && (
         <p className="mx-3 mt-3 flex items-center gap-2 rounded-m bg-[#E8F1FA] px-3 py-2 text-[14px]" data-prueba="caja-de-otra">
           <span className="flex-1">La plata entra a la <b>caja de {deOtra.nombre}</b>. La venta queda a su nombre.</span>

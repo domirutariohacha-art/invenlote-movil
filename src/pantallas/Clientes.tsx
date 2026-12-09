@@ -11,6 +11,10 @@ import { leerPesos, pesos, verPesos } from '../nucleo/pesos';
 import { MEDIOS_VISIBLES, type Medio } from '../nucleo/ventas';
 import { turnoAbierto } from '../nucleo/turnos';
 import { textoError, useApp } from './contexto';
+import QRCode from 'qrcode';
+import { FORMAS_FAMILIA, type FormaFamilia } from '../nucleo/clientes';
+import { TEXTO_FORMA, type PedidoFamilia } from '../nucleo/modoFamilia';
+import { celularesFamilia, desvincularFamilia, generarCodigoFamilia, historialFamilia } from '../plataforma/modoFamilia';
 import { HojaComprobante, HojaCuenta } from './Documentos';
 import { fechaConHora } from '../nucleo/fechas';
 import { ahora, dia } from '../nucleo/tiempo';
@@ -94,7 +98,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const [recibo, setRecibo] = useState<string | null>(null);
   const [cuenta, setCuenta] = useState(false);
   const hoy = dia(ahora());
-  const [d, setD] = useState({ nombre: '', celular: '', documento: '', cupo: '', familia: false });
+  const [d, setD] = useState<{ nombre: string; celular: string; documento: string; cupo: string; familia: boolean; opciones: FormaFamilia[] }>({ nombre: '', celular: '', documento: '', cupo: '', familia: false, opciones: FORMAS_FAMILIA });
   const [editando, setEditando] = useState(id === null);
   const [abonando, setAbonando] = useState<'abono' | 'correccion' | null>(null);
   const [error, setError] = useState('');
@@ -102,7 +106,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   const leer = async (cid: string) => {
     const x = await buscarCliente(db, cid);
     setC(x);
-    setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo), familia: !!x.familia });
+    setD({ nombre: x.nombre, celular: x.celular ?? '', documento: x.documento ?? '', cupo: String(x.cupo), familia: !!x.familia, opciones: x.familiaOpciones ?? FORMAS_FAMILIA });
     setMovs(await movimientosCliente(db, cid));
     setResumen(await resumenCliente(db, cid, new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 7)));
     setLasCompras(await comprasCliente(db, cid, limite + 1));
@@ -112,7 +116,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
   async function guardar() {
     setError('');
     try {
-      const x = await guardarCliente(db, usuario, { id: c?.id, nombre: d.nombre, celular: d.celular, documento: d.documento, cupo: leerPesos(d.cupo), familia: d.familia });
+      const x = await guardarCliente(db, usuario, { id: c?.id, nombre: d.nombre, celular: d.celular, documento: d.documento, cupo: leerPesos(d.cupo), familia: d.familia, familiaOpciones: d.opciones });
       avisar('Cliente guardado');
       setEditando(false);
       await leer(x.id);
@@ -125,6 +129,7 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
     <div className="min-h-full bg-fondo">
       <Barra titulo={c?.nombre ?? 'Nuevo cliente'} alVolver={alVolver} />
       <div className="flex flex-col gap-3 p-3">
+        {c && !editando && c.familia && ponerCupo && <CelularDeFamilia cliente={c} />}
         {c && !editando && (
           <Tarjeta className="flex flex-col gap-2">
             <div className="flex items-end justify-between">
@@ -153,6 +158,19 @@ function FichaCliente({ id, alVolver }: { id: string | null; alVolver: () => voi
                 <input type="checkbox" checked={d.familia} onChange={(e) => setD({ ...d, familia: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
                 <span>Es de la familia de la dueña<span className="block text-[13px] text-suave">Sus compras, su fiado y la plata que saque de la caja se ven aparte en Finanzas.</span></span>
               </label>
+            )}
+            {ponerCupo && d.familia && (
+              <fieldset className="flex flex-col gap-1 rounded-m border border-linea p-3">
+                <legend className="px-1 text-[13px] font-semibold text-suave">Desde su celular de familia puede escoger</legend>
+                {FORMAS_FAMILIA.map((f) => (
+                  <label key={f} className="flex min-h-10 items-center gap-2">
+                    <input type="checkbox" checked={d.opciones.includes(f)} className="h-5 w-5 accent-azul"
+                      onChange={(e) => setD({ ...d, opciones: e.target.checked ? FORMAS_FAMILIA.filter((x) => x === f || d.opciones.includes(x)) : d.opciones.filter((x) => x !== f) })} />
+                    <span>{TEXTO_FORMA[f]}</span>
+                  </label>
+                ))}
+                <span className="text-[12.5px] text-suave">Si le fían, se respeta el cupo de fiado (con cupo 0 no tiene tope desde su celular).</span>
+              </fieldset>
             )}
             {error && <Mensaje tipo="error">{error}</Mensaje>}
             <Boton variante="principal" ancho onClick={guardar}>Guardar</Boton>
@@ -344,5 +362,68 @@ export function EscogerCliente({ alEscoger, alCerrar, titulo = '¿A quién se le
       )}
       {error && <Mensaje tipo="error">{error}</Mensaje>}
     </Hoja>
+  );
+}
+
+/** La dueña: el celular de familia de esta persona (código para vincularlo, quitarle el acceso) y lo que se ha llevado este mes. */
+function CelularDeFamilia({ cliente }: { cliente: ClienteConSaldo }) {
+  const [codigo, setCodigo] = useState<{ c: string; qr: string } | null>(null);
+  const [celulares, setCelulares] = useState<{ uid: string; nombre_celular: string }[] | null>(null);
+  const [mes, setMes] = useState<PedidoFamilia[] | null>(null);
+  const [error, setError] = useState('');
+  const leer = async () => {
+    try {
+      setCelulares((await celularesFamilia()).filter((x) => x.cliente_id === cliente.id));
+      const inicio = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 8) + '01T05:00:00Z'; // primero del mes, hora de Colombia
+      setMes((await historialFamilia(inicio)).filter((p) => p.cliente_id === cliente.id));
+    } catch (e) { setError(textoError(e)); }
+  };
+  useEffect(() => { void leer(); }, [cliente.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function generar() {
+    setError('');
+    try {
+      const c = await generarCodigoFamilia(cliente.id);
+      setCodigo({ c, qr: await QRCode.toDataURL(c, { margin: 1, width: 240, color: { dark: '#1F2933', light: '#FFFFFF' } }) });
+    } catch (e) { setError(textoError(e)); }
+  }
+  async function quitar(uid: string, nombre: string) {
+    if (!window.confirm(`¿Quitarle el acceso a «${nombre || 'su celular'}»? Ya no podrá registrar lo que se lleva.`)) return;
+    try { await desvincularFamilia(uid); await leer(); } catch (e) { setError(textoError(e)); }
+  }
+  const hechos = (mes ?? []).filter((p) => p.estado === 'HECHO');
+  const suma = (f: FormaFamilia) => hechos.filter((p) => p.forma === f).reduce((s, p) => s + p.total, 0);
+  return (
+    <Tarjeta className="flex flex-col gap-3">
+      <TituloSeccion>Su celular de familia</TituloSeccion>
+      <p className="text-[13px] text-suave">Desde su celular registra lo que se lleva (escaneando) y entra solo a la caja abierta. No ve costos, ventas ni la plata de la caja.</p>
+      {codigo && (
+        <div className="flex flex-col items-center gap-1 text-center">
+          <img src={codigo.qr} alt={`Código QR ${codigo.c}`} width={180} height={180} />
+          <p className="font-titulo text-[30px] font-bold tracking-[.12em]">{codigo.c}</p>
+          <p className="text-[13px] text-suave">En su celular: InvenLote › «Me dieron un código». Sirve una vez y dura 15 minutos.</p>
+        </div>
+      )}
+      <Boton variante="secundario" ancho onClick={() => void generar()}>{codigo ? 'Generar otro código' : 'Código para su celular'}</Boton>
+      {celulares && celulares.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label="Celulares de familia">
+          {celulares.map((x) => (
+            <li key={x.uid} className="flex items-center justify-between gap-2 text-[14px]">
+              <span>{x.nombre_celular || 'Celular'}</span>
+              <button className="min-h-10 font-semibold text-error" onClick={() => void quitar(x.uid, x.nombre_celular)}>Quitar acceso</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mes && mes.length > 0 && (
+        <div className="border-t border-linea pt-2 text-[14px]" data-prueba="familia-mes">
+          <p className="font-semibold">Este mes desde su celular</p>
+          <p className="text-suave">Pagado {pesos(suma('PAGADO'))} · Fiado {pesos(suma('FIADO'))} · Para la casa {pesos(suma('CASA'))}</p>
+          {mes.filter((p) => p.estado === 'RECHAZADO').length > 0 && (
+            <p className="text-[13px] text-error">{mes.filter((p) => p.estado === 'RECHAZADO').length} no quedaron (por ejemplo, la cajera no recibió la plata).</p>
+          )}
+        </div>
+      )}
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+    </Tarjeta>
   );
 }

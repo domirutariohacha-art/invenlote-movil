@@ -6,6 +6,8 @@ import { escanear, hayEscaner } from '../plataforma/escaner';
 import { unirCelular } from '../nucleo/sesion';
 import type { Db } from '../nucleo/db';
 import { sincronizarAhora } from './sincronizarAhora';
+import { unirCelularFamilia } from '../nucleo/modoFamilia';
+import { bajarProductosFamilia } from '../plataforma/modoFamilia';
 
 /** Celular de una tendera: escribe o escanea el código que le dio la administradora. */
 export default function Vincular({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
@@ -35,6 +37,14 @@ export default function Vincular({ db, alVolver, alTerminar }: { db: Db; alVolve
         if (r.error) throw r.error;
       }
       const t = await nubeTienda.vincular(codigo, celular.trim() || 'Celular');
+      if (t.rol === 'FAMILIA') {
+        // celular de familia: queda atado a esa persona y solo baja los productos (sin costos)
+        await unirCelularFamilia(db, { tiendaId: t.tienda_id, tienda: t.tienda, clienteId: t.cliente_id ?? '', nombre: t.cliente ?? '' });
+        setPaso('Bajando los productos de la tienda…');
+        await bajarProductosFamilia(db).catch(() => 0);
+        alTerminar();
+        return;
+      }
       await unirCelular(db, { tiendaId: t.tienda_id, tienda: t.tienda, rol: t.rol });
       await sincronizarAhora(db, setPaso);
       alTerminar();

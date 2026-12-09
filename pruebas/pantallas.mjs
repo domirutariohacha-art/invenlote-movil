@@ -764,5 +764,26 @@ await p.getByText(/Turno de Ana cerrado\. La caja cuadró/).waitFor();
 assert.equal(await p.locator('[data-prueba=turno-de-otro]').count(), 0);
 await p.close();
 
+// celular de familia: una sola pantalla para registrar lo que se lleva; no ve nada más de la tienda
+p = await nueva();
+await p.goto(URL + '?demo=familia');
+await p.getByRole('heading', { name: 'Hola, Juan' }).waitFor();
+await p.locator('[data-prueba=debe]').getByText('$ 12.000').waitFor();
+assert.equal(await p.getByRole('button', { name: 'Menú', exact: true }).count(), 0, 'sin menú de la tienda');
+await p.getByLabel('Buscar producto').fill('arr');
+await p.getByRole('button', { name: /Arroz Diana/ }).click();
+await p.getByRole('button', { name: 'Una más de Arroz Diana 500 g' }).click();
+assert.equal(await p.locator('[data-prueba=total-familia]').textContent(), '$ 5.000');
+await p.getByRole('radio', { name: /Lo pago ahora/ }).click();
+await p.getByRole('radiogroup', { name: 'Cómo paga' }).getByRole('radio', { name: 'Nequi' }).waitFor();
+await p.getByRole('radio', { name: /Me lo fían/ }).click();
+await foto(p, '36_familia');
+await p.getByRole('button', { name: 'Listo, me lo llevo · $ 5.000' }).click();
+await p.getByText('Quedó registrado. Ya puede llevárselo.').waitFor();
+await p.locator('[data-prueba=pedido-familia]').getByText('Esperando a la caja').waitFor();
+await p.locator('[data-prueba=debe]').getByText('$ 17.000').waitFor(); // lo fiado que está por entrar ya cuenta
+await foto(p, '36b_familia_registrado');
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

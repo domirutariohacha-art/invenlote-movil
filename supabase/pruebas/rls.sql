@@ -496,5 +496,55 @@ reset role;
 select pg_temp.igual((select actualizado from public.catalogo_comun where codigo = '7702032120345') = '2026-01-01'::timestamptz, true, 'sin nada nuevo no cambia la fecha');
 set role authenticated;
 
+
+-- 29. Modo familia: el hijo registra desde su celular lo que se lleva; su celular no ve nada más de la tienda
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-00000000000f');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('clientes', jsonb_build_array(jsonb_build_object('id', '90000000-0000-0000-0000-000000000001', 'tienda_id', :'tienda_a',
+  'creado', 't', 'cambiado', '2026-12-09', 'nombre', 'Juan (hijo)', 'cupo', 30000, 'activo', 1, 'familia', 1,
+  'familia_opciones', 'FIADO,CASA', 'borrado', 0)));
+select pg_temp.debe_fallar($$select public.familia_generar_codigo('10000000-0000-0000-0000-000000000001')$$, 'no está marcada como de la familia');
+select public.familia_generar_codigo('90000000-0000-0000-0000-000000000001') as cod_familia \gset
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.familia_generar_codigo('90000000-0000-0000-0000-000000000001')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000f');
+select pg_temp.igual(public.vincular_celular(:'cod_familia', 'Celular de Juan') ->> 'rol', 'FAMILIA', 'el celular de Juan queda de familia');
+select pg_temp.debe_fallar($$select public.bajar('ventas', 0, 100)$$, 'no está vinculado');
+select pg_temp.debe_fallar($$select public.subir('productos', '[]'::jsonb)$$, 'no está vinculado');
+select pg_temp.igual(public.familia_yo() ->> 'nombre', 'Juan (hijo)', 'sabe quién es');
+select pg_temp.igual(public.familia_yo() -> 'opciones', '["FIADO", "CASA"]'::jsonb, 'solo las opciones que le dejó la dueña');
+select pg_temp.igual((select count(*) from jsonb_array_elements(public.familia_productos('', null, 300)) x where x ? 'costo')::int, 0, 'no ve costos');
+select pg_temp.igual((select (x ->> 'precio_venta')::int from jsonb_array_elements(public.familia_productos('', null, 300)) x
+  where x ->> 'id' = '10000000-0000-0000-0000-000000000001'), 2600, 've los precios');
+select pg_temp.debe_fallar($$select public.familia_pedir(gen_random_uuid(), '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":1}]', 'PAGADO', 'EFECTIVO')$$, 'no le dejó esa opción');
+select pg_temp.debe_fallar($$select public.familia_pedir(gen_random_uuid(), '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":13}]', 'FIADO')$$, 'Se pasa del cupo');
+select pg_temp.igual((public.familia_pedir('91000000-0000-0000-0000-000000000001',
+  '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":2,"precio_unit":1}]', 'FIADO') ->> 'total')::int, 5200, 'el precio lo pone la tienda');
+select pg_temp.igual((public.familia_pedir('91000000-0000-0000-0000-000000000001',
+  '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":2}]', 'FIADO') ->> 'total')::int, 5200, 'mandarlo otra vez no lo repite');
+select pg_temp.debe_fallar($$select public.familia_pedir(gen_random_uuid(), '[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":11}]', 'FIADO')$$, 'Se pasa del cupo');
+select pg_temp.igual(jsonb_array_length(public.familia_pendientes()), 0, 'el celular de familia no ve los pedidos de la tienda');
+-- la cajera lo atiende; si otro celular intenta, no lo logra
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual(jsonb_array_length(public.familia_pendientes()), 1, 'la caja ve el pedido');
+select pg_temp.igual(public.familia_pendientes() -> 0 ->> 'nombre', 'Juan (hijo)', 'con el nombre');
+select pg_temp.igual(public.familia_tomar('91000000-0000-0000-0000-000000000001') ->> 'estado', 'TOMADO', 'la cajera lo toma');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.familia_tomar('91000000-0000-0000-0000-000000000001'), null, 'otro celular no lo puede tomar');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.familia_resolver('91000000-0000-0000-0000-000000000001', 'HECHO', '91000000-0000-0000-0000-000000000001');
+select pg_temp.como('00000000-0000-0000-0000-00000000000f');
+select pg_temp.igual(public.familia_yo() -> 'pedidos' -> 0 ->> 'estado', 'HECHO', 'Juan ve que ya quedó');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.igual(jsonb_array_length(public.familia_pendientes()), 0, 'otra tienda no ve los pedidos');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(jsonb_array_length(public.familia_historial(now() - interval '1 day')), 1, 'la dueña ve lo que se llevó la familia');
+select pg_temp.igual(jsonb_array_length(public.familia_celulares_lista()), 1, 'y el celular de Juan');
+select public.familia_desvincular('00000000-0000-0000-0000-00000000000f');
+select pg_temp.como('00000000-0000-0000-0000-00000000000f');
+select pg_temp.debe_fallar($$select public.familia_yo()$$, 'ya no está vinculado');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

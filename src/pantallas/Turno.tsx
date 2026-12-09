@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import { PagosFamilia } from '../componentes/PagosFamilia';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { listarFamilia, registrarRetiro, type TipoRetiro } from '../nucleo/familia';
@@ -86,6 +87,7 @@ export default function Turno() {
       <Cabecera titulo="Turno" />
       <div className="flex flex-col gap-3 p-3">
         <AvisoSinEnviar />
+        <PagosFamilia />
         {(stock.agotados > 0 || stock.seAcaban > 0) && (
           <button onClick={() => irA('faltantes')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{[stock.seAcaban > 0 && `${stock.seAcaban} producto${stock.seAcaban === 1 ? '' : 's'} se están acabando`, stock.agotados > 0 && `${stock.agotados} agotado${stock.agotados === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>

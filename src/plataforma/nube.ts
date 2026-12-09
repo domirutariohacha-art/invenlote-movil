@@ -42,7 +42,7 @@ export const nubeTienda = {
   crearTienda: (nombre: string) => rpc<string>('crear_tienda', { p_nombre: nombre }),
   generarCodigo: (rol: 'ADMIN' | 'CAJERO') => rpc<string>('generar_codigo', { p_rol: rol }),
   async vincular(codigo: string, nombreCelular: string) {
-    const r = await rpc<{ ok: boolean; error?: string; tienda_id: string; rol: 'ADMIN' | 'CAJERO'; tienda: string }>(
+    const r = await rpc<{ ok: boolean; error?: string; tienda_id: string; rol: 'ADMIN' | 'CAJERO' | 'FAMILIA'; tienda: string; cliente_id?: string; cliente?: string }>(
       'vincular_celular', { p_codigo: codigo, p_nombre_celular: nombreCelular });
     if (!r.ok) throw new Error(r.error ?? 'No se pudo vincular');
     return r;

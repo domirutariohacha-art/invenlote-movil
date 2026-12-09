@@ -16,7 +16,14 @@ export interface Cliente {
   activo: boolean;
   /** Es de la familia de la dueña (sus compras y retiros se ven aparte en Finanzas). */
   familia?: boolean;
+  /** Qué puede escoger desde su celular de familia: pagado ahora, fiado, para la casa. */
+  familiaOpciones?: FormaFamilia[];
 }
+
+export type FormaFamilia = 'PAGADO' | 'FIADO' | 'CASA';
+export const FORMAS_FAMILIA: FormaFamilia[] = ['PAGADO', 'FIADO', 'CASA'];
+const leerOpciones = (t: string | null | undefined): FormaFamilia[] =>
+  (t ?? 'PAGADO,FIADO,CASA').split(',').filter((x): x is FormaFamilia => (FORMAS_FAMILIA as string[]).includes(x));
 
 export type ClienteConSaldo = Cliente & { saldo: number };
 
@@ -26,9 +33,9 @@ const SALDO = `coalesce((select sum(p.valor) from venta_pagos p join ventas v on
   - coalesce((select sum(b.valor) from abonos b where b.cliente_id = c.id and b.borrado = 0), 0)
   + coalesce((select sum(r.valor) from retiros r where r.persona_id = c.id and r.tipo = 'PRESTAMO' and r.borrado = 0), 0)`;
 
-interface Fila { id: string; nombre: string; documento: string | null; celular: string | null; cupo: number; activo: number; saldo: number; familia?: number | null }
+interface Fila { id: string; nombre: string; documento: string | null; celular: string | null; cupo: number; activo: number; saldo: number; familia?: number | null; familia_opciones?: string | null }
 const deFila = (f: Fila): ClienteConSaldo => ({
-  id: f.id, nombre: f.nombre, documento: f.documento, celular: f.celular, cupo: f.cupo, activo: f.activo === 1, saldo: f.saldo, familia: f.familia === 1,
+  id: f.id, nombre: f.nombre, documento: f.documento, celular: f.celular, cupo: f.cupo, activo: f.activo === 1, saldo: f.saldo, familia: f.familia === 1, familiaOpciones: leerOpciones(f.familia_opciones),
 });
 
 export async function saldoCliente(db: Db, id: string): Promise<number> {
@@ -59,18 +66,19 @@ export async function guardarCliente(db: Db, quien: Usuario, d: Partial<Cliente>
     const viejo = await buscarCliente(db, d.id);
     const cupo = ponerCupo ? Math.round(d.cupo ?? viejo.cupo) : viejo.cupo;
     const familia = ponerCupo ? (d.familia ?? viejo.familia) : viejo.familia; // también lo decide la administradora
+    const opciones = (ponerCupo && d.familiaOpciones ? d.familiaOpciones : viejo.familiaOpciones ?? FORMAS_FAMILIA).join(',');
     // el cupo lleva su propia fecha de cambio: así no lo pisa una edición de la tendera hecha después
     await db.ejecutar(
-      `update clientes set nombre = ?, documento = ?, celular = ?, cupo = ?, activo = ?, familia = ?, cambiado = ?, pendiente = 1,
+      `update clientes set nombre = ?, documento = ?, celular = ?, cupo = ?, activo = ?, familia = ?, familia_opciones = ?, cambiado = ?, pendiente = 1,
        cupo_cambiado = case when cupo <> ? then ? else cupo_cambiado end where id = ?`,
-      [nombre, d.documento?.trim() || null, d.celular?.trim() || null, cupo, (d.activo ?? viejo.activo) ? 1 : 0, familia ? 1 : 0, t, cupo, t, d.id]);
+      [nombre, d.documento?.trim() || null, d.celular?.trim() || null, cupo, (d.activo ?? viejo.activo) ? 1 : 0, familia ? 1 : 0, opciones, t, cupo, t, d.id]);
     return buscarCliente(db, d.id);
   }
   const id = nuevoId();
   await db.ejecutar(
-    `insert into clientes (id, tienda_id, creado, cambiado, nombre, documento, celular, cupo, cupo_cambiado, familia) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into clientes (id, tienda_id, creado, cambiado, nombre, documento, celular, cupo, cupo_cambiado, familia, familia_opciones) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, await tiendaId(db), t, t, nombre, d.documento?.trim() || null, d.celular?.trim() || null, ponerCupo ? Math.round(d.cupo ?? 0) : 0,
-      ponerCupo ? t : null, ponerCupo && d.familia ? 1 : 0]);
+      ponerCupo ? t : null, ponerCupo && d.familia ? 1 : 0, (ponerCupo && d.familiaOpciones ? d.familiaOpciones : FORMAS_FAMILIA).join(',')]);
   return buscarCliente(db, id);
 }
 

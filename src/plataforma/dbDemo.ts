@@ -15,7 +15,7 @@ import { guardarCategoria, listarProductos, registrarEntrada } from '../nucleo/p
 import { ahora, dia } from '../nucleo/tiempo';
 import { sumarDias } from '../nucleo/fechas';
 
-export async function abrirDbDemo(vacia: boolean): Promise<Db> {
+export async function abrirDbDemo(vacia: boolean, familia = false): Promise<Db> {
   const SQL = await initSqlJs({ locateFile: () => wasm });
   const s = new SQL.Database();
   const db: Db = crearDb({
@@ -78,5 +78,13 @@ export async function abrirDbDemo(vacia: boolean): Promise<Db> {
   await asignarPresupuesto(db, duena, bolsas.id, hoy.slice(0, 7), 15000, true);
   await guardarNegocio(db, duena, { nombre: 'Tienda La Florida', nit: '1.118.555.222-3', direccion: 'Calle 15 # 8-20', telefono: '300 123 4567',
     ciudad: 'Riohacha, La Guajira', regimen: 'No responsable de IVA', gracias: 'GRACIAS POR SU COMPRA', pie: '' });
+  if (familia) {
+    // ?demo=familia: el celular del hijo (modo familia), con los productos de la tienda de ejemplo
+    const { unirCelularFamilia, guardarProductosFamilia } = await import('../nucleo/modoFamilia');
+    await unirCelularFamilia(db, { tiendaId: 'demo', tienda: 'Tienda La Florida', clienteId: 'juan', nombre: 'Juan' });
+    await guardarProductosFamilia(db, (await listarProductos(db, duena, true)).map((p) => ({ id: p.id, nombre: p.nombre, codigo: p.codigo,
+      codigo_paca: p.codigoPaca ?? null, paca: p.paca ?? null, precio_venta: p.precioVenta, precio_paca: p.precioPaca ?? null, unidad: p.unidad,
+      foto: p.foto, activo: 1, borrado: 0, cambiado: '2026-12-01' })));
+  }
   return db;
 }
