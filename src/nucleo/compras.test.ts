@@ -73,3 +73,18 @@ describe('ajuste de inventario', () => {
     await expect(ajustarInventario(t.db, t.dueno, arroz.id, -1, 'x')).rejects.toThrow('Lo contado no puede ser negativo');
   });
 });
+
+describe('código del proveedor', () => {
+  it('se recuerda por producto y por proveedor, y no se pisa con el de otro proveedor', async () => {
+    const a = await guardarProveedor(t.db, t.dueno, { nombre: 'Distribuidora Costa', plazoDias: 0 });
+    const b = await guardarProveedor(t.db, t.dueno, { nombre: 'Mayorista Uribia', plazoDias: 0 });
+    await registrarCompra(t.db, t.dueno, { proveedorId: a.id, forma: 'CONTADO', lineas: [
+      { productoId: arroz.id, cantidad: 25, costoUnit: 2000, codigoProveedor: ' 778 631 ', unidadesProveedor: 25 }] });
+    await registrarCompra(t.db, t.dueno, { proveedorId: b.id, forma: 'CONTADO', lineas: [
+      { productoId: arroz.id, cantidad: 1, costoUnit: 2000, codigoProveedor: 'AR-1' }] });
+    const p = await buscarProducto(t.db, t.dueno, arroz.id);
+    expect(p.codProveedor).toEqual({ [a.id]: { c: '778631', u: 25 }, [b.id]: { c: 'AR-1', u: 1 } });
+    const [f] = await t.db.consultar<{ pendiente: number }>('select pendiente from productos where id = ?', [arroz.id]);
+    expect(f.pendiente).toBe(1);
+  });
+});

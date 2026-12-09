@@ -425,5 +425,17 @@ select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '800000
   'fecha', '2026-12-13', 'total', 152000, 'descuento', 0, 'recibido', 0, 'vueltas', 0, 'tipo', 'CONTEO', 'valor_inv', 5310000, 'borrado', 0)));
 select pg_temp.igual((select x ->> 'tipo' from public.bajar('ventas', 0, 1000) x where x ->> 'id' = '80000000-0000-0000-0000-000000000002'), 'CONTEO', 'la venta por conteo guarda su tipo');
 
+
+-- 24. Código del proveedor: viaja con el producto y una versión vieja de la app (sin la columna) no lo borra
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000cc',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-08', 'nombre', 'Azúcar', 'unidad', 'UND', 'precio_venta', 4500,
+  'cod_proveedor', '{"p1":{"c":"778631","u":25}}', 'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select x ->> 'cod_proveedor' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), '{"p1":{"c":"778631","u":25}}', 'baja el código del proveedor');
+select public.subir('productos', jsonb_build_array(jsonb_build_object('id', '70000000-0000-0000-0000-0000000000cc',
+  'tienda_id', :'tienda_a', 'creado', 't', 'cambiado', '2026-12-09', 'nombre', 'Azúcar Riopaila', 'unidad', 'UND', 'precio_venta', 4500,
+  'stock_minimo', 0, 'activo', 1, 'borrado', 0)));
+select pg_temp.igual((select x ->> 'cod_proveedor' from public.bajar('productos', 0, 1000) x where x ->> 'id' = '70000000-0000-0000-0000-0000000000cc'), '{"p1":{"c":"778631","u":25}}', 'una app vieja no borra el código del proveedor');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

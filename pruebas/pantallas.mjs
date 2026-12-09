@@ -328,6 +328,7 @@ await p.getByLabel('Buscar producto').fill('leche');
 await p.getByRole('button', { name: /Leche Alpina/ }).click();
 await p.getByLabel('¿Cuántos llegaron?').fill('12');
 await p.getByLabel('Vence (opcional)').fill('2027-02-15'); // la leche lleva fecha de vencimiento
+await p.getByLabel('Código en la factura del proveedor (opcional)').fill('778631'); // así la llama el proveedor en su factura
 // pacas: se escanea el código de la paca y la línea va en pacas (12 gaseosas por paca)
 await p.getByRole('button', { name: 'Escanear lo que llegó' }).click();
 await p.waitForFunction(() => typeof window.__codigo === 'function');
@@ -365,6 +366,18 @@ await p.getByRole('button', { name: 'Guardar compra' }).click();
 if (await p.getByRole('button', { name: 'Dejarlos así' }).isVisible().catch(() => false)) await p.getByRole('button', { name: 'Dejarlos así' }).click();
 await p.getByText('A crédito, vence').first().waitFor();
 await foto(p, '17_compras');
+// la próxima compra del mismo proveedor: escribir el código de su factura agrega el producto
+await ir(p, 'Compras', 'Nueva compra');
+await p.getByLabel('Proveedor').selectOption({ label: 'Distribuidora La Costa' });
+await p.getByLabel('Buscar producto').fill('778631');
+await p.getByLabel('Buscar producto').press('Enter');
+await p.locator('[data-prueba=linea-compra]').getByText('Leche Alpina', { exact: false }).first().waitFor();
+assert.equal(await p.getByLabel('Código en la factura del proveedor (opcional)').inputValue(), '778631');
+await foto(p, '17a_codigo_proveedor');
+await p.getByRole('button', { name: 'Volver' }).click();
+p.once('dialog', (d) => d.accept());
+await p.locator('[data-prueba=borrador-flotante]').getByRole('button', { name: /Descartar/ }).first().click();
+await p.locator('[data-prueba=borrador-flotante]').waitFor({ state: 'detached' });
 // inventario: kárdex, valor y categorías
 await ir(p, 'Inventario', 'Movimientos (kárdex)');
 await p.getByLabel('Buscar producto').fill('leche');

@@ -31,6 +31,8 @@ export interface Producto {
   fotoCategoria?: string | null;
   /** El costo es aproximado (≈), puesto desde el precio de venta; la primera compra real lo reemplaza. */
   costoAprox?: boolean;
+  /** Código con que cada proveedor llama a este producto en su factura, y cuántas unidades trae esa presentación. */
+  codProveedor?: Record<string, { c: string; u: number }>;
 }
 
 export type ProductoConStock = Producto & { stock: number };
@@ -46,13 +48,19 @@ export interface Categoria {
 
 interface Fila {
   id: string; nombre: string; codigo: string | null; categoria_id: string | null; unidad: Unidad; precio_venta: number;
-  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; paca?: number | null; codigo_paca?: string | null; precio_paca?: number | null; stock?: number; costo_aprox?: number | null;
+  costo: number | null; stock_minimo: number; activo: number; foto: string | null; foto_categoria?: string | null; controla_vence?: number; paca?: number | null; codigo_paca?: string | null; precio_paca?: number | null; stock?: number; costo_aprox?: number | null; cod_proveedor?: string | null;
+}
+
+function leerCodProveedor(t: string | null | undefined): Record<string, { c: string; u: number }> | undefined {
+  if (!t) return undefined;
+  try { return JSON.parse(t) as Record<string, { c: string; u: number }>; } catch { return undefined; }
 }
 
 const deFila = (f: Fila, verCosto: boolean): ProductoConStock => ({
   id: f.id, nombre: f.nombre, codigo: f.codigo, categoriaId: f.categoria_id, unidad: f.unidad, precioVenta: f.precio_venta,
   costo: verCosto ? f.costo : null, stockMinimo: f.stock_minimo, activo: f.activo === 1, foto: f.foto, fotoCategoria: f.foto_categoria ?? null, controlaVence: f.controla_vence === 1, paca: f.paca || null, codigoPaca: f.codigo_paca || null, precioPaca: f.precio_paca || null,
   costoAprox: verCosto && f.costo != null && f.costo_aprox === 1,
+  codProveedor: leerCodProveedor(f.cod_proveedor),
   stock: Math.round((f.stock ?? 0) * 1000) / 1000,
 });
 
@@ -298,4 +306,17 @@ export async function ponerPrecio(db: Db, quien: Usuario, productoId: string, pr
   if (!(precio > 0)) throw new Error('El precio debe ser mayor que cero');
   const t = ahora();
   await db.ejecutar('update productos set precio_venta = ?, cambiado = ?, pendiente = 1 where id = ?', [Math.round(precio), t, productoId]);
+}
+
+/** Guarda el código con que un proveedor llama al producto (y cuántas unidades trae esa presentación). */
+export async function guardarCodigoProveedor(db: Db, productoId: string, proveedorId: string, codigo: string, unidades: number): Promise<void> {
+  const c = codigo.replace(/\s+/g, '');
+  if (!c) return;
+  const [f] = await db.consultar<{ cod_proveedor: string | null }>('select cod_proveedor from productos where id = ?', [productoId]);
+  if (!f) return;
+  const m = leerCodProveedor(f.cod_proveedor) ?? {};
+  if (m[proveedorId]?.c === c && m[proveedorId]?.u === unidades) return;
+  m[proveedorId] = { c, u: unidades > 1 ? unidades : 1 };
+  const t = ahora();
+  await db.ejecutar('update productos set cod_proveedor = ?, cambiado = ?, pendiente = 1 where id = ?', [JSON.stringify(m), t, productoId]);
 }

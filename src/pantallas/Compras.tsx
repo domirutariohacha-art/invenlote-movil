@@ -125,7 +125,9 @@ interface LineaForm { productoId: string; nombre: string; cantidad: string; cost
   /** Unidades por paca del producto (null si no viene en paca) y si esta línea se escribe en pacas. */
   paca: number | null; porPaca: boolean;
   /** Cuántos quedaban antes de que llegara (opcional): lo que falta se vendió desde el último conteo. */
-  quedaban?: string }
+  quedaban?: string;
+  /** El código de este producto en la factura del proveedor (se recuerda para la próxima compra). */
+  codigoProv?: string }
 
 interface Borrador { proveedorId: string; factura: string; forma: FormaPago; medio: MedioCompra; yaContada: boolean; lineas: LineaForm[] }
 const CLAVE_BORRADOR = 'borrador_compra';
@@ -188,9 +190,17 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
     });
     setTexto('');
   }
+  /** Producto que este proveedor llama con ese código en su factura (si ya se anotó en una compra anterior). */
+  function delProveedor(codigo: string): Producto | undefined {
+    const c = codigo.replace(/\s+/g, '');
+    if (!proveedorId || !c) return undefined;
+    return catalogo.todos().find((p) => p.codProveedor?.[proveedorId]?.c === c);
+  }
   /** Un código escrito o escaneado: si no existe en la tienda, se crea el producto aquí mismo sin perder la compra. */
   function porCodigo(codigo: string): { bien: boolean; texto: string } {
     const c = codigo.replace(/\s+/g, '');
+    const dp = delProveedor(c);
+    if (dp) { const u = dp.codProveedor![proveedorId].u; agregarLinea(dp, u > 1); return { bien: true, texto: `Código del proveedor · ${dp.nombre}` }; }
     const x = catalogo.leerCodigo(c);
     if (x) { agregarLinea(x.producto, x.paca); return { bien: true, texto: `${x.paca ? `Paca de ${x.producto.paca} · ` : ''}${x.producto.nombre}` }; }
     setEscaneando(false);
@@ -222,7 +232,8 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
     try {
       await registrarCompra(db, usuario, { proveedorId, factura, forma, medio, yaContada, reemplaza: base?.compra.id ?? null,
         lineas: lineas.map((l) => { const u = enUnidades(l); return { productoId: l.productoId, cantidad: u.cant, costoUnit: u.costo, vence: l.vence || null,
-          quedaban: !yaContada && l.quedaban?.trim() ? num(l.quedaban) : null }; }) });
+          quedaban: !yaContada && l.quedaban?.trim() ? num(l.quedaban) : null,
+          codigoProveedor: l.codigoProv?.trim() || null, unidadesProveedor: l.porPaca && l.paca ? l.paca : 1 }; }) });
       if (!base) guardarBorrador(null);
       await recargarCatalogo();
       avisar(base ? 'Compra corregida.' : yaContada ? 'Compra guardada. Se actualizaron los costos (no se sumaron unidades).' : 'Compra guardada. La mercancía ya entró al inventario.');
@@ -383,6 +394,12 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
                   {quedaban != null && vend < 0 && <p className="text-[13px] text-aviso">Había más de lo que dice la app: se ajusta a {String(quedaban).replace('.', ',')}.</p>}
                 </>;
               })()}
+              {proveedorId && (() => {
+                const guardado = p?.codProveedor?.[proveedorId]?.c;
+                return <Campo etiqueta="Código en la factura del proveedor (opcional)" value={l.codigoProv ?? guardado ?? ''}
+                  onChange={(e) => poner({ codigoProv: e.target.value })}
+                  nota={guardado ? 'Ya está anotado: escriba este código en el buscador y se agrega solo.' : 'La próxima vez, escriba este código en el buscador y el producto se agrega solo.'} />;
+              })()}
               {l.conFecha
                 ? <Campo etiqueta="Vence (opcional)" type="date" value={l.vence} onChange={(e) => poner({ vence: e.target.value })} />
                 : <button className="min-h-10 self-start text-[14px] font-semibold text-azul" onClick={() => poner({ conFecha: true })}>+ Poner fecha de vencimiento</button>}
@@ -393,7 +410,7 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
         <Tarjeta className="flex flex-col gap-2">
           <div className="flex gap-2">
             <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
-              onKeyDown={(e) => { if (e.key === 'Enter' && /^\d{4,}$/.test(texto.trim())) porCodigo(texto); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (delProveedor(texto) || /^\d{4,}$/.test(texto.trim()))) porCodigo(texto); }}
               className="h-12 w-full flex-1 rounded-m border border-borde bg-white px-3 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
             {(hayEscaner() || (import.meta.env.DEV && location.search.includes('demo'))) && (
               <button onClick={() => setEscaneando(true)} aria-label="Escanear lo que llegó" className="grid h-12 w-12 shrink-0 place-items-center rounded-m bg-azul text-white">

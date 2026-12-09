@@ -138,6 +138,10 @@ const MIGRACIONES: string[] = [
   ALTER TABLE ventas ADD COLUMN tipo TEXT;
   ALTER TABLE ventas ADD COLUMN valor_inv INTEGER;
   `,
+  // Código con que cada proveedor llama al producto (el de su factura): { proveedorId: { c: código, u: unidades que trae } }
+  `
+  ALTER TABLE productos ADD COLUMN cod_proveedor TEXT;
+  `,
 ];
 
 /** Pone la base al día y devuelve la versión del esquema. */

@@ -4,7 +4,7 @@ import { nuevoId } from './ids';
 import { Permiso, exigir } from './permisos';
 import { ahora, dia } from './tiempo';
 import { exigirCelularAdmin, tiendaId } from './ajustes';
-import { agregarLote, agregarMovimiento, costoPromedio } from './productos';
+import { agregarLote, agregarMovimiento, costoPromedio, guardarCodigoProveedor } from './productos';
 import { sumarDias } from './fechas';
 import { abrirTurno, turnoAbierto } from './turnos';
 import { aplicarConteo } from './conteo';
@@ -83,7 +83,9 @@ export interface NuevaCompra {
   /** `vence`: fecha de vencimiento de lo que llegó ('AAAA-MM-DD'), si el producto la lleva. */
   lineas: { productoId: string; cantidad: number; costoUnit: number; vence?: string | null;
     /** Cuántos quedaban antes de que llegara: lo que falta se vendió desde el último conteo (sale su ganancia). */
-    quedaban?: number | null }[];
+    quedaban?: number | null;
+    /** El código de este producto en la factura del proveedor (se guarda para la próxima) y cuántas unidades trae. */
+    codigoProveedor?: string | null; unidadesProveedor?: number }[];
 }
 
 
@@ -141,6 +143,9 @@ export async function registrarCompra(db: Db, quien: Usuario, c: NuevaCompra): P
         usuarioId: quien.id, motivo: `Compra ${compra.factura ?? ''}`.trim(), compraId: compra.id });
       await db.ejecutar('update productos set costo = ?, costo_cambiado = ?, costo_aprox = 0, cambiado = ?, pendiente = 1 where id = ?', [promedio, t, t, l.productoId]);
       if (l.vence) await agregarLote(db, { productoId: l.productoId, cantidad: l.cantidad, vence: l.vence, compraId: compra.id, usuarioId: quien.id });
+    }
+    for (const l of c.lineas) {
+      if (l.codigoProveedor?.trim()) await guardarCodigoProveedor(db, l.productoId, c.proveedorId, l.codigoProveedor, l.unidadesProveedor ?? 1);
     }
     return compra;
   });
