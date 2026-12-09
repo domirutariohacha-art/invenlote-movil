@@ -8,6 +8,7 @@ import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock
 import { Carrito } from '../nucleo/carrito';
 import { pesos, leerPesos } from '../nucleo/pesos';
 import { enPacas } from '../nucleo/precios';
+import { granelPorCantidad, leerCantidad } from '../nucleo/granel';
 import type { Producto } from '../nucleo/productos';
 import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
 import { Permiso, puede } from '../nucleo/permisos';
@@ -385,25 +386,39 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
   );
 }
 
+/** Valores que más se piden, para no tener que escribirlos. */
+const VALORES_RAPIDOS = [1000, 2000, 3000, 5000];
+const CANTIDADES_RAPIDAS: Record<string, string[]> = { LB: ['¼', '½', '1', '2'], KG: ['¼', '½', '1', '2'] };
+const NOMBRE_MEDIDA: Record<string, string> = { LB: 'la libra', KG: 'el kilo', UND: 'la unidad' };
+
 function HojaGranel({ p, hay, alCerrar, alAgregar }: { p: Producto; hay: number; alCerrar: () => void; alAgregar: (modo: 'valor' | 'cantidad', n: number) => string | null }) {
   const [modo, setModo] = useState<'valor' | 'cantidad'>('valor');
   const [valor, setValor] = useState('');
   const [problema, setProblema] = useState<string | null>(null);
-  const n = modo === 'valor' ? leerPesos(valor) : Number(valor.replace(',', '.'));
+  const n = modo === 'valor' ? leerPesos(valor) : leerCantidad(valor);
+  const cobra = modo === 'cantidad' && n > 0 && p.precioVenta > 0 ? granelPorCantidad(n, p.precioVenta).total : 0;
+  const chip = 'min-h-11 flex-1 rounded-m border-2 border-borde bg-white text-[15px] font-semibold text-texto';
   return (
     <Hoja titulo={p.nombre} alCerrar={alCerrar}>
-      <p className="mb-3 text-[14px] text-suave">{pesos(p.precioVenta)} la {UNIDAD[p.unidad] === 'lb' ? 'libra' : 'unidad de ' + UNIDAD[p.unidad]} · quedan {cant(Math.max(0, hay))} {UNIDAD[p.unidad]}</p>
+      <p className="mb-3 text-[14px] text-suave">{pesos(p.precioVenta)} {NOMBRE_MEDIDA[p.unidad]} · quedan {cant(Math.max(0, hay))} {UNIDAD[p.unidad]}</p>
       <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo lo pide">
         {(['valor', 'cantidad'] as const).map((m) => (
-          <button key={m} role="radio" aria-checked={modo === m} onClick={() => { setModo(m); setValor(''); }}
+          <button key={m} role="radio" aria-checked={modo === m} onClick={() => { setModo(m); setValor(''); setProblema(null); }}
             className={`min-h-12 rounded-m border-2 font-semibold ${modo === m ? 'border-azul text-azul' : 'border-borde text-suave'}`}>
             {m === 'valor' ? 'Por valor ($)' : `Por cantidad (${UNIDAD[p.unidad]})`}
           </button>
         ))}
       </div>
-      <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad'} value={valor} autoFocus
+      <div className="mb-3 flex gap-2" data-prueba="granel-rapido">
+        {modo === 'valor'
+          ? VALORES_RAPIDOS.map((v) => <button key={v} type="button" className={chip} onClick={() => { setValor(String(v)); setProblema(null); }}>{pesos(v)}</button>)
+          : (CANTIDADES_RAPIDAS[p.unidad] ?? []).map((c) => <button key={c} type="button" className={chip} aria-label={`${c} ${UNIDAD[p.unidad]}`}
+              onClick={() => { setValor(c); setProblema(null); }}>{c} {UNIDAD[p.unidad]}</button>)}
+      </div>
+      <Campo etiqueta={modo === 'valor' ? 'Valor que pide' : 'Cantidad (puede escribir 1/2 o 1,5)'} value={modo === 'valor' && valor ? pesos(leerPesos(valor)) : valor} autoFocus
         inputMode={modo === 'valor' ? 'numeric' : 'decimal'} onChange={(e) => { setValor(e.target.value); setProblema(null); }}
-        nota={modo === 'valor' && n > 0 ? `Son ${cant(Math.round((n / p.precioVenta) * 1000) / 1000)} ${UNIDAD[p.unidad]}` : undefined} />
+        nota={modo === 'valor' && n > 0 ? `Son ${cant(Math.round((n / p.precioVenta) * 1000) / 1000)} ${UNIDAD[p.unidad]}`
+          : cobra > 0 ? `Se cobra ${pesos(cobra)}` : modo === 'cantidad' && valor.trim() && !(n > 0) ? 'No se entiende la cantidad' : undefined} />
       {problema && <div className="mt-3"><Mensaje tipo="error">{problema}</Mensaje></div>}
       <Boton variante="principal" ancho className="mt-4" disabled={!(n > 0)} onClick={() => setProblema(alAgregar(modo, n))}>Agregar</Boton>
     </Hoja>
@@ -415,7 +430,7 @@ function HojaLinea({ linea, alCerrar, alGuardar, alQuitar }:
   const [cantidad, setCantidad] = useState(cant(linea.cantidad));
   const [problema, setProblema] = useState<string | null>(null);
   const [descuento, setDescuento] = useState(linea.descuento ? String(linea.descuento) : '');
-  const c = Number(cantidad.replace(',', '.'));
+  const c = leerCantidad(cantidad);
   return (
     <Hoja titulo={linea.nombre} alCerrar={alCerrar}>
       <div className="flex flex-col gap-3">

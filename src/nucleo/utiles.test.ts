@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { leerPesos, pesos } from './pesos';
-import { granelPorCantidad, granelPorValor } from './granel';
+import { granelPorCantidad, granelPorValor, leerCantidad, convertirPeso } from './granel';
 import { nuevoId } from './ids';
 import { hashPin, revisarPin } from './pin';
 
@@ -48,5 +48,25 @@ describe('PIN', () => {
   it('pide de 4 a 6 números', async () => {
     await expect(hashPin('12')).rejects.toThrow('El PIN debe tener 4 a 6 números');
     await expect(hashPin('12a4')).rejects.toThrow('El PIN debe tener 4 a 6 números');
+  });
+});
+
+describe('cantidades a granel', () => {
+  it('entiende decimales y fracciones', () => {
+    expect(leerCantidad('1,5')).toBe(1.5);
+    expect(leerCantidad('0.25')).toBe(0.25);
+    expect(leerCantidad('1/2')).toBe(0.5);
+    expect(leerCantidad('1 1/2')).toBe(1.5);
+    expect(leerCantidad('½')).toBe(0.5);
+    expect(leerCantidad('2¼')).toBe(2.25);
+    expect(leerCantidad('3/4')).toBe(0.75);
+    expect(leerCantidad('media')).toBeNaN();
+    expect(leerCantidad('1/0')).toBeNaN();
+    expect(leerCantidad('')).toBeNaN();
+  });
+  it('un kilo son dos libras (libra de 500 g)', () => {
+    expect(convertirPeso(2.5, 'KG', 'LB')).toBe(5);
+    expect(convertirPeso(3, 'LB', 'KG')).toBe(1.5);
+    expect(convertirPeso(4, 'LB', 'LB')).toBe(4);
   });
 });

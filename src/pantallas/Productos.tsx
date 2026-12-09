@@ -13,6 +13,7 @@ import { diasEntre } from '../nucleo/fechas';
 import { ahora, dia } from '../nucleo/tiempo';
 import { IcoEscaner, IcoMas, IconoDR } from '../componentes/iconos';
 import { FotoEditor } from '../componentes/FotoEditor';
+import { leerCantidad } from '../nucleo/granel';
 import { normalizar } from '../nucleo/catalogo';
 import { Permiso, puede } from '../nucleo/permisos';
 import { pesos, leerPesos } from '../nucleo/pesos';
@@ -226,7 +227,10 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
     }
   }
   const poner = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
-  const num = (s: string) => Number(s.replace(',', '.')) || 0;
+  const num = (s: string) => leerCantidad(s) || 0;
+  /** Cómo se dice la cantidad según la medida: «cuántos», «cuántas libras», «cuántos kilos». */
+  const cuantos = d.unidad === 'LB' ? 'cuántas libras' : d.unidad === 'KG' ? 'cuántos kilos' : 'cuántos';
+  const cadaUno = d.unidad === 'LB' ? 'cada libra' : d.unidad === 'KG' ? 'cada kilo' : 'cada uno';
 
   async function guardar() {
     setError('');
@@ -368,7 +372,7 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
         <Tarjeta className="flex flex-col gap-3">
           {producto
             ? <p className="text-[15px]">Quedan <b>{stockTexto(producto)}</b></p>
-            : <Campo etiqueta="¿Cuántos hay ahora?" value={d.stock} onChange={poner('stock')} inputMode="decimal" />}
+            : <Campo etiqueta={`¿${cuantos[0].toUpperCase() + cuantos.slice(1)} hay ahora?`} value={d.stock} onChange={poner('stock')} inputMode="decimal" />}
           {editar && (
             <label className="flex min-h-11 items-start gap-2">
               <input type="checkbox" checked={d.controla} onChange={(e) => setD({ ...d, controla: e.target.checked })} className="mt-0.5 h-5 w-5 accent-azul" />
@@ -384,15 +388,15 @@ export function FormProducto({ producto, codigo: codigoInicial = '', alCerrar }:
               ))}
             </div>
           )}
-          {producto && editar && <Campo etiqueta={d.entradaPacas ? 'Llegó mercancía: ¿cuántas pacas?' : 'Llegó mercancía: ¿cuántos entraron?'} value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
+          {producto && editar && <Campo etiqueta={d.entradaPacas ? 'Llegó mercancía: ¿cuántas pacas?' : `Llegó mercancía: ¿${cuantos} entraron?`} value={d.entrada} onChange={poner('entrada')} inputMode="decimal"
             nota={d.entradaPacas && num(d.entrada) > 0 ? `Son ${String(num(d.entrada) * num(d.paca)).replace('.', ',')} unidades.` : 'Si viene con factura de un proveedor, mejor regístrela en Compras.'} />}
           {producto && editar && num(d.entrada) > 0 && verCosto && (
-            <Campo etiqueta={d.entradaPacas ? '¿A cuánto le costó cada paca? (opcional)' : '¿A cuánto le costó cada uno? (opcional)'} value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
+            <Campo etiqueta={d.entradaPacas ? '¿A cuánto le costó cada paca? (opcional)' : `¿A cuánto le costó ${cadaUno}? (opcional)`} value={d.costoEntrada ? pesos(leerPesos(d.costoEntrada)) : ''} onChange={poner('costoEntrada')}
               inputMode="numeric" nota={d.entradaPacas && leerPesos(d.costoEntrada) > 0 ? `Cada unidad sale a ${pesos(costoPorUnidad(leerPesos(d.costoEntrada), num(d.paca)))}. Se promedia con lo que ya había.` : 'Se promedia con lo que ya había para que la ganancia salga exacta.'} />
           )}
           {producto && editar && num(d.entrada) > 0 && d.controla && <Campo etiqueta="¿Cuándo vence lo que llegó?" type="date" value={d.venceEntrada} onChange={poner('venceEntrada')} />}
           {producto && editar && <>
-            <Campo etiqueta="Conteo: ¿cuántos hay de verdad?" value={d.contado} onChange={poner('contado')} inputMode="decimal"
+            <Campo etiqueta={`Conteo: ¿${cuantos} hay de verdad?`} value={d.contado} onChange={poner('contado')} inputMode="decimal"
               nota="Deja el inventario en lo que contó (por pérdidas, daños o errores)." />
             {d.contado.trim() !== '' && <Campo etiqueta="Motivo del ajuste" value={d.motivo} onChange={poner('motivo')} placeholder="Ej.: se dañaron 2" />}
           </>}
@@ -529,7 +533,7 @@ function HojaPerdida({ producto, stock, alCerrar }: { producto: ProductoConStock
   async function guardar() {
     setError('');
     try {
-      const q = Number(cantidad.replace(',', '.')) || 0;
+      const q = leerCantidad(cantidad) || 0;
       await registrarPerdida(db, usuario, producto.id, q, motivo);
       alCerrar(`Salieron ${cantidad} ${u} por «${motivo.toLowerCase()}». Cuenta como pérdida.`);
     } catch (e) { setError(textoError(e)); }
@@ -539,12 +543,12 @@ function HojaPerdida({ producto, stock, alCerrar }: { producto: ProductoConStock
       <div className="flex flex-col gap-3">
         <p className="text-[14px] text-suave">Sale del inventario y su costo se cuenta como pérdida en las finanzas. Hay {String(stock).replace('.', ',')} {u}.</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Qué pasó">
-          {['Se dañó', 'Se venció', 'Se perdió', 'Consumo de la casa'].map((m) => (
+          {['Se dañó', 'Se venció', 'Se perdió', 'Consumo de la casa', ...(producto.unidad !== 'UND' ? ['Merma (se secó o se recortó)'] : [])].map((m) => (
             <button key={m} role="radio" aria-checked={motivo === m} onClick={() => setMotivo(m)}
               className={`min-h-11 rounded-m border-2 px-3 text-[14px] font-semibold ${motivo === m ? 'border-azul text-azul' : 'border-linea bg-white'}`}>{m}</button>
           ))}
         </div>
-        <Campo etiqueta={`¿Cuántos? (${u})`} value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" />
+        <Campo etiqueta={`¿Cuánto salió? (${u})`} value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" />
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho onClick={guardar}>Sacar del inventario</Boton>
       </div>

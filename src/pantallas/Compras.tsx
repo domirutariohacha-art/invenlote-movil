@@ -14,6 +14,7 @@ import {
   type CompraEnLista, type FormaPago, type LineaCompra, type MedioCompra, type Proveedor,
 } from '../nucleo/compras';
 import { leerPesos, pesos } from '../nucleo/pesos';
+import { convertirPeso, leerCantidad } from '../nucleo/granel';
 import { ahora, dia } from '../nucleo/tiempo';
 import { textoError, useApp } from './contexto';
 
@@ -127,7 +128,11 @@ interface LineaForm { productoId: string; nombre: string; cantidad: string; cost
   /** Cuántos quedaban antes de que llegara (opcional): lo que falta se vendió desde el último conteo. */
   quedaban?: string;
   /** El código de este producto en la factura del proveedor (se recuerda para la próxima compra). */
-  codigoProv?: string }
+  codigoProv?: string;
+  /** Productos por libra o kilo: en qué medida viene la factura (si es la otra, se convierte: 1 kilo = 2 libras). */
+  medida?: 'LB' | 'KG' }
+
+const PESO: Record<string, { una: string; varias: string }> = { LB: { una: 'libra', varias: 'libras' }, KG: { una: 'kilo', varias: 'kilos' } };
 
 interface Borrador { proveedorId: string; factura: string; forma: FormaPago; medio: MedioCompra; yaContada: boolean; lineas: LineaForm[] }
 const CLAVE_BORRADOR = 'borrador_compra';
@@ -167,13 +172,16 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
   useEffect(() => { if (!base) guardarBorrador({ proveedorId, factura, forma, medio, yaContada, lineas }); }, [base, proveedorId, factura, forma, medio, yaContada, lineas]);
 
   const resultados = useMemo(() => (texto.trim() ? catalogo.buscar(texto, 8) : []), [texto, catalogo]);
-  const num = (s: string) => Number(s.replace(',', '.')) || 0;
+  const num = (s: string) => leerCantidad(s) || 0;
   const total = lineas.reduce((s, l) => s + Math.round(num(l.cantidad) * leerPesos(l.costo)), 0);
   const [escaneando, setEscaneando] = useState(false);
   const [revisar, setRevisar] = useState<ProductoConStock[] | null>(null);
   const prod = (id: string) => catalogo.deId(id) as ProductoConStock | undefined;
   /** Unidades y costo por unidad de una línea (en pacas se pasa a unidades). */
-  const enUnidades = (l: LineaForm) => { const k = l.porPaca && l.paca ? l.paca : 1; return { cant: num(l.cantidad) * k, costo: leerPesos(l.costo) / k }; };
+  const enUnidades = (l: LineaForm) => {
+    const u = prod(l.productoId)?.unidad;
+    const k = l.porPaca && l.paca ? l.paca : u && u !== 'UND' && l.medida && l.medida !== u ? convertirPeso(1, l.medida, u) : 1;
+    return { cant: num(l.cantidad) * k, costo: leerPesos(l.costo) / k }; };
   const unidades = lineas.reduce((s, l) => s + enUnidades(l).cant, 0);
   const subieron = lineas.filter((l) => { const p = prod(l.productoId); const c = enUnidades(l).costo; return p?.costo != null && c > 0 && Math.round(c) > p.costo; }).length;
   const pierden = lineas.filter((l) => { const p = prod(l.productoId); const c = enUnidades(l).costo; return p && c > 0 && p.precioVenta > 0 && p.precioVenta < c; }).length;
@@ -357,11 +365,23 @@ export function NuevaCompra({ alVolver, base }: { alVolver: () => void; base?: {
                   ))}
                 </div>
               )}
+              {p && p.unidad !== 'UND' && (() => {
+                const m = l.medida ?? p.unidad;
+                return <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={`En qué viene ${l.nombre}`}>
+                  {(['LB', 'KG'] as const).map((k) => (
+                    <button key={k} role="radio" aria-checked={m === k} className={`min-h-10 rounded-m border-2 text-[13px] font-semibold ${m === k ? 'border-azul text-azul' : 'border-linea'}`}
+                      onClick={() => m !== k && poner({ medida: k, costo: l.costo ? String(Math.round(leerPesos(l.costo) * convertirPeso(1, k, m))) : '' })}>En {PESO[k].varias}</button>
+                  ))}
+                </div>;
+              })()}
               <div className="grid grid-cols-2 gap-2">
-                <Campo etiqueta={l.porPaca ? '¿Cuántos paquetes?' : '¿Cuántos llegaron?'} value={l.cantidad} inputMode="decimal" onChange={(e) => poner({ cantidad: e.target.value })} />
-                <Campo etiqueta={l.porPaca ? 'Costo de cada paquete' : 'Costo de cada uno'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
+                <Campo etiqueta={l.porPaca ? '¿Cuántos paquetes?' : p && p.unidad !== 'UND' ? `¿Cuántos ${PESO[l.medida ?? p.unidad].varias}?` : '¿Cuántos llegaron?'} value={l.cantidad} inputMode="decimal" onChange={(e) => poner({ cantidad: e.target.value })} />
+                <Campo etiqueta={l.porPaca ? 'Costo de cada paquete' : p && p.unidad !== 'UND' ? `Costo de cada ${PESO[l.medida ?? p.unidad].una}` : 'Costo de cada uno'} value={l.costo ? pesos(leerPesos(l.costo)) : ''} inputMode="numeric"
                   onChange={(e) => poner({ costo: e.target.value })} />
               </div>
+              {p && p.unidad !== 'UND' && l.medida && l.medida !== p.unidad && num(l.cantidad) > 0 && (
+                <p className="text-[13px] text-suave">= <b>{String(Math.round(u.cant * 1000) / 1000).replace('.', ',')} {PESO[p.unidad].varias}</b>{leerPesos(l.costo) > 0 && <> · <b>{pesos(Math.round(u.costo))}</b> cada {PESO[p.unidad].una}</>}</p>
+              )}
               {l.porPaca && l.paca && num(l.cantidad) > 0 && (
                 <p className="text-[13px] text-suave">= <b>{String(u.cant).replace('.', ',')} unidades</b>{leerPesos(l.costo) > 0 && <> · <b>{pesos(costoPorUnidad(leerPesos(l.costo), l.paca))}</b> cada una</>}</p>
               )}
