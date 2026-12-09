@@ -66,12 +66,24 @@ export async function buscarVersionNueva(): Promise<VersionNueva | null> {
   }
 }
 
-/** Descarga el APK nuevo y abre el instalador de Android. */
-export async function descargarEInstalar(v: VersionNueva): Promise<void> {
+let enCurso: Promise<void> | null = null;
+/**
+ * Descarga el APK nuevo y abre el instalador de Android. Una sola descarga a la vez: si se toca otra vez mientras baja,
+ * se espera la misma (antes, varias descargas a la vez movían la barra para arriba y para abajo y podían dañar el archivo).
+ */
+export function descargarEInstalar(v: VersionNueva): Promise<void> {
+  if (!enCurso) enCurso = descargarUnaVez(v).finally(() => { enCurso = null; });
+  return enCurso;
+}
+
+async function descargarUnaVez(v: VersionNueva): Promise<void> {
   poner({ bajando: 0, problema: null });
   const oyente = await Filesystem.addListener('progress', (p) => {
+    if (p.url && p.url !== v.url) return; // solo el avance de esta descarga
     const total = p.contentLength > 0 ? p.contentLength : v.tamano;
-    if (total > 0) poner({ bajando: Math.min(100, Math.round((p.bytes / total) * 100)) });
+    if (!(total > 0)) return;
+    const pct = Math.min(99, Math.round((p.bytes / total) * 100)); // el 100 se pone cuando de verdad terminó
+    if (pct > (estado.bajando ?? 0)) poner({ bajando: pct }); // la barra solo avanza, nunca se devuelve
   });
   try {
     const nombre = `InvenLote-${v.numero}.apk`;

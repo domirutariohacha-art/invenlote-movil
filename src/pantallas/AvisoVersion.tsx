@@ -14,6 +14,10 @@ let visible = false;
 const oyentes = new Set<() => void>();
 const ponerVisible = (v: boolean) => { visible = v; for (const o of oyentes) o(); };
 const usarVisible = () => useSyncExternalStore((o) => { oyentes.add(o); return () => oyentes.delete(o); }, () => visible);
+// mientras se envía a la nube (antes de descargar) el botón ya queda quieto: así un segundo toque no arranca otra descarga
+let preparando = false;
+const ponerPreparando = (v: boolean) => { preparando = v; for (const o of oyentes) o(); };
+const usarPreparando = () => useSyncExternalStore((o) => { oyentes.add(o); return () => oyentes.delete(o); }, () => preparando);
 
 async function revisar(forzar = false) {
   let ultima = 0;
@@ -31,6 +35,7 @@ export function AvisoVersion() {
   const { db, usuario } = useApp();
   const e = usarActualizacion();
   const ver = usarVisible();
+  const enviando = usarPreparando();
   useEffect(() => {
     if (!puedeActualizarse()) return;
     void versionInstalada();
@@ -43,12 +48,17 @@ export function AvisoVersion() {
   if (!ver || !e.nueva) return null;
   const v = e.nueva;
   async function actualizar() {
-    // primero se envía a la nube lo que haya en el celular: así nada se pierde aunque algo salga mal
-    try { await sincronizarAhora(db, undefined, usuario); } catch {
-      if (!window.confirm('No se pudo enviar a la nube lo de este celular (¿hay internet?). Lo guardado queda en el celular igual. ¿Actualizar de todos modos?')) return;
-    }
+    if (preparando || estadoActualizacion().bajando !== null) return;
+    ponerPreparando(true);
+    try {
+      // primero se envía a la nube lo que haya en el celular: así nada se pierde aunque algo salga mal
+      try { await sincronizarAhora(db, undefined, usuario); } catch {
+        if (!window.confirm('No se pudo enviar a la nube lo de este celular (¿hay internet?). Lo guardado queda en el celular igual. ¿Actualizar de todos modos?')) return;
+      }
+    } finally { ponerPreparando(false); }
     await descargarEInstalar(v).catch(() => {});
   }
+  const ocupado = enviando || e.bajando !== null;
   return (
     <Hoja titulo="Hay una versión nueva" alCerrar={() => ponerVisible(false)}>
       <div className="flex flex-col gap-3">
@@ -63,7 +73,7 @@ export function AvisoVersion() {
           </div>
         )}
         {e.problema && <Mensaje tipo="error">{e.problema}</Mensaje>}
-        <Boton variante="principal" ancho disabled={e.bajando !== null} onClick={actualizar}>{e.bajando !== null ? 'Descargando…' : 'Actualizar ahora'}</Boton>
+        <Boton variante="principal" ancho disabled={ocupado} onClick={actualizar}>{enviando ? 'Enviando a la nube…' : e.bajando !== null ? 'Descargando…' : 'Actualizar ahora'}</Boton>
         <Boton variante="texto" ancho onClick={() => ponerVisible(false)}>Más tarde</Boton>
       </div>
     </Hoja>
