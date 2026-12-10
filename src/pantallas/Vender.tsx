@@ -13,7 +13,7 @@ import { pesos, leerPesos, verPesos } from '../nucleo/pesos';
 import { enPacas } from '../nucleo/precios';
 import { granelPorCantidad, leerCantidad } from '../nucleo/granel';
 import type { Producto } from '../nucleo/productos';
-import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
+import { guardarCarritoActual, guardarEnEspera, leerCarritoActual, listarEnEspera, numeroQueSigue, primeroQueNoAlcanza, retomar, textoNoAlcanza } from '../nucleo/ventas';
 import { Permiso, puede } from '../nucleo/permisos';
 import { turnoAbierto, turnosAbiertosDeOtros, type Turno, type TurnoDeOtro } from '../nucleo/turnos';
 import { hayEscaner } from '../plataforma/escaner';
@@ -109,9 +109,11 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     return problema;
   };
 
-  // en el computador la grilla de una categoría queda a la vista (la primera, si no se ha escogido otra)
-  const enGrilla = escritorio ? grilla ?? cats[0] ?? null : null;
-  const productosDe = (c: Categoria) => catalogo.todos().filter((p) => p.categoriaId === c.id && p.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  // en el computador los productos quedan a la vista, como en DomiRuta: «Todos» o los de la categoría escogida
+  const enGrilla = escritorio ? grilla : null;
+  const productosDe = (c: Categoria | null) => catalogo.todos().filter((p) => (c ? p.categoriaId === c.id : true) && p.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const [numero, setNumero] = useState('');
+  useEffect(() => { if (escritorio && !cobrando) void numeroQueSigue(db).then(setNumero).catch(() => {}); }, [db, escritorio, cobrando]);
   useEffect(() => {
     if (!escritorio) return;
     const tecla = (e: KeyboardEvent) => {
@@ -213,7 +215,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <div className="relative flex-1">
             <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
             <input ref={buscador} value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
-              onKeyDown={(e) => e.key === 'Enter' && alEnter()} placeholder="Buscar o escribir el código" aria-label="Buscar producto"
+              onKeyDown={(e) => e.key === 'Enter' && alEnter()} placeholder={escritorio ? 'Escanee el código o escriba el nombre   (F3)' : 'Buscar o escribir el código'} aria-label="Buscar producto"
               className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
           </div>
           {conCamara && (
@@ -237,7 +239,13 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         {!texto.trim() && (cats.length > 0 || rapidos.length > 0) && (
           <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
             {/* categorías con su foto: se toca y salen sus productos en cuadros, como en la caja de DomiRuta */}
-            <div className="flex shrink-0 gap-2 lg:min-w-0 lg:shrink lg:flex-wrap" role="group" aria-label="Categorías">
+            {escritorio ? (
+              <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Categorías">
+                <CuadroCategoria nombre="Todos" foto={null} activo={!grilla} alTocar={() => setGrilla(null)} />
+                {cats.map((c) => <CuadroCategoria key={c.id} nombre={c.nombre} foto={c.foto ?? null} activo={grilla?.id === c.id} alTocar={() => setGrilla(c)} />)}
+              </div>
+            ) : (
+            <div className="flex shrink-0 gap-2" role="group" aria-label="Categorías">
               {cats.map((c) => (
                 <button key={c.id} onClick={() => setGrilla(c)} aria-pressed={escritorio ? enGrilla?.id === c.id : undefined}
                   className={`flex min-h-12 shrink-0 items-center gap-2 rounded-m border-2 bg-white py-1 pr-3 pl-1 text-[14px] font-semibold text-azul ${escritorio && enGrilla?.id === c.id ? 'border-azul' : 'border-azul/30'}`}>
@@ -245,6 +253,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
                 </button>
               ))}
             </div>
+            )}
             {cats.length > 0 && rapidos.length > 0 && <span className="w-px shrink-0 self-stretch bg-linea lg:hidden" />}
             <div className="flex shrink-0 gap-2 lg:hidden" role="group" aria-label="Productos sin código">
               {rapidos.map((r) => {
@@ -268,21 +277,26 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         {texto.trim() && resultados.length === 0 && <p className="mt-2 text-[14px] text-suave">Nada coincide con «{texto}».</p>}
         {error && <div className="mt-2"><Mensaje tipo="error">{error}</Mensaje></div>}
       </div>
-      {escritorio && !texto.trim() && enGrilla && (
-        <section className="mt-3 px-6" aria-label={`Productos de ${enGrilla.nombre}`}>
-          <p className="mb-2 text-[13px] text-suave">{enGrilla.nombre} · clic para vender · clic derecho para editar</p>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2">
+      {escritorio && !texto.trim() && (
+        <section className="mt-3 px-6" aria-label={`Productos de ${enGrilla?.nombre ?? 'todas las categorías'}`}>
+          <p className="mb-2 text-[13px] text-suave">{enGrilla?.nombre ?? 'Todos'} · {productosDe(enGrilla).length} productos · clic para vender · clic derecho para editar</p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
             {productosDe(enGrilla).map((p) => {
               const llevo = carrito.lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + (l.unidad === 'UND' ? l.cantidad : 1), 0);
+              const hay = hayDe(p.id);
+              const agotadoYa = queda(p) <= 0 && llevo === 0;
               return (
                 <button key={p.id} onClick={() => agregarDirecto(p)} onContextMenu={(e) => { e.preventDefault(); void abrirFicha(p); }}
-                  className={`relative flex flex-col items-center gap-1 rounded-m border border-linea bg-white p-2 text-center shadow-[0_2px_8px_rgba(0,0,0,.04)] hover:border-azul ${queda(p) <= 0 && llevo === 0 ? 'opacity-50' : ''}`}>
-                  <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={72} />
-                  <span className="line-clamp-2 text-[13px] leading-tight font-semibold">{p.nombre}</span>
-                  {queda(p) <= 0 && llevo === 0
-                    ? <span className="text-[13px] font-semibold text-error">Agotado</span>
-                    : <span className="text-[13px] text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && `/${UNIDAD[p.unidad]}`}</span>}
-                  {llevo > 0 && <span className="absolute top-1 right-1 grid h-6 min-w-6 place-items-center rounded-[2px] bg-azul px-1 text-[12px] font-bold text-white" aria-label={`Lleva ${cant(llevo)}`}>{cant(llevo)}</span>}
+                  className={`relative flex flex-col overflow-hidden rounded-m border bg-white text-left shadow-[0_2px_8px_rgba(0,0,0,.05)] hover:border-azul ${llevo > 0 ? 'border-azul' : 'border-linea'} ${agotadoYa ? 'opacity-50' : ''}`}>
+                  <span className="px-3 pt-2.5">
+                    {agotadoYa
+                      ? <span className="block font-titulo text-[16px] font-semibold text-error">Agotado</span>
+                      : <span className="block font-titulo text-[17px] font-semibold text-azul">{pesos(p.precioVenta)}{p.unidad !== 'UND' && <span className="text-[13px]">/{UNIDAD[p.unidad]}</span>}</span>}
+                    {hay !== undefined && <span className="block text-[12.5px] text-suave">{cant(Math.max(0, hay))} {UNIDAD[p.unidad]}</span>}
+                  </span>
+                  <span className="grid flex-1 place-items-center px-3 py-2"><FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={92} entera /></span>
+                  <span className="line-clamp-2 flex min-h-11 items-center justify-center bg-fondo px-2 py-1.5 text-center text-[13.5px] leading-tight font-semibold">{p.nombre}</span>
+                  {llevo > 0 && <span className="absolute top-2 right-2 grid h-6 min-w-6 place-items-center rounded-[2px] bg-azul px-1 text-[12px] font-bold text-white" aria-label={`Lleva ${cant(llevo)}`}>{cant(llevo)}</span>}
                 </button>
               );
             })}
@@ -293,24 +307,51 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
 
       <aside className="contents lg:flex lg:min-h-0 lg:flex-col lg:border-l lg:border-linea lg:bg-white" aria-label="Venta actual">
       {escritorio && (
-        <div className="flex items-center justify-between border-b border-linea px-4 py-3">
-          <h2 className="font-titulo text-[15px] font-medium tracking-[.06em] uppercase">Venta actual</h2>
-          <span className="text-[13px] text-suave">{carrito.lineas.length} producto{carrito.lineas.length === 1 ? '' : 's'}</span>
+        <div className="flex items-center justify-between gap-3 bg-azul px-5 py-3.5 text-white">
+          <h2 className="font-titulo text-[18px] font-semibold">Venta No. {numero}</h2>
+          <span className="truncate text-[13px] text-white/85">{deOtra ? `Caja de ${deOtra.nombre}` : `Atiende ${usuario.nombre}`}</span>
         </div>
       )}
       <ul className="flex flex-1 flex-col gap-2 p-3 lg:min-h-0 lg:overflow-y-auto">
         {/* cancelar la venta que se está armando: pequeño y a un lado, para no tocarlo por error */}
-        {!carrito.vacio() && (
+        {!escritorio && !carrito.vacio() && (
           <li className="-mb-1 flex justify-end">
             <button onClick={() => setCancelando(true)} className="flex min-h-9 items-center gap-1 px-1 text-[13px] font-semibold text-error">
               <IcoX tam={16} /> Cancelar venta
             </button>
           </li>
         )}
-        {carrito.lineas.length === 0 && (
-          <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
+        {carrito.lineas.length === 0 && (escritorio
+          ? <li className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+              <b className="font-titulo text-[16px] font-semibold">La venta está vacía</b>
+              <span className="text-[13.5px] text-suave">Escanee un producto o tóquelo para agregarlo</span>
+            </li>
+          : <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
         )}
-        {carrito.lineas.map((l, i) => (
+        {escritorio && carrito.lineas.length > 0 && (
+          <li className="grid grid-cols-[minmax(0,1fr)_104px_84px] gap-2 border-b border-linea px-1 pb-2 text-[12px] font-semibold tracking-[.04em] text-suave uppercase">
+            <span>Producto</span><span className="text-center">Cant</span><span className="text-right">Subtotal</span>
+          </li>
+        )}
+        {escritorio && carrito.lineas.map((l, i) => (
+          <li key={i} className="grid grid-cols-[minmax(0,1fr)_104px_84px] items-center gap-2 border-b border-linea px-1 pb-2">
+            <button className="min-w-0 text-left" onClick={() => setEditando(i)} title="Cambiar cantidad, precio o descuento">
+              <span className="block truncate text-[14px] font-semibold">{l.nombre}</span>
+              <span className="text-[12.5px] text-suave">{pesos(l.precioUnit)}{UNIDAD[l.unidad] !== 'und' && `/${UNIDAD[l.unidad]}`}{l.descuento > 0 && <> · desc. {pesos(l.descuento)}</>}</span>
+            </button>
+            {l.unidad === 'UND' && !l.porValor ? (
+              <span className="flex items-center justify-center">
+                <button aria-label={`Una menos de ${l.nombre}`} className="grid h-9 w-8 place-items-center text-azul"
+                  onClick={() => void cambio((c) => (l.cantidad <= 1 ? c.quitar(i) : c.cambiarCantidad(i, l.cantidad - 1)))}><IcoMenos /></button>
+                <span className="min-w-7 text-center font-semibold">{cant(l.cantidad)}</span>
+                <button aria-label={`Una más de ${l.nombre}`} className="grid h-9 w-8 place-items-center text-azul"
+                  onClick={() => void cambio((c) => c.cambiarCantidad(i, l.cantidad + 1))}><IcoMas /></button>
+              </span>
+            ) : <span className="text-center text-[14px]">{cant(l.cantidad)} {UNIDAD[l.unidad]}</span>}
+            <span className="text-right font-semibold">{pesos(l.total)}</span>
+          </li>
+        ))}
+        {!escritorio && carrito.lineas.map((l, i) => (
           <li key={i} className="flex items-center gap-2 rounded-m bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,.06)] lg:border lg:border-linea lg:shadow-none">
             <button className="min-w-0 flex-1 text-left" onClick={() => setEditando(i)}>
               <span className="block truncate font-semibold">{l.nombre}</span>
@@ -333,20 +374,37 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
         ))}
       </ul>
 
-      <div className="sticky bottom-0 border-t border-linea bg-white p-3 lg:static lg:p-4">
+      {escritorio ? (
+        <div className="border-t border-linea bg-white p-4">
+          <div className="mb-3 flex items-end justify-between">
+            <span className="text-[14px] text-suave">{carrito.vacio() ? 'Sin productos' : `${carrito.lineas.length} producto${carrito.lineas.length === 1 ? '' : 's'}`}</span>
+            <span className="text-right">
+              <span className="block text-[13px] text-suave">Total</span>
+              <span className="font-titulo text-[34px] font-bold leading-none" data-prueba="total">{pesos(carrito.total())}</span>
+            </span>
+          </div>
+          <Boton variante="principal" ancho className="min-h-14 text-[17px]" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>
+            Cobrar <kbd className="ml-1 font-texto text-[13px] font-semibold">F2</kbd></Boton>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Boton variante="secundario" onClick={async () => setEspera(await listarEnEspera(db))} aria-label="Ventas en espera (F4)">
+              En espera <kbd className="ml-1 font-texto text-[12px] font-semibold">F4</kbd></Boton>
+            <Boton variante="texto" disabled={carrito.vacio()} onClick={() => setCancelando(true)}>Cancelar venta</Boton>
+          </div>
+          <p className="mt-2 text-center text-[12.5px] text-suave">F3 buscar · Enter agrega lo escaneado</p>
+        </div>
+      ) : (
+      <div className="sticky bottom-0 border-t border-linea bg-white p-3">
         <div className="mb-2 flex items-end justify-between">
           <span className="text-[14px] text-suave">Total</span>
           <span className="font-titulo text-[28px] font-bold leading-none" data-prueba="total">{pesos(carrito.total())}</span>
         </div>
         <div className="flex gap-2">
-          <button onClick={async () => setEspera(await listarEnEspera(db))} aria-label={escritorio ? 'Ventas en espera (F4)' : 'Ventas en espera'}
-            title={escritorio ? 'Ventas en espera · F4' : undefined}
+          <button onClick={async () => setEspera(await listarEnEspera(db))} aria-label="Ventas en espera"
             className="grid h-12 w-12 place-items-center rounded-m border border-borde text-azul"><IcoEspera /></button>
-          <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>
-            {escritorio ? <>Cobrar <kbd className="ml-1 font-texto text-[12px] font-semibold">F2</kbd></> : 'Cobrar'}</Boton>
+          <Boton variante="principal" className="flex-1" disabled={carrito.vacio()} onClick={() => setCobrando(true)}>Cobrar</Boton>
         </div>
-        {escritorio && <p className="mt-2 text-center text-[12.5px] text-suave">F3 buscar · F4 en espera · Enter agrega lo escaneado</p>}
       </div>
+      )}
       </aside>
 
       {agotado && (
@@ -541,4 +599,19 @@ function BotonProducto({ alTocar, alMantener, className, children }:
   { alTocar: () => void; alMantener: () => void; className: string; children: React.ReactNode }) {
   const presion = usarPresion(alTocar, alMantener);
   return <button type="button" {...presion} className={`select-none ${className}`} style={{ WebkitTouchCallout: 'none' }}>{children}</button>;
+}
+
+/** Categoría en el computador: cuadro con su foto redonda y el nombre abajo (como en la caja de DomiRuta). */
+function CuadroCategoria({ nombre, foto, activo, alTocar }: { nombre: string; foto: string | null; activo: boolean; alTocar: () => void }) {
+  return (
+    <button onClick={alTocar} aria-pressed={activo}
+      className={`flex h-[100px] w-[104px] flex-col items-center justify-center gap-1.5 rounded-m border-2 px-1 text-center ${activo ? 'border-azul bg-[#E8F1FA]' : 'border-linea bg-white hover:border-azul/40'}`}>
+      {foto
+        ? <FotoProducto foto={foto} tam={52} redonda />
+        : <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-fondo text-azul" aria-hidden>
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><rect x="2" y="2" width="8" height="8" rx="1.5" /><rect x="12" y="2" width="8" height="8" rx="1.5" /><rect x="2" y="12" width="8" height="8" rx="1.5" /><rect x="12" y="12" width="8" height="8" rx="1.5" /></svg>
+          </span>}
+      <span className={`line-clamp-2 text-[13px] leading-tight font-semibold ${activo ? 'text-azul' : 'text-texto'}`}>{nombre}</span>
+    </button>
+  );
 }

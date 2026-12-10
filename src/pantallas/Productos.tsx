@@ -35,13 +35,14 @@ const stockTexto = (p: ProductoConStock) => {
 };
 
 /** Foto del producto; si no tiene, la de su categoría; si tampoco, la caja de DomiRuta. */
-export function FotoProducto({ foto: propia, respaldo, tam = 48 }: { foto: string | null; respaldo?: string | null; tam?: number }) {
+export function FotoProducto({ foto: propia, respaldo, tam = 48, redonda = false, entera = false }:
+  { foto: string | null; respaldo?: string | null; tam?: number; redonda?: boolean; entera?: boolean }) {
   const [mala, setMala] = useState(false);
   const foto = propia || respaldo || null;
   return (
-    <span className="grid shrink-0 place-items-center overflow-hidden rounded-m bg-fondo" style={{ width: tam, height: tam }}>
+    <span className={`grid shrink-0 place-items-center overflow-hidden ${redonda ? 'rounded-full' : 'rounded-m'} ${entera ? 'bg-white' : 'bg-fondo'}`} style={{ width: tam, height: tam }}>
       <img src={foto && !mala ? foto : 'img/caja.png'} alt="" onError={() => setMala(true)}
-        className={foto && !mala ? 'h-full w-full object-cover' : 'h-3/4 w-3/4 object-contain opacity-70'} />
+        className={foto && !mala ? `h-full w-full ${entera ? 'object-contain' : 'object-cover'}` : 'h-3/4 w-3/4 object-contain opacity-70'} />
     </span>
   );
 }

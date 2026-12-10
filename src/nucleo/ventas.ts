@@ -60,6 +60,12 @@ export function vueltas(total: number, pagos: Pago[]): number {
   return -falta;
 }
 
+/** El número que tendrá la próxima venta, solo para mostrarlo (no lo gasta). */
+export async function numeroQueSigue(db: Db): Promise<string> {
+  const celular = (await leerAjuste(db, 'celular')) ?? 'C1';
+  return `${celular}-${Number((await leerAjuste(db, 'venta_n')) ?? '0') + 1}`;
+}
+
 export async function siguienteNumero(db: Db): Promise<string> {
   const celular = (await leerAjuste(db, 'celular')) ?? 'C1';
   const n = Number((await leerAjuste(db, 'venta_n')) ?? '0') + 1;
