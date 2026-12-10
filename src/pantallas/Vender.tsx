@@ -329,12 +329,12 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           : <li className="py-10 text-center text-[14px] text-suave">La venta está vacía. Busque o escanee un producto.</li>
         )}
         {escritorio && carrito.lineas.length > 0 && (
-          <li className="grid grid-cols-[minmax(0,1fr)_104px_84px] gap-2 border-b border-linea px-1 pb-2 text-[12px] font-semibold tracking-[.04em] text-suave uppercase">
+          <li className="grid grid-cols-[minmax(0,1fr)_118px_84px] gap-2 border-b border-linea px-1 pb-2 text-[12px] font-semibold tracking-[.04em] text-suave uppercase">
             <span>Producto</span><span className="text-center">Cant</span><span className="text-right">Subtotal</span>
           </li>
         )}
         {escritorio && carrito.lineas.map((l, i) => (
-          <li key={i} className="grid grid-cols-[minmax(0,1fr)_104px_84px] items-center gap-2 border-b border-linea px-1 pb-2">
+          <li key={i} className="grid grid-cols-[minmax(0,1fr)_118px_84px] items-center gap-2 border-b border-linea px-1 pb-2">
             <button className="min-w-0 text-left" onClick={() => setEditando(i)} title="Cambiar cantidad, precio o descuento">
               <span className="block truncate text-[14px] font-semibold">{l.nombre}</span>
               <span className="text-[12.5px] text-suave">{pesos(l.precioUnit)}{UNIDAD[l.unidad] !== 'und' && `/${UNIDAD[l.unidad]}`}{l.descuento > 0 && <> · desc. {pesos(l.descuento)}</>}</span>
@@ -343,7 +343,8 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
               <span className="flex items-center justify-center">
                 <button aria-label={`Una menos de ${l.nombre}`} className="grid h-9 w-8 place-items-center text-azul"
                   onClick={() => void cambio((c) => (l.cantidad <= 1 ? c.quitar(i) : c.cambiarCantidad(i, l.cantidad - 1)))}><IcoMenos /></button>
-                <span className="min-w-7 text-center font-semibold">{cant(l.cantidad)}</span>
+                <CasillaCantidad valor={l.cantidad} nombre={l.nombre}
+                  alCambiar={(n) => aplicar((c) => (n <= 0 ? c.quitar(i) : c.cambiarCantidad(i, n)))} />
                 <button aria-label={`Una más de ${l.nombre}`} className="grid h-9 w-8 place-items-center text-azul"
                   onClick={() => void cambio((c) => c.cambiarCantidad(i, l.cantidad + 1))}><IcoMas /></button>
               </span>
@@ -613,5 +614,27 @@ function CuadroCategoria({ nombre, foto, activo, alTocar }: { nombre: string; fo
           </span>}
       <span className={`line-clamp-2 text-[13px] leading-tight font-semibold ${activo ? 'text-azul' : 'text-texto'}`}>{nombre}</span>
     </button>
+  );
+}
+
+/** La cantidad de una línea en el computador: se escribe directo (Enter o al salir de la casilla); 0 la quita. */
+function CasillaCantidad({ valor, nombre, alCambiar }: { valor: number; nombre: string; alCambiar: (n: number) => string | null }) {
+  const [texto, setTexto] = useState(String(valor));
+  useEffect(() => setTexto(String(valor)), [valor]);
+  const aplicarTexto = () => {
+    const n = Math.floor(Number(texto.replace(/\D/g, '') || '0'));
+    if (n === valor) return setTexto(String(valor));
+    if (alCambiar(n)) setTexto(String(valor)); // no alcanzó el inventario: vuelve a lo que había (el aviso sale arriba)
+  };
+  return (
+    <input value={texto} inputMode="numeric" aria-label={`Cantidad de ${nombre}`}
+      onChange={(e) => setTexto(e.target.value.replace(/\D/g, '').slice(0, 5))}
+      onFocus={(e) => e.target.select()}
+      onBlur={aplicarTexto}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+        else if (e.key === 'Escape') { setTexto(String(valor)); (e.target as HTMLInputElement).blur(); }
+      }}
+      className="h-9 w-11 rounded-[2px] border border-borde bg-white text-center font-semibold outline-none focus:outline-2 focus:outline-azul" />
   );
 }

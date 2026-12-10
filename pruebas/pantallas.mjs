@@ -857,6 +857,14 @@ await p.getByRole('button', { name: 'Abrir turno' }).click();
 await p.keyboard.press('F1');
 await p.getByRole('complementary', { name: 'Venta actual' }).getByText('La venta está vacía', { exact: false }).waitFor();
 await p.getByRole('region', { name: /Productos de / }).getByRole('button').first().click();
+// la cantidad se escribe directo en la casilla; si no alcanza, avisa y queda como estaba
+const casilla = p.getByRole('complementary', { name: 'Venta actual' }).getByLabel(/^Cantidad de /);
+await casilla.fill('3'); await casilla.press('Enter');
+assert.equal(await casilla.inputValue(), '3');
+await casilla.fill('9999'); await casilla.press('Enter');
+await p.getByText(/Solo quedan/).waitFor();
+assert.equal(await casilla.inputValue(), '3', 'si no alcanza, vuelve a lo que había');
+await foto(p, '38_escritorio_cantidad');
 await p.keyboard.press('F2');
 await p.getByRole('dialog', { name: 'Cobrar' }).waitFor();
 await foto(p, '39_escritorio_cobrar');
