@@ -8,7 +8,12 @@ export async function abrirDbCapacitor(nombre = 'invenlote'): Promise<Db> {
   if (Capacitor.getPlatform() === 'web') {
     const { defineCustomElements } = await import('jeep-sqlite/loader');
     defineCustomElements(window);
-    if (!document.querySelector('jeep-sqlite')) document.body.appendChild(document.createElement('jeep-sqlite'));
+    if (!document.querySelector('jeep-sqlite')) {
+      const el = document.createElement('jeep-sqlite');
+      // la base del navegador busca su archivo junto a la pagina (sirve en /app/ y en la raiz)
+      el.setAttribute('wasmpath', new URL('assets', document.baseURI).pathname.replace(/\/$/, ''));
+      document.body.appendChild(el);
+    }
     await customElements.whenDefined('jeep-sqlite');
     await sqlite.initWebStore();
   }
