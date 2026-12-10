@@ -28,10 +28,15 @@ const ir = async (p, grupo, opcion) => {
 // 1. Celular recién instalado
 let p = await nueva();
 await p.goto(URL + '?demo=nuevo');
-await p.getByRole('button', { name: 'Soy la administradora: crear mi tienda' }).waitFor();
+await p.getByRole('button', { name: 'Entrar con Google' }).waitFor();
 await foto(p, '01_bienvenida');
-// el "ojito" deja ver la contraseña y el PIN
-await p.getByRole('button', { name: 'Soy la administradora: crear mi tienda' }).click();
+// una sola pantalla para entrar: Google o correo; en el computador se puede marcar «equipo prestado»
+await p.getByRole('button', { name: 'Entrar con correo y contraseña' }).click();
+await p.getByRole('button', { name: 'Entrar con Google' }).waitFor();
+await p.getByLabel(/Es un equipo prestado/).check();
+await foto(p, '01d_entrar_prestado');
+// sin cuenta: crear la tienda con correo. El "ojito" deja ver la contraseña y el PIN
+await p.getByRole('button', { name: '¿No tiene cuenta? Crear una tienda nueva' }).click();
 const clave = p.locator('input[autocomplete="new-password"]');
 await clave.fill('secreta123');
 assert.equal(await clave.getAttribute('type'), 'password');
@@ -41,23 +46,9 @@ await p.getByRole('button', { name: 'Ocultar contraseña' }).click();
 assert.equal(await clave.getAttribute('type'), 'password');
 assert.equal(await p.getByRole('button', { name: 'Mostrar pin' }).count(), 1, 'el PIN también tiene ojito');
 await foto(p, '01b_crear_tienda');
-await p.keyboard.press('Escape'); // volver a la bienvenida
-// la familia entra con su Google (también en el computador: la página va a Google y vuelve)
-await p.getByRole('button', { name: 'Soy de la familia de la dueña' }).click();
-await p.getByRole('button', { name: 'Entrar con Google' }).waitFor();
-await foto(p, '01c_soy_de_la_familia');
 await p.getByRole('button', { name: 'Volver' }).click();
-// la tendera con su propio celular también entra con su Google
-await p.getByRole('button', { name: 'Soy tendera: entrar con Google' }).click();
-await p.getByText('Si el celular es de la tienda', { exact: false }).waitFor();
 await p.getByRole('button', { name: 'Volver' }).click();
-// la dueña entra desde un computador: Google o correo, y puede marcar que es un equipo prestado
-await p.getByRole('button', { name: /Ya tengo mi tienda/ }).click();
-await p.getByRole('button', { name: 'Entrar con Google' }).waitFor();
-await p.getByLabel(/Es un equipo prestado/).check();
-await foto(p, '01d_entrar_prestado');
-await p.getByRole('button', { name: 'Volver' }).click();
-await p.getByRole('button', { name: 'Me dieron un código' }).click();
+await p.getByRole('button', { name: 'Me dieron un código de 8 números' }).click();
 await foto(p, '02_vincular');
 await p.close();
 

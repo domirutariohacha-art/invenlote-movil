@@ -9,13 +9,14 @@ import { marcarConCuenta } from '../nucleo/equipo';
 import { GoogleCancelado, entrarConGoogle, hayGoogleAlCrear as hayGoogle } from '../plataforma/google';
 
 /** La administradora crea su cuenta en la nube, la tienda y su usuario con PIN. */
-export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
+/** `correo`: ya entró con su cuenta (Google o correo) en «Entrar»: no se le vuelve a pedir. */
+export default function CrearTienda({ db, alVolver, alTerminar, correo }: { db: Db; alVolver: () => void; alTerminar: () => void; correo?: string }) {
   const [d, setD] = useState({ tienda: '', nombre: '', usuario: '', pin: '', correo: '', clave: '' });
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
   // con Google (recomendado en el celular) o con correo y contraseña
-  const [conGoogle, setConGoogle] = useState(hayGoogle());
+  const [conGoogle, setConGoogle] = useState(hayGoogle() || !!correo);
   const poner = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
 
   async function crear(e: FormEvent) {
@@ -77,6 +78,7 @@ export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVo
           <Campo etiqueta="PIN" value={d.pin} onChange={poner('pin')} type="password" inputMode="numeric" maxLength={6}
             nota="De 4 a 6 números. Lo usa cada vez que entra." />
         </Tarjeta>
+        {correo ? <p className="text-center text-[13px] text-suave">La tienda queda a nombre de {correo}</p> : (
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Cuenta en la nube</TituloSeccion>
           {hayGoogle() && (
@@ -97,9 +99,12 @@ export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVo
             </>
           )}
         </Tarjeta>
+        )}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         {aviso && <Mensaje tipo="aviso">{aviso}</Mensaje>}
-        {conGoogle
+        {correo
+          ? <Boton variante="principal" ancho type="submit" disabled={ocupado}>{ocupado ? 'Creando…' : 'Crear mi tienda'}</Boton>
+          : conGoogle
           ? <BotonGoogle tipo="submit" ocupado={ocupado}>{ocupado ? 'Creando…' : 'Crear mi tienda con Google'}</BotonGoogle>
           : <Boton variante="principal" ancho type="submit" disabled={ocupado}>{ocupado ? 'Creando…' : 'Crear mi tienda'}</Boton>}
       </form>

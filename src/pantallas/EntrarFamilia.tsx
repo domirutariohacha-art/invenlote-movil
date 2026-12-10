@@ -12,9 +12,10 @@ import { codigoDeQr, entrarFamiliaConGoogle, entrarSiYaEsFamilia, familiaMiSolic
 
 type Paso = 'google' | 'qr' | 'esperando';
 
-export default function EntrarFamilia({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
-  const [paso, setPaso] = useState<Paso>('google');
-  const [correo, setCorreo] = useState('');
+/** `correoInicial`: ya entró con su cuenta en «Entrar»: va directo al QR (o a esperar, si ya pidió). */
+export default function EntrarFamilia({ db, alVolver, alTerminar, correoInicial }: { db: Db; alVolver: () => void; alTerminar: () => void; correoInicial?: string }) {
+  const [paso, setPaso] = useState<Paso>(correoInicial ? 'qr' : 'google');
+  const [correo, setCorreo] = useState(correoInicial ?? '');
   const [codigo, setCodigo] = useState('');
   const [tienda, setTienda] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -34,6 +35,12 @@ export default function EntrarFamilia({ db, alVolver, alTerminar }: { db: Db; al
       if (!(e instanceof GoogleCancelado)) setError(mensajeNube(e));
     } finally { setOcupado(false); }
   }
+
+  // llegó desde «Entrar» ya con su cuenta: si ya había pedido entrar, se queda esperando
+  useEffect(() => {
+    if (!correoInicial) return;
+    void familiaMiSolicitud().then((s) => { if (s?.estado === 'PENDIENTE') { setTienda(s.tienda); setPaso('esperando'); } }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // en el computador: volvió de Google, se sigue donde iba
   useEffect(() => { if (tomarVueltaGoogle('familia')) void conGoogle(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps

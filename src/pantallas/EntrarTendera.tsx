@@ -14,8 +14,9 @@ import { escanear, hayEscaner } from '../plataforma/escaner';
 import { nube, nubeTienda, mensajeNube } from '../plataforma/nube';
 import { sincronizarAhora } from './sincronizarAhora';
 
-export default function EntrarTendera({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
-  const [correo, setCorreo] = useState<string | null>(null);
+/** `correoInicial`: ya entró con su cuenta en «Entrar»: va directo al código. */
+export default function EntrarTendera({ db, alVolver, alTerminar, correoInicial }: { db: Db; alVolver: () => void; alTerminar: () => void; correoInicial?: string }) {
+  const [correo, setCorreo] = useState<string | null>(correoInicial ?? null);
   const [codigo, setCodigo] = useState('');
   const [paso, setPaso] = useState('');
   const [error, setError] = useState('');

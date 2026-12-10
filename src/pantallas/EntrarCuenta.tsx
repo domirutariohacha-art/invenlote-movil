@@ -7,12 +7,7 @@ import { sincronizarAhora } from './sincronizarAhora';
 import { BotonGoogle } from '../componentes/BotonGoogle';
 import { GoogleCancelado, entrarConGoogle, hayGoogle, tomarVueltaGoogle } from '../plataforma/google';
 import { marcarConCuenta, marcarPrestado } from '../nucleo/equipo';
-import { esComputador } from '../plataforma/equipo';
-
-// lo escogido se recuerda mientras la página va a Google y vuelve
-const PRESTADO = 'entrar_prestado';
-const leerPrestado = () => { try { return sessionStorage.getItem(PRESTADO) === '1'; } catch { return false; } };
-const anotarPrestado = (v: boolean) => { try { sessionStorage.setItem(PRESTADO, v ? '1' : '0'); } catch { /* nada */ } };
+import { CasillaPrestado, anotarPrestado, leerPrestado } from '../componentes/CasillaPrestado';
 
 /** La administradora cambió de celular, reinstaló o entra desde un computador: entra con su cuenta y baja todo. */
 export default function EntrarCuenta({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
@@ -54,18 +49,10 @@ export default function EntrarCuenta({ db, alVolver, alTerminar }: { db: Db; alV
   // en el computador: volvió de Google, se sigue donde iba
   useEffect(() => { if (tomarVueltaGoogle('cuenta')) void entrar(null, true, true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const casillaPrestado = esComputador() && (
-    <label className="mx-4 mt-4 flex min-h-12 items-start gap-3 rounded-m bg-white px-4 py-3 text-[14px]">
-      <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-azul" checked={prestado}
-        onChange={(e) => { setPrestado(e.target.checked); anotarPrestado(e.target.checked); }} />
-      <span><b>Es un equipo prestado.</b> Al salir, o si pasa una hora sin usarlo, se borra todo lo de la tienda de este computador.</span>
-    </label>
-  );
-
   return (
     <div className="min-h-full bg-fondo">
       <Barra titulo="Entrar a mi tienda" alVolver={alVolver} />
-      {casillaPrestado}
+      <div className="px-4 pt-4"><CasillaPrestado valor={prestado} cambiar={setPrestado} /></div>
       {hayGoogle() && (
         <div className="flex flex-col gap-2 px-4 pt-4">
           <BotonGoogle ocupado={!!paso} onClick={() => void entrar(null, true)}>Entrar con Google</BotonGoogle>

@@ -16,6 +16,7 @@ import { Contexto, textoError, type Ctx } from './pantallas/contexto';
 import Bienvenida, { type Camino } from './pantallas/Bienvenida';
 import CrearTienda from './pantallas/CrearTienda';
 import EntrarCuenta from './pantallas/EntrarCuenta';
+import Entrar from './pantallas/Entrar';
 import Vincular from './pantallas/Vincular';
 import EntrarPin from './pantallas/EntrarPin';
 import Principal from './pantallas/Principal';
@@ -51,7 +52,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     if ((await estadoCelular(base)) === 'NUEVO') {
       // en el computador: volvió de Google, se sigue en la pantalla donde iba
       const v = vueltaPendiente();
-      return setFase(v === 'cuenta' || v === 'tendera' || v === 'familia' ? { cual: 'nuevo', camino: v } : { cual: 'nuevo' });
+      return setFase(v === 'entrar' || v === 'cuenta' || v === 'tendera' || v === 'familia' ? { cual: 'nuevo', camino: v } : { cual: 'nuevo' });
     }
     tomarVueltaGoogle('cuenta'); // volvió de Google desde «sesión cerrada»: ya entró
     // equipo prestado que lleva rato sin usarse: se envía lo que falte y se borra todo
@@ -141,6 +142,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   const angosta = (x: ReactNode) => <div className="h-full lg:mx-auto lg:max-w-[460px]">{x}</div>;
   if (fase.cual === 'nuevo') {
     const volver = () => setFase({ cual: 'nuevo' });
+    if (fase.camino === 'entrar' || fase.camino === 'correo') return angosta(<Entrar db={db} conGoogle={fase.camino === 'entrar'} alVolver={volver} alTerminar={listo} />);
     if (fase.camino === 'crear') return angosta(<CrearTienda db={db} alVolver={volver} alTerminar={listo} />);
     if (fase.camino === 'cuenta') return angosta(<EntrarCuenta db={db} alVolver={volver} alTerminar={listo} />);
     if (fase.camino === 'codigo') return angosta(<Vincular db={db} alVolver={volver} alTerminar={listo} />);
