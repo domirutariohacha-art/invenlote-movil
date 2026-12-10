@@ -9,7 +9,7 @@ import {
 } from '../plataforma/proveedor';
 import { Conversacion } from '../componentes/Conversacion';
 import { BotonGoogle } from '../componentes/BotonGoogle';
-import { GoogleCancelado, hayGoogle } from '../plataforma/google';
+import { GoogleCancelado, hayGoogleAlCrear as hayGoogle } from '../plataforma/google';
 import { IcoX } from '../componentes/iconos';
 import { juntar, ultimoCreado, type MensajeSoporte } from '../nucleo/soporte';
 import { fotoParaSoporte } from '../plataforma/soporte';

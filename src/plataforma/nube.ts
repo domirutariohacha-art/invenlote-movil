@@ -7,7 +7,8 @@ let cliente: SupabaseClient | null = null;
 
 export function nube(): SupabaseClient {
   cliente ??= createClient(config.SUPABASE_URL, config.SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    // pkce: en el computador, al volver de Google llega un código que se cambia por la sesión (google.ts)
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
   });
   return cliente;
 }

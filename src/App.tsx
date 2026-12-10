@@ -30,9 +30,15 @@ import { esperaReintento } from './nucleo/fondo';
 import { AvisoVersion } from './pantallas/AvisoVersion';
 import { Permiso, puede } from './nucleo/permisos';
 import { Cubo, Mensaje } from './componentes/ui';
+import CuentaCerrada from './pantallas/CuentaCerrada';
+import { cosasSinEnviar, entroConCuenta, esPrestado, prestadoVencido } from './nucleo/equipo';
+import { borrarEquipo, esComputador, vigilarCuentaCerrada } from './plataforma/equipo';
+import { terminarVueltaGoogle, tomarVueltaGoogle, vueltaPendiente } from './plataforma/google';
+import { nube } from './plataforma/nube';
 
 type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino } | { cual: 'familia' }
-  | { cual: 'pin'; tienda: DatosTienda } | { cual: 'dentro'; tienda: DatosTienda; usuario: Usuario };
+  | { cual: 'pin'; tienda: DatosTienda } | { cual: 'dentro'; tienda: DatosTienda; usuario: Usuario }
+  | { cual: 'cerrada'; tienda: DatosTienda };
 
 export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Promise<Db> }) {
   const [db, setDb] = useState<Db | null>(null);
@@ -42,7 +48,17 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   const reloj = useRef<number>(undefined);
 
   const revisar = useCallback(async (base: Db) => {
-    if ((await estadoCelular(base)) === 'NUEVO') return setFase({ cual: 'nuevo' });
+    if ((await estadoCelular(base)) === 'NUEVO') {
+      // en el computador: volvió de Google, se sigue en la pantalla donde iba
+      const v = vueltaPendiente();
+      return setFase(v === 'cuenta' || v === 'tendera' || v === 'familia' ? { cual: 'nuevo', camino: v } : { cual: 'nuevo' });
+    }
+    tomarVueltaGoogle('cuenta'); // volvió de Google desde «sesión cerrada»: ya entró
+    // equipo prestado que lleva rato sin usarse: se envía lo que falte y se borra todo
+    if (await prestadoVencido(base)) {
+      await sincronizarAhora(base).catch(() => {});
+      if ((await cosasSinEnviar(base)) === 0) return borrarEquipo(base);
+    }
     if (await esCelularDeFamilia(base)) return setFase({ cual: 'familia' }); // el celular del hijo, el papá…: solo «me llevé esto»
     const tienda = (await datosTienda(base))!;
     // Android pudo cerrar la app para ahorrar batería: si la persona la estaba usando hace poco, sigue adentro
@@ -78,6 +94,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   useEffect(() => {
     (async () => {
       try {
+        await terminarVueltaGoogle(nube()).catch(() => {});
         const base = await abrirDb();
         await migrar(base);
         setDb(base);
@@ -87,6 +104,24 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
       }
     })();
   }, [abrirDb, revisar]);
+
+  // si cierran esta cuenta desde otro equipo: en el computador se borra todo (si ya se envió); si no, pide entrar otra vez
+  const vinculada = fase.cual === 'pin' || fase.cual === 'dentro' ? fase.tienda : null;
+  const tiendaVinculada = vinculada?.tiendaId ?? null;
+  useEffect(() => {
+    if (!db || !vinculada) return;
+    const tienda = vinculada;
+    let apagar = () => {};
+    let vivo = true;
+    void (async () => {
+      if (!(await entroConCuenta(db)) || !vivo) return;
+      apagar = vigilarCuentaCerrada(async () => {
+        if (esComputador() && (await cosasSinEnviar(db)) === 0) return borrarEquipo(db);
+        setFase({ cual: 'cerrada', tienda });
+      });
+    })();
+    return () => { vivo = false; apagar(); };
+  }, [db, tiendaVinculada]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const avisar = useCallback((texto: string, tipo: 'bien' | 'error' = 'bien') => {
     setAviso({ texto, tipo });
@@ -114,6 +149,8 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
     return angosta(<Bienvenida alEscoger={(c) => setFase({ cual: 'nuevo', camino: c })} />);
   }
 
+  if (fase.cual === 'cerrada') return angosta(<CuentaCerrada db={db} alEntrar={listo} />);
+
   if (fase.cual === 'familia') return <><ModoFamilia db={db} alSalir={listo} /><AvisoVersion antes={() => enviarColaFamilia(db)} /></>;
 
   const recargarCatalogo = async (u: Usuario) => setCatalogo(new Catalogo(await listarProductos(db, u, true)));
@@ -127,7 +164,15 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   const ctx: Ctx = {
     db, tienda: fase.tienda, usuario: fase.usuario, catalogo,
     recargarCatalogo: () => recargarCatalogo(fase.usuario),
-    salir: () => { void olvidarSesion(db); try { localStorage.removeItem('ruta'); } catch { /* nada */ } setFase({ cual: 'pin', tienda: fase.tienda }); },
+    salir: () => {
+      void (async () => {
+        if (await esPrestado(db)) return salirYBorrar(db); // equipo prestado: al salir se borra todo
+        void olvidarSesion(db);
+        try { localStorage.removeItem('ruta'); } catch { /* nada */ }
+        setFase({ cual: 'pin', tienda: fase.tienda });
+      })();
+    },
+    borrarEquipo: () => void salirYBorrar(db),
     avisar,
     abrirMenu: () => undefined, // los pone Principal
     irA: () => undefined, nuevoProductoConCodigo: () => undefined,
@@ -160,4 +205,14 @@ function SincronizaSola({ db, usuario, alBajarAlgo }: { db: Db; usuario: Usuario
   // las respuestas del soporte: aviso en el menú y notificación (no en la tienda de ejemplo)
   useEffect(() => (demo ? undefined : vigilarRespuestasSoporte(notificar)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+/** Antes de borrar se intenta enviar todo; si algo no se pudo enviar, se pregunta. */
+async function salirYBorrar(db: Db): Promise<void> {
+  await sincronizarAhora(db).catch(() => {});
+  const n = await cosasSinEnviar(db);
+  const texto = n > 0
+    ? `Hay ${n} cosas que no se han enviado a la nube (no hay internet). Si borra el equipo ahora, se pierden. ¿Borrar de todos modos?`
+    : 'Se borra todo lo de la tienda de este equipo y se cierra su cuenta aquí. Lo vendido ya está en la nube. ¿Seguir?';
+  if (window.confirm(texto)) await borrarEquipo(db);
 }

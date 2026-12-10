@@ -10,6 +10,8 @@ import { useApp, type Ruta } from './contexto';
 import { textoEstadoNube, usarEstadoNube } from './sincronizacionAuto';
 import { BotonVersion } from './AvisoVersion';
 import { usarSinLeerSoporte } from '../plataforma/soporte';
+import { esPrestado } from '../nucleo/equipo';
+import { esComputador } from '../plataforma/equipo';
 
 interface Opcion { ruta: Ruta; texto: string; ver: boolean }
 /** En el computador: teclas para ir rápido (se ven al lado de cada opción). */
@@ -21,7 +23,9 @@ interface Grupo { id: string; texto: string; icono?: NombreIconoDR; ruta?: Ruta;
  * y la opción activa en blanco. Cada persona solo ve lo que su usuario puede hacer.
  */
 export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ruta; alCerrar: () => void; fijo?: boolean }) {
-  const { usuario, tienda, irA, salir } = useApp();
+  const { usuario, tienda, irA, salir, borrarEquipo, db } = useApp();
+  const [prestado, setPrestado] = useState(false);
+  useEffect(() => { void esPrestado(db).then(setPrestado); }, [db]);
   usarAtras(PRIORIDAD.ventana, alCerrar, !fijo); // volver cierra el menú (en el computador el menú queda fijo)
   const admin = tienda.rol === 'ADMIN'; // celular de la administradora
   const p = (x: Permiso) => puede(usuario, x);
@@ -144,8 +148,13 @@ export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ru
           <p className="text-[12.5px] text-white/70">{tienda.tienda} · {usuario.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</p>
           <BotonHuella />
           <button onClick={() => { alCerrar(); salir(); }} className="mt-2 flex min-h-11 items-center gap-2 text-[14px] font-semibold">
-            <IcoSalir tam={20} /> Cambiar de persona
+            <IcoSalir tam={20} /> {prestado ? 'Salir y borrar este equipo' : 'Cambiar de persona'}
           </button>
+          {esComputador() && !prestado && (
+            <button onClick={() => { alCerrar(); borrarEquipo(); }} className="min-h-9 text-left text-[13px] font-semibold text-white/80 underline">
+              Salir y borrar este equipo
+            </button>
+          )}
           <BotonVersion />
           <button onClick={() => ir('proveedor')} className="mt-1 min-h-9 text-left text-[12px] text-white/60 underline">Panel de proveedor</button>
         </div>
@@ -166,8 +175,13 @@ export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ru
           <p className="text-[12.5px] text-white/70">{tienda.tienda} · {usuario.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</p>
           <BotonHuella />
           <button onClick={() => { alCerrar(); salir(); }} className="mt-2 flex min-h-11 items-center gap-2 text-[14px] font-semibold">
-            <IcoSalir tam={20} /> Cambiar de persona
+            <IcoSalir tam={20} /> {prestado ? 'Salir y borrar este equipo' : 'Cambiar de persona'}
           </button>
+          {esComputador() && !prestado && (
+            <button onClick={() => { alCerrar(); borrarEquipo(); }} className="min-h-9 text-left text-[13px] font-semibold text-white/80 underline">
+              Salir y borrar este equipo
+            </button>
+          )}
           <BotonVersion />
           <button onClick={() => ir('proveedor')} className="mt-1 min-h-9 text-left text-[12px] text-white/60 underline">Panel de proveedor</button>
         </div>

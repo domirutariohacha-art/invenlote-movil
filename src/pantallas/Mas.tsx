@@ -1,3 +1,4 @@
+import { cerrarOtrosEquipos, tengoCuentaAbierta } from '../plataforma/equipo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { IcoMas, IcoMenos } from '../componentes/iconos';
 import { turnoAbierto, turnosAbiertosDeOtros } from '../nucleo/turnos';
@@ -491,6 +492,20 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
   const [error, setError] = useState('');
   const leer = () => nubeTienda.misCelulares().then(setLista).catch((e) => setError(textoError(e)));
   useEffect(() => { void leer(); }, []);
+  const [conCuenta, setConCuenta] = useState(false);
+  const [cerrados, setCerrados] = useState(false);
+  useEffect(() => { void tengoCuentaAbierta().then(setConCuenta).catch(() => {}); }, []);
+
+  async function cerrarOtros() {
+    if (!window.confirm('Se cierra su cuenta en todos los demás equipos donde haya entrado (computadores, otros celulares). Este equipo sigue abierto. ¿Seguir?')) return;
+    setError('');
+    try {
+      await cerrarOtrosEquipos();
+      setCerrados(true);
+    } catch (e) {
+      setError(textoError(e));
+    }
+  }
 
   async function generar(rol: 'ADMIN' | 'CAJERO') {
     setError('');
@@ -529,6 +544,15 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
         <Boton variante="secundario" ancho onClick={() => void generar('ADMIN')}>Código para celular de administración</Boton>
         <p className="text-[12px] text-suave">El de tendera solo vende y no ve costos. El de administración ve costos y registra compras, si la persona tiene el permiso.</p>
       </Tarjeta>
+      {conCuenta && (
+        <Tarjeta className="flex flex-col gap-2">
+          <TituloSeccion>Su cuenta en otros equipos</TituloSeccion>
+          <p className="text-[14px] text-suave">Si entró con su cuenta en un computador prestado y lo dejó abierto, ciérrelo desde aquí. Si ese equipo ya envió todo, se borran los datos de la tienda que tenía guardados.</p>
+          {cerrados
+            ? <Mensaje tipo="bien">Listo. Los otros equipos se cierran en menos de una hora.</Mensaje>
+            : <Boton variante="secundario" ancho onClick={() => void cerrarOtros()}>Cerrar mi cuenta en los otros equipos</Boton>}
+        </Tarjeta>
+      )}
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       <ul className="flex flex-col gap-2">
         {lista.map((c) => (

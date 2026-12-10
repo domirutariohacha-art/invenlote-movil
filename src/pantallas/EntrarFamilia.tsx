@@ -5,7 +5,7 @@ import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 import { BotonGoogle } from '../componentes/BotonGoogle';
 import { IcoEscaner } from '../componentes/iconos';
 import type { Db } from '../nucleo/db';
-import { GoogleCancelado, hayGoogle } from '../plataforma/google';
+import { GoogleCancelado, hayGoogle, tomarVueltaGoogle } from '../plataforma/google';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { mensajeNube } from '../plataforma/nube';
 import { codigoDeQr, entrarFamiliaConGoogle, entrarSiYaEsFamilia, familiaMiSolicitud, familiaSolicitar } from '../plataforma/modoFamilia';
@@ -20,11 +20,11 @@ export default function EntrarFamilia({ db, alVolver, alTerminar }: { db: Db; al
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
 
-  async function conGoogle() {
+  async function conGoogle(volvio = false) {
     setError('');
     setOcupado(true);
     try {
-      const r = await entrarFamiliaConGoogle(db);
+      const r = await entrarFamiliaConGoogle(db, volvio);
       setCorreo(r.correo);
       if (r.adentro) return alTerminar();
       // ¿ya había pedido entrar y está esperando?
@@ -34,6 +34,9 @@ export default function EntrarFamilia({ db, alVolver, alTerminar }: { db: Db; al
       if (!(e instanceof GoogleCancelado)) setError(mensajeNube(e));
     } finally { setOcupado(false); }
   }
+
+  // en el computador: volvió de Google, se sigue donde iba
+  useEffect(() => { if (tomarVueltaGoogle('familia')) void conGoogle(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pedir(texto: string) {
     setError('');

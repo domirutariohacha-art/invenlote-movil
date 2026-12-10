@@ -2,13 +2,14 @@
 // celular), baja todo de una vez. Si es la primera vez, escribe el código de 8 números que le da la administradora,
 // y desde ahí su acceso queda en su cuenta de Google: si cambia de celular, solo vuelve a entrar con Google.
 // El teléfono de la tienda (el que usan varias) sigue con «Me dieron un código» y el PIN de cada una.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Barra, Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 import { BotonGoogle } from '../componentes/BotonGoogle';
 import { IcoEscaner } from '../componentes/iconos';
 import type { Db } from '../nucleo/db';
 import { unirCelular } from '../nucleo/sesion';
-import { GoogleCancelado, entrarConGoogle, hayGoogle } from '../plataforma/google';
+import { GoogleCancelado, entrarConGoogle, hayGoogle, tomarVueltaGoogle } from '../plataforma/google';
+import { marcarConCuenta } from '../nucleo/equipo';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import { nube, nubeTienda, mensajeNube } from '../plataforma/nube';
 import { sincronizarAhora } from './sincronizarAhora';
@@ -22,24 +23,28 @@ export default function EntrarTendera({ db, alVolver, alTerminar }: { db: Db; al
   async function quedarAdentro(t: { tienda_id: string; tienda: string; rol: 'ADMIN' | 'CAJERO' | 'FAMILIA' }) {
     if (t.rol === 'FAMILIA') throw new Error('Ese código es de familia. Use «Soy de la familia de la dueña».');
     await unirCelular(db, { tiendaId: t.tienda_id, tienda: t.tienda, rol: t.rol });
+    await marcarConCuenta(db);
     await sincronizarAhora(db, setPaso);
     alTerminar();
   }
 
-  async function conGoogle() {
+  async function conGoogle(volvio = false) {
     setError('');
     try {
       setPaso('Entrando…');
       // si quedó una sesión anónima (de un código viejo), se cierra: el acceso queda a nombre de su Google
       const { data } = await nube().auth.getSession();
-      if (data.session?.user.is_anonymous) await nube().auth.signOut();
-      setCorreo(await entrarConGoogle(nube()));
+      if (!volvio && data.session?.user.is_anonymous) await nube().auth.signOut();
+      setCorreo(await entrarConGoogle(nube(), 'tendera', volvio));
       const t = await nubeTienda.miTienda();
       if (t) return await quedarAdentro(t); // ya la habían vinculado con esta cuenta: entra de una vez
     } catch (e) {
       if (!(e instanceof GoogleCancelado)) setError(mensajeNube(e));
     } finally { setPaso(''); }
   }
+
+  // en el computador: volvió de Google, se sigue donde iba
+  useEffect(() => { if (tomarVueltaGoogle('tendera')) void conGoogle(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function vincular(texto: string) {
     setError('');

@@ -13,6 +13,8 @@ export interface Ctx {
   /** Vuelve a leer productos (después de guardar o sincronizar). */
   recargarCatalogo: () => Promise<void>;
   salir: () => void;
+  /** Sale y deja este equipo como nuevo (para un computador prestado). */
+  borrarEquipo: () => void;
   /** Abre el menú lateral (como la barra azul de DomiRuta). */
   abrirMenu: () => void;
   /** Lleva a otra parte de la app. */

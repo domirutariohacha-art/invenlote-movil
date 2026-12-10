@@ -5,7 +5,8 @@ import { crearTiendaLocal, validarDueno } from '../nucleo/sesion';
 import type { Db } from '../nucleo/db';
 import { sincronizarAhora } from './sincronizarAhora';
 import { BotonGoogle } from '../componentes/BotonGoogle';
-import { GoogleCancelado, entrarConGoogle, hayGoogle } from '../plataforma/google';
+import { marcarConCuenta } from '../nucleo/equipo';
+import { GoogleCancelado, entrarConGoogle, hayGoogleAlCrear as hayGoogle } from '../plataforma/google';
 
 /** La administradora crea su cuenta en la nube, la tienda y su usuario con PIN. */
 export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVolver: () => void; alTerminar: () => void }) {
@@ -50,6 +51,7 @@ export default function CrearTienda({ db, alVolver, alTerminar }: { db: Db; alVo
       if (yaTiene && yaTiene.rol !== 'ADMIN') throw new Error('Esta cuenta está vinculada como tendera');
       const tiendaId = yaTiene?.tienda_id ?? (await nubeTienda.crearTienda(d.tienda.trim()));
       await crearTiendaLocal(db, { tiendaId, tienda: d.tienda.trim() }, { nombre: d.nombre, usuario: d.usuario, pin: d.pin });
+      await marcarConCuenta(db);
       await sincronizarAhora(db);
       alTerminar();
     } catch (e) {

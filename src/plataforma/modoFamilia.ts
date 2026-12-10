@@ -182,8 +182,8 @@ export async function entrarSiYaEsFamilia(db: Db): Promise<boolean> {
   } catch { return false; }
 }
 /** Entra con Google: si ya lo aceptaron (por ejemplo, en otro celular), queda adentro de una vez. */
-export async function entrarFamiliaConGoogle(db: Db): Promise<{ correo: string; adentro: boolean }> {
-  const correo = await entrarConGoogle(nube());
+export async function entrarFamiliaConGoogle(db: Db, volvio = false): Promise<{ correo: string; adentro: boolean }> {
+  const correo = await entrarConGoogle(nube(), 'familia', volvio);
   return { correo, adentro: await entrarSiYaEsFamilia(db) };
 }
 
