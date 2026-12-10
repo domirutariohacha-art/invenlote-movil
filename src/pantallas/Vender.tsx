@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AvisoSolicitudesFamilia, PagosFamilia } from '../componentes/PagosFamilia';
 import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
 import { usarEscritorio } from '../plataforma/pantalla';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
-import { IcoEspera, IcoMas, IcoMenos, IcoX, IconoDR } from '../componentes/iconos';
+import { IcoChev, IcoEspera, IcoMas, IcoMenos, IcoX, IconoDR } from '../componentes/iconos';
 import { FotoProducto, FormProducto } from './Productos';
 import { usarPresion } from '../componentes/presion';
 import { buscarProducto, listarCategorias, type Categoria, type ProductoConStock } from '../nucleo/productos';
@@ -240,10 +240,10 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
           <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
             {/* categorías con su foto: se toca y salen sus productos en cuadros, como en la caja de DomiRuta */}
             {escritorio ? (
-              <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Categorías">
+              <FilaCategorias>
                 <CuadroCategoria nombre="Todos" foto={null} activo={!grilla} alTocar={() => setGrilla(null)} />
                 {cats.map((c) => <CuadroCategoria key={c.id} nombre={c.nombre} foto={c.foto ?? null} activo={grilla?.id === c.id} alTocar={() => setGrilla(c)} />)}
-              </div>
+              </FilaCategorias>
             ) : (
             <div className="flex shrink-0 gap-2" role="group" aria-label="Categorías">
               {cats.map((c) => (
@@ -606,7 +606,7 @@ function BotonProducto({ alTocar, alMantener, className, children }:
 function CuadroCategoria({ nombre, foto, activo, alTocar }: { nombre: string; foto: string | null; activo: boolean; alTocar: () => void }) {
   return (
     <button onClick={alTocar} aria-pressed={activo}
-      className={`flex h-[100px] w-[104px] flex-col items-center justify-center gap-1.5 rounded-m border-2 px-1 text-center ${activo ? 'border-azul bg-[#E8F1FA]' : 'border-linea bg-white hover:border-azul/40'}`}>
+      className={`flex h-[100px] w-[104px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-m border-2 px-1 text-center ${activo ? 'border-azul bg-[#E8F1FA]' : 'border-linea bg-white hover:border-azul/40'}`}>
       {foto
         ? <FotoProducto foto={foto} tam={52} redonda />
         : <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-fondo text-azul" aria-hidden>
@@ -636,5 +636,45 @@ function CasillaCantidad({ valor, nombre, alCambiar }: { valor: number; nombre: 
         else if (e.key === 'Escape') { setTexto(String(valor)); (e.target as HTMLInputElement).blur(); }
       }}
       className="h-9 w-11 rounded-[2px] border border-borde bg-white text-center font-semibold outline-none focus:outline-2 focus:outline-azul" />
+  );
+}
+
+/**
+ * Las categorías en el computador van en una sola fila (así los productos quedan arriba, a la vista).
+ * Si no caben, se corre de lado con las flechas o con la rueda del ratón.
+ */
+function FilaCategorias({ children }: { children: ReactNode }) {
+  const fila = useRef<HTMLDivElement>(null);
+  const [lados, setLados] = useState({ izq: false, der: false });
+  const medir = () => {
+    const f = fila.current;
+    if (f) setLados({ izq: f.scrollLeft > 2, der: f.scrollLeft + f.clientWidth < f.scrollWidth - 2 });
+  };
+  useEffect(() => {
+    const f = fila.current;
+    if (!f) return;
+    medir();
+    // la rueda del ratón (arriba/abajo) corre la fila de lado
+    const rueda = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || f.scrollWidth <= f.clientWidth) return;
+      e.preventDefault();
+      f.scrollLeft += e.deltaY;
+    };
+    f.addEventListener('wheel', rueda, { passive: false });
+    const obs = new ResizeObserver(medir);
+    obs.observe(f);
+    return () => { f.removeEventListener('wheel', rueda); obs.disconnect(); };
+  }, []);
+  const correr = (lado: 1 | -1) => fila.current?.scrollBy({ left: lado * fila.current.clientWidth * 0.8, behavior: 'smooth' });
+  const flecha = 'absolute top-1/2 z-[1] grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-linea bg-white text-azul shadow-[0_2px_8px_rgba(0,0,0,.15)]';
+  return (
+    <div className="relative w-full min-w-0">
+      <div ref={fila} onScroll={medir} role="group" aria-label="Categorías"
+        className="flex gap-2 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {children}
+      </div>
+      {lados.izq && <button className={`${flecha} -left-3`} onClick={() => correr(-1)} aria-label="Ver categorías anteriores"><span className="grid rotate-180"><IcoChev tam={20} /></span></button>}
+      {lados.der && <button className={`${flecha} -right-3`} onClick={() => correr(1)} aria-label="Ver más categorías"><IcoChev tam={20} /></button>}
+    </div>
   );
 }
