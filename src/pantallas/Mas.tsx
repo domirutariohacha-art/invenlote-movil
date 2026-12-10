@@ -537,13 +537,14 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
             <img src={codigo.qr} alt={`Código QR ${codigo.c}`} width={200} height={200} />
             <p className="font-titulo text-[34px] font-bold tracking-[.12em]">{codigo.c}</p>
             <p className="text-[14px] font-semibold text-azul">{codigo.rol === 'ADMIN' ? 'Celular de administración' : 'Celular de tendera'}</p>
-            <p className="text-[13px] text-suave">En el otro celular: InvenLote › «Me dieron un código» (celular de la tienda) o «Soy tendera: entrar con Google» (si es su propio celular: así, si lo cambia, entra solo con Google). Sirve una vez y dura 15 minutos.</p>
+            <p className="text-[13px] text-suave">En el otro equipo: InvenLote › «Me dieron un código de 8 números». Sirve una vez y dura 15 minutos. Si es el celular propio de una persona, mejor dele acceso con su correo (abajo): así entra con su Google en cualquier equipo.</p>
           </>
         ) : <p className="text-[14px] text-suave">Genere un código y escríbalo o escanéelo en el otro celular.</p>}
         <Boton variante="principal" ancho onClick={() => void generar('CAJERO')}>Código para celular de tendera</Boton>
         <Boton variante="secundario" ancho onClick={() => void generar('ADMIN')}>Código para celular de administración</Boton>
         <p className="text-[12px] text-suave">El de tendera solo vende y no ve costos. El de administración ve costos y registra compras, si la persona tiene el permiso.</p>
       </Tarjeta>
+      <PersonasConCorreo />
       {conCuenta && (
         <Tarjeta className="flex flex-col gap-2">
           <TituloSeccion>Su cuenta en otros equipos</TituloSeccion>
@@ -564,5 +565,63 @@ export function Celulares({ alVolver }: { alVolver?: () => void }) {
         ))}
       </ul>
     </Pagina>
+  );
+}
+
+/** La administradora escribe el correo de quien trabaja con ella: esa persona entra con su Google en cualquier equipo, sin código. */
+function PersonasConCorreo() {
+  const [lista, setLista] = useState<{ correo: string; rol: 'ADMIN' | 'CAJERO'; nombre: string; ya_entro: boolean }[]>([]);
+  const [correo, setCorreo] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [rol, setRol] = useState<'ADMIN' | 'CAJERO'>('CAJERO');
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const leer = () => nubeTienda.accesosCorreo().then(setLista).catch((e) => setError(textoError(e)));
+  useEffect(() => { void leer(); }, []);
+
+  async function agregar() {
+    setError('');
+    if (rol === 'ADMIN' && !window.confirm('Con acceso de administración esa persona ve costos, registra compras y cambia productos. ¿Darle ese acceso?')) return;
+    setOcupado(true);
+    try {
+      await nubeTienda.agregarAcceso(correo, rol, nombre);
+      setCorreo(''); setNombre('');
+      await leer();
+    } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
+  }
+
+  async function quitar(c: string) {
+    if (!window.confirm(`¿Quitarle el acceso a ${c}? Si ya había entrado, queda afuera en todos sus equipos.`)) return;
+    try { await nubeTienda.quitarAcceso(c); await leer(); } catch (e) { setError(textoError(e)); }
+  }
+
+  return (
+    <Tarjeta className="flex flex-col gap-3">
+      <TituloSeccion>Personas que entran con su correo</TituloSeccion>
+      <p className="text-[14px] text-suave">Escriba el correo de Google de quien trabaja con usted. Esa persona toca «Entrar con Google» en cualquier celular o computador y entra a la tienda, sin códigos.</p>
+      {lista.length > 0 && (
+        <ul className="flex flex-col divide-y divide-linea">
+          {lista.map((a) => (
+            <li key={a.correo} className="flex min-h-14 items-center gap-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{a.nombre || a.correo}</span>
+                <span className="block truncate text-[13px] text-suave">{a.nombre ? `${a.correo} · ` : ''}{a.rol === 'ADMIN' ? 'Administración' : 'Tendera'} · {a.ya_entro ? 'Ya entró' : 'Todavía no ha entrado'}</span>
+              </span>
+              <Boton variante="texto" onClick={() => void quitar(a.correo)}>Quitar</Boton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Campo etiqueta="Correo" type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoCapitalize="none" placeholder="nombre@gmail.com" />
+      <Campo etiqueta="Nombre (opcional)" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Qué puede hacer">
+        {([['CAJERO', 'Tendera'], ['ADMIN', 'Administración']] as const).map(([k, t]) => (
+          <button key={k} type="button" role="radio" aria-checked={rol === k} onClick={() => setRol(k)}
+            className={`min-h-11 rounded-m border-2 text-[14px] font-semibold ${rol === k ? 'border-azul text-azul' : 'border-linea bg-white text-suave'}`}>{t}</button>
+        ))}
+      </div>
+      <Boton variante="secundario" ancho disabled={ocupado || !correo.includes('@')} onClick={() => void agregar()}>Dar acceso</Boton>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+    </Tarjeta>
   );
 }

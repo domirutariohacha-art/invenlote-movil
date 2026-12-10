@@ -37,7 +37,7 @@ export default function EntrarTendera({ db, alVolver, alTerminar, correoInicial 
       const { data } = await nube().auth.getSession();
       if (!volvio && data.session?.user.is_anonymous) await nube().auth.signOut();
       setCorreo(await entrarConGoogle(nube(), 'tendera', volvio));
-      const t = await nubeTienda.miTienda();
+      const t = await nubeTienda.tiendaDeMiCuenta();
       if (t) return await quedarAdentro(t); // ya la habían vinculado con esta cuenta: entra de una vez
     } catch (e) {
       if (!(e instanceof GoogleCancelado)) setError(mensajeNube(e));

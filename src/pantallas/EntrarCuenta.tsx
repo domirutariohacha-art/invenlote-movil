@@ -32,7 +32,7 @@ export default function EntrarCuenta({ db, alVolver, alTerminar }: { db: Db; alV
         const r = await nube().auth.signInWithPassword({ email: correo.trim(), password: clave });
         if (r.error) throw r.error;
       }
-      const t = await nubeTienda.miTienda();
+      const t = await nubeTienda.tiendaDeMiCuenta();
       if (!t) throw new Error('Esta cuenta no tiene tienda. Use «Crear mi tienda».');
       await unirCelular(db, { tiendaId: t.tienda_id, tienda: t.tienda, rol: t.rol });
       await marcarConCuenta(db);

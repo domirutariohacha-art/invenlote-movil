@@ -49,6 +49,15 @@ export const nubeTienda = {
     return r;
   },
   miTienda: () => rpc<{ tienda_id: string; rol: 'ADMIN' | 'CAJERO'; tienda: string } | null>('mi_tienda', {}),
+  /** Su tienda: la que ya tiene, o la que le dio acceso por su correo (sin código). */
+  async tiendaDeMiCuenta() {
+    const t = await nubeTienda.miTienda();
+    if (t) return t;
+    return rpc<{ tienda_id: string; rol: 'ADMIN' | 'CAJERO'; tienda: string } | null>('entrar_por_correo', {}).catch(() => null);
+  },
+  accesosCorreo: () => rpc<{ correo: string; rol: 'ADMIN' | 'CAJERO'; nombre: string; ya_entro: boolean }[]>('accesos_correo_lista', {}),
+  agregarAcceso: (correo: string, rol: 'ADMIN' | 'CAJERO', nombre: string) => rpc<void>('agregar_acceso_correo', { p_correo: correo, p_rol: rol, p_nombre: nombre }),
+  quitarAcceso: (correo: string) => rpc<void>('quitar_acceso_correo', { p_correo: correo }),
   misCelulares: () => rpc<{ uid: string; rol: string; activo: boolean; nombre_celular: string; creado: string }[]>('mis_celulares', {}),
   desvincular: (uid: string) => rpc<void>('desvincular', { p_uid: uid }),
 };

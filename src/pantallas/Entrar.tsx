@@ -31,7 +31,7 @@ export default function Entrar({ db, conGoogle, alVolver, alTerminar }:
 
   /** Ya entró: se busca quién es por su cuenta. */
   async function quienEs(mail: string) {
-    const t = await nubeTienda.miTienda();
+    const t = await nubeTienda.tiendaDeMiCuenta();
     if (t) {
       await unirCelular(db, { tiendaId: t.tienda_id, tienda: t.tienda, rol: t.rol });
       await marcarConCuenta(db);

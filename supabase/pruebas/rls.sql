@@ -647,5 +647,43 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select pg_temp.igual(public.familia_deshacer('92000000-0000-0000-0000-000000000002') ->> 'nota', 'La dueña lo deshizo', 'la dueña deshace el para la casa');
 select pg_temp.debe_fallar($$select public.familia_deshacer('91000000-0000-0000-0000-000000000001')$$, 'no se puede deshacer');
 
+-- 33. Personas que entran con su correo: la administradora lo escribe y esa persona entra sin código
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values
+  ('00000000-0000-0000-0000-000000000c01', 'agustina@gmail.com', now()),
+  ('00000000-0000-0000-0000-000000000c02', 'sinconfirmar@gmail.com', null),
+  ('00000000-0000-0000-0000-000000000c03', 'otro@gmail.com', now());
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.agregar_acceso_correo('x@gmail.com', 'CAJERO')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select public.agregar_acceso_correo('no es correo', 'CAJERO')$$, 'correo válido');
+select public.agregar_acceso_correo('  Agustina@Gmail.com ', 'CAJERO', 'Agustina');
+select public.agregar_acceso_correo('sinconfirmar@gmail.com', 'ADMIN');
+select pg_temp.igual((select count(*) from public.accesos_correo_lista()), 2::bigint, 'la lista tiene los dos correos');
+select pg_temp.igual((select ya_entro from public.accesos_correo_lista() where correo = 'agustina@gmail.com'), false, 'todavía no ha entrado');
+select pg_temp.como('00000000-0000-0000-0000-000000000c01');
+select pg_temp.igual(public.entrar_por_correo() ->> 'rol', 'CAJERO', 'Agustina entra con su correo como tendera');
+select pg_temp.igual(public.mi_tienda() ->> 'tienda_id', :'tienda_a', 'y queda en la tienda de la lista');
+select pg_temp.como('00000000-0000-0000-0000-000000000c02');
+select pg_temp.igual(public.entrar_por_correo(), null::jsonb, 'un correo sin confirmar no entra');
+select pg_temp.como('00000000-0000-0000-0000-000000000c03');
+select pg_temp.igual(public.entrar_por_correo(), null::jsonb, 'un correo que no está en la lista no entra');
+select pg_temp.debe_fallar($$select * from public.accesos_correo$$, 'permission denied');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((select ya_entro from public.accesos_correo_lista() where correo = 'agustina@gmail.com'), true, 'ya entró');
+select public.agregar_acceso_correo('agustina@gmail.com', 'ADMIN', 'Agustina');
+select pg_temp.como('00000000-0000-0000-0000-000000000c01');
+select pg_temp.igual(public.mi_tienda() ->> 'rol', 'ADMIN', 'cambiarle el rol se aplica de una vez');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.quitar_acceso_correo('agustina@gmail.com');
+select pg_temp.como('00000000-0000-0000-0000-000000000c01');
+select pg_temp.igual(public.mi_tienda(), null::jsonb, 'al quitarle el acceso queda afuera');
+select pg_temp.igual(public.entrar_por_correo(), null::jsonb, 'y no puede volver a entrar sola');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.agregar_acceso_correo('agustina@gmail.com', 'CAJERO');
+select pg_temp.como('00000000-0000-0000-0000-000000000c01');
+select pg_temp.igual(public.mi_tienda() ->> 'rol', 'CAJERO', 'si se la vuelve a agregar, entra otra vez');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'
