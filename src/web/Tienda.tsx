@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pedir, slugDeLaDireccion, traerFotos, traerTienda, verPedido, type ProductoWeb, type TiendaWeb } from './api';
 import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
-import { IcoBolsaLista as IcoLista, IcoCampanaNueva as IcoCampana, IcoCarritoNuevo as IcoCarrito, IcoMensaje as IcoChat, IcoTiendaNueva as IcoTienda, IcoBillete as IcoPlata, IcoWhatsapp } from '../componentes/iconosNuevos';
+import { IcoBolsaLista as IcoLista, IcoCarritoNuevo as IcoCarrito, IcoTiendaNueva as IcoTienda, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
@@ -28,7 +28,6 @@ export default function Tienda() {
   const [historial, setHistorial] = useState<PedidoGuardado[]>(() => leer(`mis-pedidos:${slug}`, []));
   const [verHistorial, setVerHistorial] = useState(false);
   const [avisoRepetir, setAvisoRepetir] = useState('');
-  const [comoPedir, setComoPedir] = useState(() => leer(`como-pedir:${slug}`, true));
   const [hecho, setHecho] = useState<Hecho | null>(() => leer(`hecho:${slug}`, null));
 
   useEffect(() => {
@@ -97,7 +96,10 @@ export default function Tienda() {
     return (
       <>
       <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-8">
-        <Encabezado t={t} />
+        <div className="flex items-center gap-2.5">
+          {t.logo ? <img src={t.logo} alt="" className="h-11 w-11 rounded-m object-contain" /> : <Cubo tam={36} />}
+          <h1 className="font-titulo text-[20px] font-bold text-azul-profundo">{t.nombre}</h1>
+        </div>
         <section className="flex flex-col items-center gap-3 rounded-m bg-white p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,.06)]" aria-live="polite">
           <p className="text-[14px] text-suave">Pedido para recoger en la tienda</p>
           <h2 className="font-titulo text-[26px] font-bold">Pedido No. {hecho.numero}</h2>
@@ -128,7 +130,7 @@ export default function Tienda() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
           <a href="#inicio" className="flex min-w-0 items-center gap-2.5" onClick={() => { setCat(null); setBuscar(''); }}>
             {t.logo ? <img src={t.logo} alt="" className="h-10 w-10 shrink-0 rounded-m object-contain" /> : <Cubo tam={34} />}
-            <span className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{t.nombre}</span>
+            <h1 className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{t.nombre}</h1>
           </a>
           <div className="ml-auto flex items-center gap-1 sm:order-last">
             {historial.length > 0 && (
@@ -145,30 +147,14 @@ export default function Tienda() {
         </div>
       </header>
 
-      <div id="inicio" className="bg-white">
-        <div className="mx-auto max-w-6xl px-4 pt-4 pb-4"><Encabezado t={t} /></div>
-        <ul className="mx-auto grid max-w-6xl grid-cols-3 gap-2 border-t border-linea px-4 py-3" aria-label="Cómo funciona">
-          <Beneficio icono={<IcoTienda />} titulo="Recoge en la tienda" nota="Sin costo de envío" />
-          <Beneficio icono={<IcoPlata />} titulo="Paga allá" nota="Cuando lo recoge" />
-          <Beneficio icono={<IcoCampana />} titulo="Le avisamos" nota="Cuando esté listo" />
-        </ul>
-      </div>
-
-      {comoPedir && !buscar.trim() && (
-        <section className="mx-auto max-w-6xl px-4 pt-5" aria-label="Cómo pedir">
-          <div className="rounded-m border border-linea bg-white p-4 sm:p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="font-titulo text-[18px] font-bold text-azul-profundo">¿Primera vez? Así se pide</h2>
-              <button onClick={() => { setComoPedir(false); guardar(`como-pedir:${slug}`, false); }} className="min-h-10 px-2 text-[14px] font-semibold text-azul">Entendido</button>
-            </div>
-            <ol className="grid gap-3 sm:grid-cols-3">
-              <Paso n={1} icono={<IcoCarrito />} titulo="Arme su pedido" nota="Toque «Agregar» en lo que necesita." />
-              <Paso n={2} icono={<IcoChat />} titulo="Pídalo" nota="Escriba su nombre y su celular. No necesita cuenta." />
-              <Paso n={3} icono={<IcoTienda />} titulo="Recójalo y pague" nota="Le avisamos cuando esté listo. Paga en la tienda." />
-            </ol>
-          </div>
-        </section>
-      )}
+      <section id="inicio" className="bg-white" aria-label="Así se pide">
+        <ol className="mx-auto grid max-w-6xl gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-3">
+          <Paso n={1} icono={<IcoCarrito tam={26} />} titulo="Arme su pedido" nota="Toque «Agregar» en lo que necesita." />
+          <Paso n={2} icono={<IcoWhatsapp tam={26} />} titulo="Pídalo con su WhatsApp" nota="Escriba su nombre y su número. Por ahí le avisamos cuando esté listo." />
+          <Paso n={3} icono={<IcoTienda tam={26} />} titulo="Recójalo y pague en la tienda"
+            nota={[t.direccion, t.ciudad].filter(Boolean).join(' · ') || 'Sin costo de envío.'} />
+        </ol>
+      </section>
 
       {!buscar.trim() && t.categorias.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-5 lg:hidden" aria-label="Categorías">
@@ -256,25 +242,12 @@ export default function Tienda() {
           alPedir={(h) => {
             setHecho(h); setPedido({}); setViendo(false); window.scrollTo(0, 0);
             setHistorial((l) => guardarEnHistorial(l, { id: h.id, numero: h.numero, total: h.total, fecha: new Date().toISOString(), estado: h.estado, lineas: h.lineas ?? {} }));
-            setComoPedir(false); guardar(`como-pedir:${slug}`, false);
           }} />
       )}
     </div>
   );
 }
 
-function Encabezado({ t }: { t: TiendaWeb }) {
-  return (
-    <div className="flex items-center gap-4">
-      {t.logo ? <img src={t.logo} alt="" className="h-16 w-16 rounded-m object-contain" /> : <Cubo tam={52} />}
-      <div className="min-w-0">
-        <h1 className="font-titulo text-[22px] leading-tight font-bold text-azul-profundo">{t.nombre}</h1>
-        {(t.direccion || t.ciudad) && <p className="text-[14px] text-suave">{[t.direccion, t.ciudad].filter(Boolean).join(' · ')}</p>}
-        <p className="text-[13px] font-semibold text-azul">Pida aquí y recójalo en la tienda</p>
-      </div>
-    </div>
-  );
-}
 
 function Tarjeta({ p, foto, cant, alCambiar, alVer }: { p: ProductoWeb; foto: string | null; cant: number; alCambiar: (c: 1 | -1) => void; alVer: () => void }) {
   return (
@@ -456,14 +429,13 @@ function Campo({ etiqueta, value, onChange, ...p }: { etiqueta: string; value: s
 function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => void }) {
   return (
     <footer className="mt-10 bg-azul-profundo text-white">
-      <div className={`mx-auto grid max-w-6xl gap-8 px-4 py-9 sm:grid-cols-2 ${alCategoria && t.categorias.length ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+      <div className={`mx-auto grid max-w-6xl gap-8 px-4 py-9 sm:grid-cols-2 ${alCategoria && t.categorias.length ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2.5">
             {t.logo ? <img src={t.logo} alt="" className="h-11 w-11 rounded-m bg-white object-contain p-0.5" /> : <Cubo tam={36} blanco />}
             <p className="font-titulo text-[18px] font-bold">{t.nombre}</p>
           </div>
           {(t.direccion || t.ciudad) && <p className="text-[14px] text-white/80">{[t.direccion, t.ciudad].filter(Boolean).join(' · ')}</p>}
-          {t.mensaje && <p className="text-[14px] text-white/80">{t.mensaje}</p>}
         </div>
         {alCategoria && t.categorias.length > 0 && (
           <nav aria-label="Categorías de la tienda">
@@ -475,14 +447,6 @@ function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => v
             </ul>
           </nav>
         )}
-        <div>
-          <p className="mb-2 font-titulo text-[15px] font-semibold tracking-[.04em] uppercase">Cómo pedir</p>
-          <ol className="flex flex-col gap-1.5 text-[14px] text-white/85">
-            <li>1. Agregue los productos que necesita.</li>
-            <li>2. Toque «Ver mi pedido» y escriba su nombre y su celular.</li>
-            <li>3. Le avisamos cuando esté listo. Lo recoge y paga en la tienda.</li>
-          </ol>
-        </div>
         <div>
           <p className="mb-2 font-titulo text-[15px] font-semibold tracking-[.04em] uppercase">¿Preguntas?</p>
           {t.whatsapp
@@ -501,14 +465,6 @@ function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => v
   );
 }
 
-function Beneficio({ icono, titulo, nota }: { icono: ReactNode; titulo: string; nota: string }) {
-  return (
-    <li className="flex flex-col items-center gap-1 text-center sm:flex-row sm:justify-center sm:gap-2.5 sm:text-left">
-      <span className="text-azul">{icono}</span>
-      <span><b className="block font-titulo text-[13px] font-semibold sm:text-[14px]">{titulo}</b><span className="block text-[12px] text-suave sm:text-[13px]">{nota}</span></span>
-    </li>
-  );
-}
 
 /** La ficha de un producto: foto grande, precio, cantidad, compartirlo y preguntar por WhatsApp. */
 function Ficha({ t, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido }: {

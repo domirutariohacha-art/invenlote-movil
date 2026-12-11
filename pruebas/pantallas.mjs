@@ -879,6 +879,8 @@ assert.equal(await p.getByText(/\d+ und|quedan/).count(), 0, 'no dice cuánto qu
 await p.getByRole('button', { name: 'Agregar Arroz Diana 500 g' }).click();
 await p.getByRole('button', { name: 'Uno más de Arroz Diana 500 g' }).click();
 await p.getByRole('button', { name: 'Agregar Azúcar' }).click();
+assert.equal(await p.getByRole('heading', { name: 'Tienda La Florida' }).count(), 1, 'el nombre de la tienda sale una sola vez');
+await p.getByRole('region', { name: 'Así se pide' }).getByText('Pídalo con su WhatsApp').waitFor();
 await foto(p, '40_pagina_web');
 await p.getByRole('button', { name: /Ver mi pedido \(2\)/ }).click();
 assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', '2 arroz y media libra de azúcar');
@@ -893,7 +895,6 @@ assert.match(decodeURIComponent(await p.getByRole('link', { name: 'Avisar a la t
 await foto(p, '41_pagina_web_pedido');
 // «Mis pedidos»: el pedido queda guardado en el teléfono y se puede pedir lo mismo otra vez
 await p.getByRole('button', { name: 'Hacer otro pedido' }).click();
-assert.equal(await p.getByRole('region', { name: 'Cómo pedir' }).count(), 0, 'el «así se pide» ya no sale después del primer pedido');
 await p.getByRole('button', { name: 'Mis pedidos' }).click();
 await p.getByRole('dialog', { name: 'Mis pedidos' }).getByRole('button', { name: 'Pedir lo mismo otra vez' }).click();
 assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', 'repite el mismo pedido');
