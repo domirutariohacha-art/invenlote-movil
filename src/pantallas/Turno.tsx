@@ -89,13 +89,13 @@ export default function Turno() {
         <AvisoSinEnviar />
         <PagosFamilia />
         {(stock.agotados > 0 || stock.seAcaban > 0) && (
-          <button onClick={() => irA('faltantes')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+          <button onClick={() => irA('faltantes')} className="flex flex-col gap-0.5 rounded-m border border-linea bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{[stock.seAcaban > 0 && `${stock.seAcaban} producto${stock.seAcaban === 1 ? '' : 's'} se están acabando`, stock.agotados > 0 && `${stock.agotados} agotado${stock.agotados === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
             <span className="mt-1 text-[13px] font-semibold text-azul">Ver y armar el pedido ›</span>
           </button>
         )}
         {vencen.length > 0 && (
-          <button onClick={() => irA('vencer')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-error bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+          <button onClick={() => irA('vencer')} className="flex flex-col gap-0.5 rounded-m border border-linea bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{vencen.length === 1 ? 'Hay un producto que vence esta semana' : `Hay ${vencen.length} lotes que vencen esta semana`}</span>
             {vencen.slice(0, 3).map((v) => (
               <span key={v.loteId} className="text-[13px]"><span className="text-suave">{v.nombre} · {String(v.quedan).replace('.', ',')} · </span>
@@ -105,7 +105,7 @@ export default function Turno() {
           </button>
         )}
         {fijos.length > 0 && (
-          <button onClick={() => irA('gastosFijos')} className="flex flex-col gap-0.5 rounded-m border-l-4 border-aviso bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+          <button onClick={() => irA('gastosFijos')} className="flex flex-col gap-0.5 rounded-m border border-linea bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
             <span className="font-semibold">{fijos.length === 1 ? 'Hay un gasto fijo por pagar' : `Hay ${fijos.length} gastos fijos por pagar`}</span>
             {fijos.slice(0, 3).map((f) => {
               const v = textoVence(f.diasPara);

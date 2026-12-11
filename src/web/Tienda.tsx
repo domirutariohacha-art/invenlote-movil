@@ -75,7 +75,7 @@ export default function Tienda() {
         <section className="flex flex-col items-center gap-3 rounded-m bg-white p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,.06)]" aria-live="polite">
           <p className="text-[14px] text-suave">Pedido para recoger en la tienda</p>
           <h2 className="font-titulo text-[26px] font-bold">Pedido No. {hecho.numero}</h2>
-          <p className={`rounded-m px-3 py-1.5 text-[15px] font-semibold ${estado === 'LISTO' ? 'bg-[#E3F2E8] text-exito' : estado === 'CANCELADO' ? 'bg-[#F8E1E1] text-error' : 'bg-[#E8F1FA] text-azul'}`} data-prueba="estado-pedido">
+          <p className={`text-[17px] font-semibold ${estado === 'LISTO' ? 'text-exito' : estado === 'CANCELADO' ? 'text-error' : 'text-azul'}`} data-prueba="estado-pedido">
             {ESTADO_PEDIDO[estado]}</p>
           <p className="font-titulo text-[20px] font-semibold">{plata(hecho.total)}</p>
           <p className="text-[14px] text-suave">{estado === 'LISTO' ? 'Ya puede pasar a recogerlo. Paga en la tienda.' : estado === 'NUEVO' || estado === 'VISTO' ? 'Le avisamos aquí cuando esté listo. Paga cuando lo recoja.' : ''}</p>

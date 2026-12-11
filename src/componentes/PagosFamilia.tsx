@@ -19,7 +19,7 @@ export function PagosFamilia() {
   return (
     <section className="flex flex-col gap-2" aria-label="Pagos de la familia por confirmar">
       {lista.map((p) => (
-        <div key={p.id} className="flex flex-col gap-2 rounded-m border-l-4 border-naranja bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="pago-familia">
+        <div key={p.id} className="flex flex-col gap-2 rounded-m border border-linea bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="pago-familia">
           <p className="text-[15px]"><b>{p.nombre ?? 'La familia'}</b> dice que pagó <b>{pesos(p.total)}</b> con {(p.medio ?? 'EFECTIVO').toLowerCase()}</p>
           <p className="text-[13px] text-suave">{p.lineas.map((l) => `${String(l.cantidad).replace('.', ',')} ${l.nombre}`).join(', ')}</p>
           <div className="grid grid-cols-2 gap-2">
@@ -39,7 +39,7 @@ export function AvisoSolicitudesFamilia() {
   if (usuario.rol !== 'ADMIN' || !l.length) return null;
   return (
     <button onClick={() => irA('clientes')} data-prueba="aviso-solicitud-familia"
-      className="flex w-full flex-col gap-0.5 rounded-m border-l-4 border-azul bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
+      className="flex w-full flex-col gap-0.5 rounded-m border border-linea bg-white px-4 py-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.06)]">
       <span className="font-semibold">{l.length === 1 ? `${l[0].nombre ?? 'Alguien'} quiere entrar como familia` : `${l.length} personas quieren entrar como familia`}</span>
       <span className="mt-1 text-[13px] font-semibold text-azul">Ver y aceptar ›</span>
     </button>

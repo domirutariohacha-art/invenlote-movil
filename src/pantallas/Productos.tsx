@@ -125,13 +125,13 @@ export default function Productos({ soloFaltan: inicial = false, codigoNuevo, al
         </div>
         {aviso && <Mensaje tipo="error">{aviso}</Mensaje>}
         {editar && porRevisar > 0 && !soloFaltan && (
-          <button onClick={() => irA('precios')} className="flex min-h-12 w-full items-center gap-2 rounded-m border-l-4 border-aviso bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="aviso-precios">
+          <button onClick={() => irA('precios')} className="flex min-h-12 w-full items-center gap-2 rounded-m border border-linea bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="aviso-precios">
             <span className="flex-1"><b>{porRevisar}</b> producto{porRevisar === 1 ? '' : 's'} con el precio para revisar ($100 de relleno o vendiéndose por debajo del costo)</span>
             <span className="font-semibold text-azul">Revisar</span>
           </button>
         )}
         {editar && !soloFaltan && !texto && catalogo.todos().length < 40 && (
-          <button onClick={() => irA('catalogo')} className="flex min-h-12 w-full items-center gap-2 rounded-m border-l-4 border-azul bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="ir-catalogo">
+          <button onClick={() => irA('catalogo')} className="flex min-h-12 w-full items-center gap-2 rounded-m border border-linea bg-white px-3 text-left text-[14px] shadow-[0_1px_4px_rgba(0,0,0,.06)]" data-prueba="ir-catalogo">
             <span className="flex-1">Agregue productos con nombre y foto desde el catálogo común</span>
             <span className="font-semibold text-azul">Ver</span>
           </button>

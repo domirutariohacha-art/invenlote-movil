@@ -70,7 +70,7 @@ export function Calculadora({ inicial, unidad = 'und', alUsar }: {
       )}
 
       {g && (
-        <div className={`rounded-m border-l-4 bg-white p-3 ${g.pesos < 0 ? 'border-error' : g.sobreVenta < 10 ? 'border-aviso' : 'border-exito'}`} aria-live="polite">
+        <div className={`rounded-m border-2 bg-white p-3 ${g.pesos < 0 ? 'border-error' : g.sobreVenta < 10 ? 'border-aviso' : 'border-exito'}`} aria-live="polite">
           <p className={`font-titulo text-[20px] font-bold ${g.pesos < 0 ? 'text-error' : 'text-exito'}`} data-prueba="gana-unidad">
             {g.pesos < 0 ? `Pierde ${pesos(-g.pesos)}` : `Gana ${pesos(g.pesos)}`} por {unidad === 'und' ? 'unidad' : unidad}
           </p>

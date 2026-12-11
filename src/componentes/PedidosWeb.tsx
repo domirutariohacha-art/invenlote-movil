@@ -47,7 +47,7 @@ export function AvisoPedidosWeb({ alPasar }: { alPasar: (p: PedidoWeb) => string
 
   return (
     <>
-      <section className="flex flex-col gap-1 rounded-m border-l-4 border-azul bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" aria-label="Pedidos de la página web" data-prueba="pedidos-web">
+      <section className="flex flex-col gap-1 rounded-m border border-linea bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" aria-label="Pedidos de la página web" data-prueba="pedidos-web">
         <p className="text-[15px] font-semibold">
           {nuevos > 0 ? `${nuevos} pedido${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} de la página web` : 'Pedidos de la página web por entregar'}
         </p>

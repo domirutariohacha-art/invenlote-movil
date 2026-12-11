@@ -78,7 +78,7 @@ export function CierreDia() {
   return (
     <Pagina titulo={`Cierre de la noche · ${fechaLarga(new Date().toISOString().slice(0, 10))}`}>
       {hecho && (
-        <Tarjeta className="border-l-4 border-exito">
+        <Tarjeta className="border border-linea">
           <p className="font-semibold text-exito">Día cerrado. Se vendió {pesos(hecho.total)}.</p>
           <p className="text-[13px] text-suave">Guarde aparte {pesos(hecho.guardar)}. La caja de mañana ya quedó abierta con la base.</p>
         </Tarjeta>
