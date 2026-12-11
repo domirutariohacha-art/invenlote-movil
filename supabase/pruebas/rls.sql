@@ -763,5 +763,30 @@ set role anon;
 select pg_temp.como('');
 select pg_temp.debe_fallar($$select public.web_mis_pedidos('la-florida')$$, 'permission denied');
 
+-- 36. La ficha del producto en la página: marca, descripción, características y fotos; solo la dueña la cambia
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', 'Postobón', '', '[]', '{}')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.debe_fallar($$select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', 'Postobón', '', '[]', '{}')$$, 'no es de esta tienda');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', '', '', '[]', array['http://malo.com/x.jpg'])$$, 'no es válida');
+select pg_temp.debe_fallar($$select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', '', '', '[]', array['data:image/jpeg;base64,A','data:image/jpeg;base64,B','data:image/jpeg;base64,C','data:image/jpeg;base64,D','data:image/jpeg;base64,E'])$$, 'Máximo 4');
+select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', ' Postobón ', 'Gaseosa sabor a manzana.',
+  '[{"nombre":"Contenido","valor":"400 ml"},{"nombre":"","valor":"vacío se quita"},{"nombre":"Sabor","valor":"Manzana"}]', array['data:image/jpeg;base64,BBB']);
+select pg_temp.igual(public.web_ficha_mia('34000000-0000-0000-0000-000000000001') ->> 'marca', 'Postobón', 'la ficha queda guardada');
+select pg_temp.igual(jsonb_array_length(public.web_ficha_mia('34000000-0000-0000-0000-000000000001') -> 'caracteristicas'), 2, 'sin las características vacías');
+select public.web_guardar_ficha('34000000-0000-0000-0000-000000000003', 'Oculta', '', '[]', '{}');
+set role anon;
+select pg_temp.como('');
+select pg_temp.igual(public.web_ficha('la-florida', '34000000-0000-0000-0000-000000000001') -> 'fotos' ->> 0, 'data:image/jpeg;base64,BBB', 'el cliente ve las fotos');
+select pg_temp.igual(public.web_ficha('la-florida', '34000000-0000-0000-0000-000000000003'), null::jsonb, 'lo oculto no tiene ficha');
+select pg_temp.debe_fallar($$select * from public.fichas_web$$, 'permission denied');
+select pg_temp.debe_fallar($$select public.web_ficha_mia('34000000-0000-0000-0000-000000000001')$$, 'permission denied');
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', '', '', '[]', '{}');
+select pg_temp.igual(public.web_ficha_mia('34000000-0000-0000-0000-000000000001'), null::jsonb, 'todo vacío borra la ficha');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

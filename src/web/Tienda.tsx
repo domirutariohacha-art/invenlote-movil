@@ -1,10 +1,10 @@
 // La página pública de una tienda: productos con foto y precio, el pedido y «pedir para recoger en la tienda».
 // Nunca muestra costos, ganancias ni cuánto queda de cada producto (solo «Agotado»).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { clienteActual, entrarConGoogle, misPedidosDeCuenta, pedir, salirCliente, slugDeLaDireccion, terminarVueltaGoogle, traerFotos, traerTienda, verPedido, type ClienteWeb, type ProductoWeb, type TiendaWeb } from './api';
+import { clienteActual, entrarConGoogle, traerFicha, misPedidosDeCuenta, pedir, salirCliente, slugDeLaDireccion, terminarVueltaGoogle, traerFotos, traerTienda, verPedido, type ClienteWeb, type ProductoWeb, type TiendaWeb } from './api';
 import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
 import { IcoBolsaLista as IcoLista, IcoCarritoNuevo as IcoCarrito, IcoTiendaNueva as IcoTienda, IcoWhatsapp } from '../componentes/iconosNuevos';
-import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb } from '../nucleo/paginaWeb';
+import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb, type FichaWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
 const UNI: Record<string, string> = { UND: '', LB: 'lb', KG: 'kg' };
@@ -247,12 +247,12 @@ export default function Tienda() {
             setHistorial((l) => guardarEnHistorial(l, { id: h.id, numero: h.numero, total: h.total, fecha: new Date().toISOString(), estado: h.estado, lineas: h.lineas ?? {} }));
           }} />
       ) : ficha && porId.get(ficha) ? (
-        <Ficha t={t} p={porId.get(ficha)!} foto={fotos.de(porId.get(ficha)!)} cant={pedido[ficha] ?? 0}
+        <Ficha t={t} slug={slug} p={porId.get(ficha)!} foto={fotos.de(porId.get(ficha)!)} cant={pedido[ficha] ?? 0}
           categoria={t.categorias.find((c) => c.id === porId.get(ficha)!.categoria_id)?.nombre ?? null}
           alCambiar={(c) => setPedido((x) => cambiar(x, ficha, porId.get(ficha)!.unidad, c))}
           alCerrar={() => setFicha(null)} alVerPedido={() => { setFicha(null); setViendo(true); }}
           juntos={t.productos.filter((x) => x.id !== ficha && x.hay && x.categoria_id === porId.get(ficha)!.categoria_id).slice(0, 6)}
-          fotoDe={fotos.de} tarjetaDe={(x) => tarjeta(x, true)} alAgregarVarios={(ids) => setPedido((x) => ids.reduce((acc, id) => cambiar(acc, id, porId.get(id)!.unidad, 1), x))}
+          tarjetaDe={(x) => tarjeta(x, true)} alAgregarVarios={(ids) => setPedido((x) => ids.reduce((acc, id) => cambiar(acc, id, porId.get(id)!.unidad, 1), x))}
           alInicio={() => { setFicha(null); irCategoria(null); }}
           alCategoria={(id) => { setFicha(null); irCategoria(id); }} />
       ) : enPortada && t.categorias.length > 0 ? (
@@ -649,21 +649,29 @@ function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => v
 
 
 /** La página de un producto (como Farmatodo): ruta, foto grande, caja de compra y «Cómpralos juntos». */
-function Ficha({ t, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido, juntos, alAgregarVarios, tarjetaDe, alInicio, alCategoria }: {
-  t: TiendaWeb; p: ProductoWeb; foto: string | null; cant: number; categoria: string | null;
+function Ficha({ t, slug, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido, juntos, alAgregarVarios, tarjetaDe, alInicio, alCategoria }: {
+  t: TiendaWeb; slug: string; p: ProductoWeb; foto: string | null; cant: number; categoria: string | null;
   alCambiar: (c: 1 | -1) => void; alCerrar: () => void; alVerPedido: () => void;
-  juntos: ProductoWeb[]; fotoDe: (p: ProductoWeb) => string | null; alAgregarVarios: (ids: string[]) => void; tarjetaDe: (p: ProductoWeb) => ReactNode;
+  juntos: ProductoWeb[]; alAgregarVarios: (ids: string[]) => void; tarjetaDe: (p: ProductoWeb) => ReactNode;
   alInicio: () => void; alCategoria: (id: string) => void;
 }) {
   const [copiado, setCopiado] = useState(false);
   const [agregados, setAgregados] = useState(false);
+  const [detalle, setDetalle] = useState<FichaWeb | null>(null);
+  const [vista, setVista] = useState(0);
+  const [todaLaFicha, setTodaLaFicha] = useState(false);
   const enlace = `${location.origin}${location.pathname}?p=${p.id}`;
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') alCerrar(); };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
   }, [alCerrar]);
-  useEffect(() => setAgregados(false), [p.id]);
+  useEffect(() => {
+    setAgregados(false); setVista(0); setTodaLaFicha(false); setDetalle(null);
+    let vivo = true;
+    void traerFicha(slug, p.id).then((f) => { if (vivo) setDetalle(f); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [slug, p.id]);
   async function compartir() {
     const texto = `${p.nombre} a ${plata(p.precio)}${UNI[p.unidad] ? ` la ${UNI[p.unidad] === 'lb' ? 'libra' : 'kilo'}` : ''} en ${t.nombre}`;
     try {
@@ -675,82 +683,140 @@ function Ficha({ t, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido, 
   const unidad = UNI[p.unidad] ? (UNI[p.unidad] === 'lb' ? 'libra' : 'kilo') : 'unidad';
   const grupo = [p, ...juntos];
   const totalJuntos = grupo.reduce((s, x) => s + x.precio, 0);
+  const fotos = [foto, ...(detalle?.fotos ?? [])].filter((x): x is string => !!x);
+  const grande = fotos[Math.min(vista, fotos.length - 1)] ?? null;
+  // la ficha técnica: lo que se sabe del producto y lo que escribió la tienda
+  const filas: [string, string][] = [
+    ...(detalle?.marca ? [['Marca', detalle.marca] as [string, string]] : []),
+    ['Se vende por', unidad[0].toUpperCase() + unidad.slice(1)],
+    ...(categoria ? [['Categoría', categoria] as [string, string]] : []),
+    ...(detalle?.caracteristicas ?? []).map((c) => [c.nombre, c.valor] as [string, string]),
+  ];
+  const visibles = todaLaFicha ? filas : filas.slice(0, 4);
+  const hayCaracteristicas = !!(detalle?.descripcion || detalle?.caracteristicas.length);
+
   return (
-    <main className="mx-auto max-w-6xl px-4 pt-4" aria-label={p.nombre}>
-      <p className="mb-4 text-[13px] text-suave">
-        <button onClick={alInicio} className="text-azul hover:underline">Inicio</button>
-        {categoria && p.categoria_id && <> / <button onClick={() => alCategoria(p.categoria_id!)} className="text-azul hover:underline">{categoria}</button></>}
-        {' / '}<span className="text-texto">{p.nombre}</span>
-      </p>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr]">
-          <div className="grid min-w-0 gap-6 rounded-m bg-white p-5 md:grid-cols-2 lg:col-start-1 lg:row-start-1">
-            <div className="grid aspect-square place-items-center bg-white" data-foto={p.con_foto ? p.id : undefined}>
-              {foto ? <img src={foto} alt={p.nombre} className={`h-full w-full object-contain ${p.hay ? '' : 'opacity-50'}`} /> : <Cubo tam={90} gris />}
+    <div className="bg-white">
+      <main className="mx-auto max-w-6xl px-4 pt-4 pb-10" aria-label={p.nombre}>
+        <p className="mb-5 text-[14px] text-suave">
+          <button onClick={alInicio} className="text-azul hover:underline">Inicio</button>
+          {categoria && p.categoria_id && <> / <button onClick={() => alCategoria(p.categoria_id!)} className="text-azul hover:underline">{categoria}</button></>}
+          {' / '}<span className="text-texto">{p.nombre}</span>
+        </p>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid min-w-0 gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            {/* fotos: las pequeñas al lado (abajo en el celular) y la grande */}
+            <div className="flex min-w-0 flex-col-reverse gap-3 md:flex-row" data-foto={p.con_foto ? p.id : undefined}>
+              {fotos.length > 1 && (
+                <div className="flex gap-2 md:flex-col" role="group" aria-label="Fotos del producto">
+                  {fotos.map((f, i) => (
+                    <button key={i} onClick={() => setVista(i)} aria-label={`Foto ${i + 1} de ${fotos.length}`} aria-pressed={i === vista}
+                      className={`grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-m border-2 bg-white p-1 ${i === vista ? 'border-azul' : 'border-linea hover:border-borde'}`}>
+                      <img src={f} alt="" className="h-full w-full object-contain" /></button>
+                  ))}
+                </div>
+              )}
+              <div className="grid aspect-square min-w-0 flex-1 place-items-center">
+                {grande ? <img src={grande} alt={p.nombre} className={`h-full w-full object-contain ${p.hay ? '' : 'opacity-50'}`} /> : <Cubo tam={90} gris />}
+              </div>
             </div>
-            <div className="flex flex-col gap-3">
-              {categoria && <p className="text-[13px] font-semibold tracking-[.04em] text-azul uppercase">{categoria}</p>}
-              <h2 className="font-titulo text-[24px] leading-tight font-semibold">{p.nombre}</h2>
-              <div className="flex gap-2">
-                <button onClick={() => void compartir()} className="flex min-h-10 items-center gap-2 rounded-m border border-azul px-3 text-[14px] font-semibold text-azul">
-                  <IcoCompartir /> {copiado ? 'Enlace copiado' : 'Compartir'}</button>
+
+            <div className="flex min-w-0 flex-col gap-3">
+              {detalle?.marca
+                ? <p className="text-[15px] tracking-[.04em] text-suave uppercase underline underline-offset-4">{detalle.marca}</p>
+                : categoria && p.categoria_id && <button onClick={() => alCategoria(p.categoria_id!)} className="self-start text-[14px] font-semibold tracking-[.04em] text-azul uppercase hover:underline">{categoria}</button>}
+              <h2 className="font-titulo text-[25px] leading-tight font-bold">{p.nombre}</h2>
+              {detalle?.descripcion && (
+                <p className="text-[15px] leading-relaxed text-suave">
+                  {detalle.descripcion.length > 160 ? <>{detalle.descripcion.slice(0, 160).trimEnd()}… <a href="#caracteristicas" className="text-azul underline">Ver más</a></> : detalle.descripcion}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => void compartir()} className="flex min-h-10 items-center gap-2 rounded-m border border-azul px-3 text-[14px] font-semibold text-azul hover:bg-[#E8F1FA]">
+                  {copiado ? 'Enlace copiado' : 'Compartir'} <IcoCompartir /></button>
                 {t.whatsapp && (
                   <a href={enlaceWhatsapp(t.whatsapp, `Hola, ${t.nombre}. Una pregunta sobre ${p.nombre} (${plata(p.precio)}): `)} target="_blank" rel="noreferrer"
-                    className="flex min-h-10 items-center gap-2 rounded-m border border-azul px-3 text-[14px] font-semibold text-azul"><IcoWhatsapp tam={18} /> Preguntar</a>
+                    className="flex min-h-10 items-center gap-2 rounded-m border border-azul px-3 text-[14px] font-semibold text-azul hover:bg-[#E8F1FA]">Preguntar <IcoWhatsapp tam={18} /></a>
                 )}
               </div>
               <div className="mt-2 rounded-m border border-linea p-3">
-                <p className="mb-1 inline-block border-b-2 border-azul pb-1 font-titulo text-[15px] font-semibold">Ficha técnica</p>
+                <p className="mb-2 inline-block border-b-2 border-azul pb-1 font-titulo text-[16px] font-semibold">Ficha técnica:</p>
                 <dl className="text-[14px]">
-                  <div className="flex justify-between gap-3 border-b border-linea px-1 py-2"><dt className="text-suave">Se vende por</dt><dd className="font-semibold capitalize">{unidad}</dd></div>
-                  {categoria && <div className="flex justify-between gap-3 border-b border-linea px-1 py-2"><dt className="text-suave">Categoría</dt><dd className="font-semibold">{categoria}</dd></div>}
-                  <div className="flex justify-between gap-3 px-1 py-2"><dt className="text-suave">Disponible</dt><dd className={`font-semibold ${p.hay ? 'text-exito' : 'text-error'}`}>{p.hay ? 'Sí, en la tienda' : 'Agotado por ahora'}</dd></div>
+                  {visibles.map(([k, v], i) => (
+                    <div key={k + i} className={`flex justify-between gap-4 px-2 py-2.5 ${i % 2 === 0 ? 'bg-fondo' : ''}`}><dt>{k}:</dt><dd className="text-right">{v}</dd></div>
+                  ))}
+                  <div className={`flex justify-between gap-4 px-2 py-2.5 ${visibles.length % 2 === 0 ? 'bg-fondo' : ''}`}><dt>Disponible:</dt>
+                    <dd className={`font-semibold ${p.hay ? 'text-exito' : 'text-error'}`}>{p.hay ? 'Sí, en la tienda' : 'Agotado por ahora'}</dd></div>
                 </dl>
+                {filas.length > 4 && (
+                  <button onClick={() => setTodaLaFicha((v) => !v)} aria-expanded={todaLaFicha}
+                    className="mx-auto mt-1 flex min-h-10 items-center gap-1 text-[14px] text-azul">
+                    {todaLaFicha ? 'Ver menos' : 'Ver más'} <span className={todaLaFicha ? 'rotate-180' : ''}><IcoAbajo /></span></button>
+                )}
               </div>
             </div>
           </div>
-          {juntos.length > 0 && (
-            <section className="order-last min-w-0 self-start rounded-m bg-white px-5 pt-4 pb-5 lg:order-none lg:col-start-1 lg:row-start-2" aria-label="Cómpralos juntos">
-              <h3 className="mb-1 inline-block border-b-[3px] border-azul pb-1.5 font-titulo text-[19px] font-semibold">Cómpralos juntos</h3>
-              <div className="flex flex-col gap-4 md:flex-row md:items-center">
-                <div className="min-w-0 flex-1"><FilaConFlechas etiqueta="Para comprar juntos">{juntos.map((x) => tarjetaDe(x))}</FilaConFlechas></div>
-                <div className="flex shrink-0 flex-col items-center gap-2 md:w-56">
-                  <p className="text-[15px]">Precio total: <b className="font-titulo text-[19px]">{plata(totalJuntos)}</b></p>
-                  <button onClick={() => { alAgregarVarios(grupo.map((x) => x.id)); setAgregados(true); }} disabled={!p.hay}
-                    className="min-h-11 w-full rounded-m border-2 border-azul px-3 font-titulo text-[14px] font-semibold text-azul hover:bg-[#E8F1FA] disabled:opacity-50">
-                    {agregados ? 'Agregados al pedido' : `Agregar ${grupo.length} productos al pedido`}</button>
-                  <p className="text-center text-[12.5px] text-suave">Este producto y {juntos.length === 1 ? 'el de al lado' : `los ${juntos.length} de al lado`}</p>
-                </div>
+
+          {/* caja de compra: se queda a la vista mientras baja (como Farmatodo) */}
+          <aside className="flex flex-col gap-3 lg:sticky lg:top-36 lg:self-start" aria-label="Comprar">
+            <div className="flex flex-col gap-3 rounded-m border border-linea bg-white p-5">
+              <p className="font-titulo text-[30px] leading-none font-bold text-azul-profundo">{plata(p.precio)}</p>
+              <p className="-mt-1 text-[14px] text-suave">Precio por {unidad}{UNI[p.unidad] && p.hay ? ` · se pide de media en media ${unidad}` : ''}</p>
+              {!p.hay ? <p className="text-[16px] font-semibold text-error">Agotado por ahora</p>
+                : cant === 0 ? (
+                  <button onClick={() => alCambiar(1)} className="flex min-h-14 items-center justify-center rounded-m bg-azul font-titulo text-[17px] font-semibold text-white hover:bg-azul-profundo">
+                    Agregar producto</button>
+                ) : (
+                  <>
+                    <span className="flex min-h-14 items-center justify-between rounded-m bg-azul text-white">
+                      <button onClick={() => alCambiar(-1)} aria-label={`Uno menos de ${p.nombre}`} className="grid h-14 w-16 place-items-center text-[28px] font-bold">−</button>
+                      <b className="font-titulo text-[20px]">{verCantidad(cant, p.unidad)}</b>
+                      <button onClick={() => alCambiar(1)} aria-label={`Uno más de ${p.nombre}`} className="grid h-14 w-16 place-items-center text-[28px] font-bold">+</button>
+                    </span>
+                    <button onClick={alVerPedido} className="min-h-10 font-titulo text-[15px] font-semibold text-azul">Ver mi pedido · {plata(cant * p.precio)}</button>
+                  </>
+                )}
+              <p className="flex items-center gap-2 pt-1 text-[15px]"><span className="text-azul"><IcoTienda tam={22} /></span> Recoge en la tienda, <b className="font-semibold">sin costo</b></p>
+              <p className="flex items-center gap-2 text-[15px]"><span className="text-azul"><IcoTienda tam={22} /></span> {p.hay ? 'Disponible en tienda' : 'Por ahora no hay en la tienda'}</p>
+              <p className="flex items-center gap-2 text-[15px]"><IcoWhatsapp tam={22} /> Le avisamos por WhatsApp</p>
+            </div>
+            <button onClick={alCerrar} className="flex min-h-13 w-full items-center justify-between rounded-m border border-linea bg-white px-5 text-[15px] text-azul hover:bg-fondo">
+              Seguir comprando <IcoFlecha /></button>
+          </aside>
+        </div>
+
+        {hayCaracteristicas && (
+          <section id="caracteristicas" className="mt-10 scroll-mt-36 border-t border-linea pt-6" aria-label="Características">
+            <h3 className="mb-4 inline-block border-b-[3px] border-azul pb-1.5 font-titulo text-[20px] font-semibold">Características</h3>
+            {detalle?.descripcion && <p className="max-w-3xl text-[15px] leading-relaxed whitespace-pre-line">{detalle.descripcion}</p>}
+            {!!detalle?.caracteristicas.length && (
+              <dl className="mt-4 grid max-w-3xl overflow-hidden rounded-m border border-linea text-[14px]">
+                {detalle.caracteristicas.map((c, i) => (
+                  <div key={i} className={`grid grid-cols-[minmax(120px,40%)_1fr] gap-4 px-4 py-2.5 ${i % 2 === 0 ? 'bg-fondo' : ''}`}>
+                    <dt className="font-semibold">{c.nombre}</dt><dd>{c.valor}</dd></div>
+                ))}
+              </dl>
+            )}
+          </section>
+        )}
+
+        {juntos.length > 0 && (
+          <section className="mt-10 border-t border-linea pt-6" aria-label="Cómpralos juntos">
+            <h3 className="mb-1 inline-block border-b-[3px] border-azul pb-1.5 font-titulo text-[20px] font-semibold">Cómpralos juntos</h3>
+            <div className="flex flex-col gap-4 md:flex-row md:items-center">
+              <div className="min-w-0 flex-1"><FilaConFlechas etiqueta="Para comprar juntos">{juntos.map((x) => tarjetaDe(x))}</FilaConFlechas></div>
+              <div className="flex shrink-0 flex-col items-center gap-2 md:w-60">
+                <p className="text-[15px]">Precio total: <b className="font-titulo text-[20px]">{plata(totalJuntos)}</b></p>
+                <button onClick={() => { alAgregarVarios(grupo.map((x) => x.id)); setAgregados(true); }} disabled={!p.hay}
+                  className="min-h-12 w-full rounded-m border-2 border-azul px-3 font-titulo text-[15px] font-semibold text-azul hover:bg-[#E8F1FA] disabled:opacity-50">
+                  {agregados ? 'Agregados al pedido' : `Agregar ${grupo.length} productos al pedido`}</button>
+                <p className="text-center text-[12.5px] text-suave">Este producto y {juntos.length === 1 ? 'el de al lado' : `los ${juntos.length} de al lado`}</p>
               </div>
-            </section>
-          )}
-        {/* caja de compra: se queda a la vista mientras baja (como Farmatodo) */}
-        <aside className="lg:sticky lg:top-36 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" aria-label="Comprar">
-          <div className="flex flex-col gap-3 rounded-m border border-linea bg-white p-5">
-            <p className="font-titulo text-[30px] leading-none font-bold text-azul">{plata(p.precio)}</p>
-            <p className="-mt-1 text-[13px] text-suave">Precio por {unidad}{UNI[p.unidad] && p.hay ? ` · se pide de media en media ${unidad}` : ''}</p>
-            {!p.hay ? <p className="text-[16px] font-semibold text-error">Agotado por ahora</p>
-              : cant === 0 ? (
-                <button onClick={() => alCambiar(1)} className="flex min-h-12 items-center justify-center gap-2 rounded-m bg-azul font-titulo text-[16px] font-semibold text-white hover:bg-azul-profundo">
-                  Agregar producto</button>
-              ) : (
-                <>
-                  <span className="flex min-h-12 items-center justify-between rounded-m border-2 border-azul">
-                    <button onClick={() => alCambiar(-1)} aria-label={`Uno menos de ${p.nombre}`} className="grid h-12 w-12 place-items-center text-[24px] font-bold text-azul">−</button>
-                    <b className="text-[17px]">{verCantidad(cant, p.unidad)} · {plata(cant * p.precio)}</b>
-                    <button onClick={() => alCambiar(1)} aria-label={`Uno más de ${p.nombre}`} className="grid h-12 w-12 place-items-center text-[24px] font-bold text-azul">+</button>
-                  </span>
-                  <button onClick={alVerPedido} className="min-h-11 font-titulo text-[15px] font-semibold text-azul">Ver mi pedido</button>
-                </>
-              )}
-            <p className="flex items-center gap-2 pt-1 text-[14px]"><span className="text-azul"><IcoTienda tam={22} /></span> Recoge en la tienda, sin costo</p>
-            <p className="flex items-center gap-2 text-[14px]"><span className="text-azul"><IcoTienda tam={22} /></span> {p.hay ? 'Disponible en tienda' : 'Por ahora no hay en la tienda'}</p>
-            <p className="flex items-center gap-2 text-[14px]"><IcoWhatsapp tam={22} /> Le avisamos por WhatsApp</p>
-          </div>
-          <button onClick={alCerrar} className="mt-3 flex min-h-11 w-full items-center justify-between rounded-m border border-linea bg-white px-4 text-[14px] font-semibold text-azul">
-            Seguir comprando <IcoFlecha /></button>
-        </aside>
-      </div>
-    </main>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
   );
 }
 

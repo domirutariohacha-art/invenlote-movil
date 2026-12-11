@@ -93,3 +93,28 @@ export async function achicarLogo(archivo: File): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+/** Foto de más para la página web: entera (sin recortar), de máximo 800 px y liviana (cabe en el límite de la nube). */
+export async function fotoParaWeb(archivo: Blob): Promise<string> {
+  if (archivo.type && !archivo.type.startsWith('image/')) throw new Error('Escoja una imagen');
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await cargar(url);
+    if (!img.width || !img.height) throw new Error('Esa imagen está vacía');
+    for (const [lado, calidad] of [[800, 0.8], [700, 0.65], [560, 0.6]] as const) {
+      const k = Math.min(1, lado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const r = c.toDataURL('image/jpeg', calidad);
+      if (r.length <= 440000) return r;
+    }
+    throw new Error('Esa foto es muy pesada. Pruebe con otra.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

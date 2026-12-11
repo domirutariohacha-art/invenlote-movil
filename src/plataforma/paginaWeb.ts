@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { nube, mensajeNube } from './nube';
 import { notificar } from './notificaciones';
-import type { EstadoPedidoWeb, PedidoWeb } from '../nucleo/paginaWeb';
+import { limpiarFicha, type EstadoPedidoWeb, type FichaWeb, type PedidoWeb } from '../nucleo/paginaWeb';
 
 export interface PaginaWeb { slug: string; activa: boolean; whatsapp: string; mensaje: string; ocultos: string[] }
 
@@ -36,6 +36,17 @@ export async function ocultarEnWeb(productoId: string, oculto: boolean): Promise
     return;
   }
   await rpc('web_ocultar', { p_producto: productoId, p_oculto: oculto });
+}
+
+// ---------- La ficha de cada producto en la página ----------
+const demoFichas = new Map<string, FichaWeb>();
+export const fichaWeb = (productoId: string) =>
+  (esDemo() ? Promise.resolve(demoFichas.get(productoId) ?? null) : rpc<FichaWeb | null>('web_ficha_mia', { p_producto: productoId }));
+
+export async function guardarFichaWeb(productoId: string, ficha: FichaWeb): Promise<void> {
+  const f = limpiarFicha(ficha);
+  if (esDemo()) { demoFichas.set(productoId, f); return; }
+  await rpc('web_guardar_ficha', { p_producto: productoId, p_marca: f.marca, p_descripcion: f.descripcion, p_caracteristicas: f.caracteristicas, p_fotos: f.fotos });
 }
 
 // ---------- Pedidos que llegan de la página ----------

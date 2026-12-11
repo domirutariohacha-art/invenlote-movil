@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { celularWhatsapp, direccionValida, enlacePagina, enlaceWhatsapp, sugerirDireccion, textoPedidoCliente, textoPedidoListo } from './paginaWeb';
+import { FICHA_VACIA, celularWhatsapp, fichaVacia, limpiarFicha, direccionValida, enlacePagina, enlaceWhatsapp, sugerirDireccion, textoPedidoCliente, textoPedidoListo } from './paginaWeb';
 
 describe('página web de la tienda', () => {
   it('sugiere la dirección desde el nombre, sin tildes ni signos', () => {
@@ -28,5 +28,15 @@ describe('página web de la tienda', () => {
     expect(t).toContain('Nota: sin hielo');
     expect(textoPedidoListo({ numero: 7, cliente: 'Ana Pérez', total: 9750 }, 'Tienda la Florida'))
       .toBe('Hola Ana, su pedido No. 7 ya está listo para recoger en Tienda la Florida. Total: $ 9.750.');
+  });
+
+  it('la ficha del producto se guarda limpia y con límites', () => {
+    const f = limpiarFicha({ marca: '  Diana ', descripcion: ' Arroz blanco. ', fotos: ['a', 'b', 'c', 'd', 'e'],
+      caracteristicas: [{ nombre: ' Contenido ', valor: ' 500 g ' }, { nombre: 'Sabor', valor: '  ' }, { nombre: '', valor: 'x' }] });
+    expect(f).toEqual({ marca: 'Diana', descripcion: 'Arroz blanco.', fotos: ['a', 'b', 'c', 'd'], caracteristicas: [{ nombre: 'Contenido', valor: '500 g' }] });
+    expect(fichaVacia(FICHA_VACIA)).toBe(true);
+    expect(fichaVacia({ ...FICHA_VACIA, caracteristicas: [{ nombre: 'Sabor', valor: '' }] })).toBe(true);
+    expect(fichaVacia({ ...FICHA_VACIA, marca: 'Diana' })).toBe(false);
+    expect(fichaVacia(null)).toBe(true);
   });
 });

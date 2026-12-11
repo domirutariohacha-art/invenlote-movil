@@ -1,5 +1,6 @@
 // Tienda de ejemplo para probar la página sin nube (solo en desarrollo, con ?demo).
 import type { TiendaWeb } from './api';
+import type { FichaWeb } from '../nucleo/paginaWeb';
 
 function dibujo(color: string, letra: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${color}"/><text x="60" y="78" font-size="56" font-family="Arial" font-weight="700" fill="#fff" text-anchor="middle">${letra}</text></svg>`;
@@ -32,4 +33,14 @@ export function demoFotos(ids: string[]): Record<string, string> {
     if (p && c) r[id] = dibujo(c[2], p[1][0]);
   }
   return r;
+}
+
+export function demoFicha(id: string): FichaWeb | null {
+  if (id !== 'arroz') return null;
+  return {
+    marca: 'Diana', descripcion: 'Arroz blanco de grano largo, suelto y rendidor. Ideal para el almuerzo de todos los días.',
+    caracteristicas: [{ nombre: 'Contenido', valor: '500 g' }, { nombre: 'Tipo de producto', valor: 'Arroz blanco' },
+      { nombre: 'Presentación', valor: 'Bolsa' }, { nombre: 'Origen', valor: 'Colombia' }, { nombre: 'Modo de uso', valor: 'Lavar y cocinar con 2 tazas de agua por taza de arroz' }],
+    fotos: [dibujo('#6B5230', 'B'), dibujo('#A88553', 'C')],
+  };
 }

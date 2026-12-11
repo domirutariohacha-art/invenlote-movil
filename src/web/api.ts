@@ -2,7 +2,8 @@
 // La nube solo le deja ver lo que la tienda publica (productos, precios, «agotado») y hacer pedidos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config } from '../config';
-import { demoFotos, demoTienda } from './demo';
+import { demoFicha, demoFotos, demoTienda } from './demo';
+import type { FichaWeb } from '../nucleo/paginaWeb';
 
 export interface CategoriaWeb { id: string; nombre: string; foto: string | null }
 export interface ProductoWeb { id: string; nombre: string; precio: number; unidad: string; categoria_id: string | null; con_foto: boolean; hay: boolean }
@@ -34,6 +35,9 @@ export function slugDeLaDireccion(): string {
   return (m?.[1] ?? new URLSearchParams(location.search).get('t') ?? (esDemo() ? 'demo' : '')).toLowerCase();
 }
 
+/** Marca, descripción, características y fotos de más de un producto (null si la tienda no le puso). */
+export const traerFicha = (slug: string, id: string) =>
+  (esDemo() ? Promise.resolve(demoFicha(id)) : rpc<FichaWeb | null>('web_ficha', { p_slug: slug, p_producto: id }));
 export const traerTienda = (slug: string) => (esDemo() ? Promise.resolve(demoTienda()) : rpc<TiendaWeb | null>('web_tienda', { p_slug: slug }));
 
 export const traerFotos = (slug: string, ids: string[]) =>

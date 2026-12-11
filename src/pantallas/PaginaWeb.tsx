@@ -11,6 +11,7 @@ import { FotoProducto } from './Productos';
 import { IcoAgregarNegocio, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { IconoDR } from '../componentes/iconos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
+import FichaProductoWeb from './FichaWeb';
 
 export default function PaginaWeb() {
   const { tienda, catalogo, avisar } = useApp();
@@ -23,6 +24,7 @@ export default function PaginaWeb() {
   const [ocupado, setOcupado] = useState(false);
   const [qr, setQr] = useState('');
   const [buscar, setBuscar] = useState('');
+  const [editando, setEditando] = useState<string | null>(null);
 
   useEffect(() => {
     miPagina().then((p) => {
@@ -111,7 +113,7 @@ export default function PaginaWeb() {
       {guardada && (
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Productos en la página</TituloSeccion>
-          <p className="text-[14px] text-suave">Se muestran todos los productos activos. Quite la marca a los que no quiera mostrar. {ocultos.length > 0 && <b>{ocultos.length} oculto{ocultos.length === 1 ? '' : 's'}.</b>}</p>
+          <p className="text-[14px] text-suave">Se muestran todos los productos activos. Quite la marca a los que no quiera mostrar. Con «Ficha» les pone marca, descripción, características y más fotos. {ocultos.length > 0 && <b>{ocultos.length} oculto{ocultos.length === 1 ? '' : 's'}.</b>}</p>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
@@ -129,13 +131,15 @@ export default function PaginaWeb() {
             {productos.slice(0, 200).map((p) => {
               const si = !ocultos.includes(p.id);
               return (
-                <li key={p.id}>
-                  <label className="flex min-h-14 items-center gap-3 py-1">
-                    <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={40} />
-                    <span className={`flex-1 text-[14px] ${si ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
+                <li key={p.id} className="flex items-center gap-2">
+                  <label className="flex min-h-14 flex-1 items-center gap-3 py-1">
                     <input type="checkbox" className="h-5 w-5 accent-azul" checked={si} onChange={(e) => void mostrar(p.id, e.target.checked)}
                       aria-label={`Mostrar ${p.nombre} en la página`} />
+                    <FotoProducto foto={p.foto} respaldo={p.fotoCategoria} tam={40} />
+                    <span className={`flex-1 text-[14px] ${si ? '' : 'text-suave line-through'}`}>{p.nombre}</span>
                   </label>
+                  <button onClick={() => setEditando(p.id)} aria-label={`Ficha de ${p.nombre} en la página`}
+                    className="min-h-11 shrink-0 rounded-m border border-azul px-3 text-[14px] font-semibold text-azul">Ficha</button>
                 </li>
               );
             })}
@@ -143,6 +147,10 @@ export default function PaginaWeb() {
           {productos.length > 200 && <p className="text-[13px] text-suave">Busque para ver los demás.</p>}
         </Tarjeta>
       )}
+      {editando && (() => {
+        const p = catalogo.todos().find((x) => x.id === editando);
+        return p ? <FichaProductoWeb producto={p} alCerrar={() => setEditando(null)} alGuardar={(t) => { setEditando(null); avisar(t); }} /> : null;
+      })()}
     </Pagina>
   );
 }

@@ -52,3 +52,27 @@ export const enlaceWhatsapp = (celular: string, texto: string) => `https://wa.me
 export const ESTADO_PEDIDO: Record<EstadoPedidoWeb, string> = {
   NUEVO: 'Recibido', VISTO: 'La tienda lo está alistando', LISTO: 'Listo para recoger', ENTREGADO: 'Entregado', CANCELADO: 'Cancelado',
 };
+
+// ---------- La ficha del producto en la página (marca, descripción, características y fotos de más) ----------
+export interface Caracteristica { nombre: string; valor: string }
+export interface FichaWeb { marca: string; descripcion: string; caracteristicas: Caracteristica[]; fotos: string[] }
+export const FICHA_VACIA: FichaWeb = { marca: '', descripcion: '', caracteristicas: [], fotos: [] };
+export const MAX_CARACTERISTICAS = 12;
+export const MAX_FOTOS_FICHA = 4;
+/** Ideas para que la dueña no tenga que pensar qué escribir. */
+export const CARACTERISTICAS_SUGERIDAS = ['Contenido', 'Presentación', 'Sabor', 'Tipo de producto', 'Modo de uso', 'Ingredientes'];
+
+/** Como queda guardada: sin espacios de más, sin características a medias y con los límites del servidor. */
+export function limpiarFicha(f: FichaWeb): FichaWeb {
+  return {
+    marca: f.marca.trim().slice(0, 60),
+    descripcion: f.descripcion.trim().slice(0, 800),
+    caracteristicas: f.caracteristicas
+      .map((c) => ({ nombre: c.nombre.trim().slice(0, 40), valor: c.valor.trim().slice(0, 120) }))
+      .filter((c) => c.nombre && c.valor).slice(0, MAX_CARACTERISTICAS),
+    fotos: f.fotos.slice(0, MAX_FOTOS_FICHA),
+  };
+}
+
+export const fichaVacia = (f: FichaWeb | null | undefined) =>
+  !f || (!f.marca.trim() && !f.descripcion.trim() && !f.caracteristicas.some((c) => c.nombre.trim() && c.valor.trim()) && f.fotos.length === 0);
