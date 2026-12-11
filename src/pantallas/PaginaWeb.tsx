@@ -8,6 +8,7 @@ import { DIRECCION_WEB, direccionValida, enlacePagina, sugerirDireccion } from '
 import { guardarPagina, miPagina, ocultarEnWeb, type PaginaWeb as Config } from '../plataforma/paginaWeb';
 import { compartirTexto } from '../plataforma/compartir';
 import { FotoProducto } from './Productos';
+import { IcoAgregarNegocio, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { IconoDR } from '../componentes/iconos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 
@@ -91,7 +92,7 @@ export default function PaginaWeb() {
           placeholder="Abierto todos los días de 6 a. m. a 9 p. m." />
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <Boton variante="principal" ancho disabled={ocupado || guardada === undefined} onClick={() => void guardar()}>
-          {guardada ? 'Guardar cambios' : 'Crear la página'}</Boton>
+          {!guardada && <IcoAgregarNegocio tam={22} />}{guardada ? 'Guardar cambios' : 'Crear la página'}</Boton>
       </Tarjeta>
 
       {guardada?.activa && (
@@ -102,7 +103,7 @@ export default function PaginaWeb() {
           <p className="text-[13px] text-suave">Imprima el QR y péguelo en la tienda, o mande el enlace por WhatsApp.</p>
           <div className="grid w-full grid-cols-2 gap-2">
             <Boton variante="secundario" onClick={() => void navigator.clipboard?.writeText(enlace).then(() => avisar('Enlace copiado'))}>Copiar enlace</Boton>
-            <Boton variante="secundario" onClick={() => void compartirTexto(tienda.tienda, `Haga su pedido en ${tienda.tienda} y recójalo en la tienda: ${enlace}`)}>Compartir</Boton>
+            <Boton variante="secundario" onClick={() => void compartirTexto(tienda.tienda, `Haga su pedido en ${tienda.tienda} y recójalo en la tienda: ${enlace}`)}><IcoWhatsapp tam={22} /> Compartir</Boton>
           </div>
         </Tarjeta>
       )}

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pedir, slugDeLaDireccion, traerFotos, traerTienda, verPedido, type ProductoWeb, type TiendaWeb } from './api';
 import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
+import { IcoBolsaLista as IcoLista, IcoCampanaNueva as IcoCampana, IcoCarritoNuevo as IcoCarrito, IcoMensaje as IcoChat, IcoTiendaNueva as IcoTienda, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
@@ -106,8 +107,8 @@ export default function Tienda() {
           <p className="text-[14px] text-suave">{estado === 'LISTO' ? 'Ya puede pasar a recogerlo. Paga en la tienda.' : estado === 'NUEVO' || estado === 'VISTO' ? 'Le avisamos aquí cuando esté listo. Paga cuando lo recoja.' : ''}</p>
           {t.whatsapp && estado !== 'ENTREGADO' && estado !== 'CANCELADO' && (
             <a href={enlaceWhatsapp(t.whatsapp, hecho.texto)} target="_blank" rel="noreferrer"
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-m bg-azul px-5 font-titulo text-[15px] font-semibold text-white">
-              Avisar a la tienda por WhatsApp</a>
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-m bg-azul px-5 font-titulo text-[15px] font-semibold text-white">
+              <IcoWhatsapp tam={22} /> Avisar a la tienda por WhatsApp</a>
           )}
           <button className="min-h-11 font-semibold text-azul" onClick={() => setHecho(null)}>Hacer otro pedido</button>
           {historial.length > 1 && <button className="min-h-11 text-[14px] font-semibold text-azul" onClick={() => { setHecho(null); setVerHistorial(true); }}>Ver mis pedidos</button>}
@@ -359,14 +360,9 @@ function FilaConFlechas({ etiqueta, children }: { etiqueta: string; children: Re
 const linea = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const IcoLupa = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
 const IcoMas = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
-const IcoCarrito = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>;
-const IcoTienda = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 9.5 5.5 4h13L20 9.5" /><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" /><path d="M5 12v8h14v-8M10 20v-5h4v5" /></svg>;
 const IcoPlata = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" /></svg>;
-const IcoCampana = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></svg>;
 const IcoCerrar = () => <svg width="22" height="22" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const IcoCompartir = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></svg>;
-const IcoChat = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 19.5 5.3 16A7.5 7.5 0 1 1 8 18.7z" /></svg>;
-const IcoLista = () => <svg width="24" height="24" viewBox="0 0 24 24" {...linea} aria-hidden><rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M9 8.5h6M9 12h6M9 15.5h3.5" /></svg>;
 const IcoRepetir = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" /></svg>;
 const IcoFlecha = ({ izq }: { izq?: boolean }) => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden>{izq ? <path d="m15 5-7 7 7 7" /> : <path d="m9 5 7 7-7 7" />}</svg>;
 
@@ -492,7 +488,7 @@ function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => v
           <p className="mb-2 font-titulo text-[15px] font-semibold tracking-[.04em] uppercase">¿Preguntas?</p>
           {t.whatsapp
             ? <a href={enlaceWhatsapp(t.whatsapp, `Hola, ${t.nombre}. Tengo una pregunta:`)} target="_blank" rel="noreferrer"
-                className="inline-flex min-h-11 items-center rounded-m border-2 border-white px-4 font-titulo text-[14px] font-semibold">Escríbanos por WhatsApp</a>
+                className="inline-flex min-h-11 items-center gap-2 rounded-m border-2 border-white px-4 font-titulo text-[14px] font-semibold"><IcoWhatsapp tam={22} /> Escríbanos por WhatsApp</a>
             : <p className="text-[14px] text-white/80">Pregunte en la tienda.</p>}
           <p className="mt-3 text-[13px] text-white/70">Los precios son los de la tienda hoy y pueden cambiar.</p>
         </div>
@@ -568,7 +564,7 @@ function Ficha({ t, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido }
               <IcoCompartir /> {copiado ? 'Enlace copiado' : 'Compartir'}</button>
             {t.whatsapp && (
               <a href={enlaceWhatsapp(t.whatsapp, `Hola, ${t.nombre}. Una pregunta sobre ${p.nombre} (${plata(p.precio)}): `)} target="_blank" rel="noreferrer"
-                className="flex min-h-11 items-center justify-center gap-2 rounded-m border border-borde text-[14px] font-semibold text-azul"><IcoChat /> Preguntar</a>
+                className="flex min-h-11 items-center justify-center gap-2 rounded-m border border-borde text-[14px] font-semibold text-azul"><IcoWhatsapp tam={20} /> Preguntar</a>
             )}
           </div>
           <p className="text-[13px] text-suave">Se recoge y se paga en la tienda. El precio es el de hoy.</p>

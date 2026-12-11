@@ -6,6 +6,7 @@ import { fechaConHora } from '../nucleo/fechas';
 import { ahora, dia } from '../nucleo/tiempo';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoListo, type PedidoWeb } from '../nucleo/paginaWeb';
 import { cambiarEstadoPedido, revisarPedidosWeb, usarPedidosWeb } from '../plataforma/paginaWeb';
+import { IcoCampanaConAviso, IcoMensaje, IcoWhatsapp } from './iconosNuevos';
 import { textoError, useApp } from '../pantallas/contexto';
 
 const cant = (n: number, u: string) => `${String(Math.round(n * 1000) / 1000).replace('.', ',')}${u === 'UND' ? '' : ` ${u.toLowerCase()}`}`;
@@ -48,7 +49,8 @@ export function AvisoPedidosWeb({ alPasar }: { alPasar: (p: PedidoWeb) => string
   return (
     <>
       <section className="flex flex-col gap-1 rounded-m border border-linea bg-white px-4 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" aria-label="Pedidos de la página web" data-prueba="pedidos-web">
-        <p className="text-[15px] font-semibold">
+        <p className="flex items-center gap-2 text-[15px] font-semibold">
+          <span className="text-azul">{nuevos > 0 ? <IcoCampanaConAviso tam={22} /> : <IcoMensaje tam={22} />}</span>
           {nuevos > 0 ? `${nuevos} pedido${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} de la página web` : 'Pedidos de la página web por entregar'}
         </p>
         <ul className="flex flex-col">
@@ -82,7 +84,7 @@ export function AvisoPedidosWeb({ alPasar }: { alPasar: (p: PedidoWeb) => string
           <div className="mt-3 flex flex-col gap-2">
             <Boton variante="secundario" ancho disabled={ocupado} onClick={() => pasar(p)}>Pasar a la venta (para cobrarlo)</Boton>
             {p.estado !== 'LISTO'
-              ? <Boton variante="secundario" ancho disabled={ocupado} onClick={() => listo(p)}>Está listo: avisar por WhatsApp</Boton>
+              ? <Boton variante="secundario" ancho disabled={ocupado} onClick={() => listo(p)}><IcoWhatsapp tam={22} /> Está listo: avisar por WhatsApp</Boton>
               : <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void estado(p, 'ENTREGADO', 'Pedido entregado')}>Ya lo recogió</Boton>}
             <Boton variante="texto" ancho disabled={ocupado}
               onClick={() => { if (window.confirm(`¿Cancelar el pedido No. ${p.numero} de ${p.cliente}?`)) void estado(p, 'CANCELADO', 'Pedido cancelado'); }}>
