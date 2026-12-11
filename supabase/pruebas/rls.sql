@@ -788,5 +788,60 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select public.web_guardar_ficha('34000000-0000-0000-0000-000000000001', '', '', '[]', '{}');
 select pg_temp.igual(public.web_ficha_mia('34000000-0000-0000-0000-000000000001'), null::jsonb, 'todo vacío borra la ficha');
 
+-- 37. Empezar de cero: la dueña lo pide, el proveedor lo hace; se borra lo de la práctica y quedan los productos
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.reinicio_pedir('Rosa')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select public.reinicio_cancelar()$$, 'No hay nada pedido');
+select public.reinicio_pedir('Nelly');
+select pg_temp.debe_fallar($$select public.reinicio_pedir('Nelly')$$, 'Ya lo pidió');
+select pg_temp.igual(public.reinicio_estado() -> 'solicitud' ->> 'estado', 'PEDIDO', 'queda pedido');
+select pg_temp.debe_fallar($$select public.proveedor_reiniciar(gen_random_uuid())$$, 'Solo el proveedor');
+reset role;
+select count(*) as productos_antes from public.productos where tienda_id = :'tienda_a' \gset
+select count(*) as usuarios_antes from public.usuarios where tienda_id = :'tienda_a' \gset
+select count(*) as mov_otra from public.movimientos where tienda_id = :'tienda_d' \gset
+select (select count(*) from public.ventas where tienda_id = :'tienda_a') > 0 as habia_ventas \gset
+select id as pedido_reinicio from public.reinicios_tienda where tienda_id = :'tienda_a' and estado = 'PEDIDO' \gset
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select pg_temp.igual(public.proveedor_reinicios() -> 0 ->> 'pedido_por', 'Nelly', 'el proveedor ve quién lo pidió');
+select pg_temp.igual(:'habia_ventas'::boolean, true, 'la tienda tenía ventas de práctica');
+select public.proveedor_reiniciar(:'pedido_reinicio');
+select pg_temp.debe_fallar(format($$select public.proveedor_reiniciar(%L)$$, :'pedido_reinicio'), 'ya no está pendiente');
+reset role;
+select pg_temp.igual((select count(*) from public.ventas where tienda_id = :'tienda_a')::int, 0, 'sin ventas');
+select pg_temp.igual((select count(*) from public.movimientos where tienda_id = :'tienda_a')::int, 0, 'existencias en 0');
+select pg_temp.igual((select count(*) from public.productos where tienda_id = :'tienda_a')::int, :'productos_antes'::int, 'los productos se quedan');
+select pg_temp.igual((select count(*) from public.usuarios where tienda_id = :'tienda_a')::int, :'usuarios_antes'::int, 'los usuarios se quedan');
+select pg_temp.igual((select count(*) from public.movimientos where tienda_id = :'tienda_d')::int, :'mov_otra'::int, 'la otra tienda no se toca');
+select pg_temp.igual((select count(*) from public.respaldos_tienda where tienda_id = :'tienda_a')::int, 1, 'queda la copia');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual((public.reinicio_estado() ->> 'reinicio')::int, 1, 'los celulares ven que empezó de cero');
+select pg_temp.igual(public.reinicio_estado() -> 'solicitud' ->> 'estado', 'HECHO', 'y que ya se hizo');
+-- un celular viejo vuelve a subir una venta de la práctica: no vuelve; una venta nueva sí entra
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '37000000-0000-0000-0000-000000000001',
+  'tienda_id', :'tienda_a', 'creado', '2026-01-02T10:00:00.000-05:00', 'cambiado', '2026-01-02T10:00:00.000-05:00', 'numero', 'C9-1', 'turno_id', gen_random_uuid(),
+  'usuario_id', gen_random_uuid(), 'fecha', '2026-01-02T10:00', 'total', 5000, 'descuento', 0, 'recibido', 5000, 'vueltas', 0, 'borrado', 0)));
+select public.subir('ventas', jsonb_build_array(jsonb_build_object('id', '37000000-0000-0000-0000-000000000002',
+  'tienda_id', :'tienda_a', 'creado', to_char(now() + interval '1 minute', 'YYYY-MM-DD"T"HH24:MI:SS.MSOF":00"'), 'cambiado', 'x', 'numero', 'C9-2', 'turno_id', gen_random_uuid(),
+  'usuario_id', gen_random_uuid(), 'fecha', '2026-12-11T10:00', 'total', 7000, 'descuento', 0, 'recibido', 7000, 'vueltas', 0, 'borrado', 0)));
+select pg_temp.igual((select string_agg(f ->> 'numero', ',') from public.bajar('ventas', 0, 100) f), 'C9-2', 'lo de antes no vuelve; lo nuevo sí');
+-- el proveedor también puede decir que no
+select public.reinicio_pedir('Nelly');
+reset role;
+select id as pedido_dos from public.reinicios_tienda where tienda_id = :'tienda_a' and estado = 'PEDIDO' \gset
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000000ee');
+select public.proveedor_rechazar_reinicio(:'pedido_dos', 'Primero hablemos');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.igual(public.reinicio_estado() -> 'solicitud' ->> 'motivo', 'Primero hablemos', 'la dueña ve por qué no');
+set role anon;
+select pg_temp.como('');
+select pg_temp.debe_fallar($$select * from public.respaldos_tienda$$, 'permission denied');
+select pg_temp.debe_fallar($$select public.reinicio_estado()$$, 'permission denied');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

@@ -683,6 +683,18 @@ await p.getByRole('button', { name: 'Enviar mensaje' }).click();
 await p.getByText('Ya lo reviso. Pruebe con el zoom en 2x.').waitFor();
 await foto(p, '21c_proveedor_chat');
 await p.getByRole('button', { name: 'Cerrar la conversación' }).click();
+// una tienda pidió empezar de cero: el proveedor confirma con el nombre
+const reinicios = p.locator('div', { has: p.getByText('Piden empezar de cero (1)') }).last();
+await reinicios.getByText(/Se borrarían 128 ventas y 455 movimientos/).waitFor();
+await reinicios.getByRole('button', { name: 'Empezar de cero', exact: true }).click();
+const hojaReinicio = p.getByRole('dialog', { name: 'Empezar de cero: Tienda La Florida' });
+await hojaReinicio.getByLabel('Escriba el nombre de la tienda para confirmar').fill('Florida');
+await hojaReinicio.getByRole('button', { name: 'Borrar lo de la práctica' }).click();
+await hojaReinicio.getByText(/Escriba el nombre tal cual/).waitFor();
+await hojaReinicio.getByLabel('Escriba el nombre de la tienda para confirmar').fill('tienda la florida');
+await foto(p, '21d_proveedor_empezar_de_cero');
+await hojaReinicio.getByRole('button', { name: 'Borrar lo de la práctica' }).click();
+await p.getByText(/Tienda La Florida empezó de cero: se borraron 128 ventas/).waitFor();
 await p.getByRole('button', { name: 'Reactivar tienda' }).click();
 await p.getByRole('button', { name: 'Suspender tienda' }).nth(1).waitFor();
 await p.getByRole('button', { name: 'Suspender tienda' }).first().click();
@@ -980,6 +992,22 @@ await hojaFicha.getByRole('button', { name: 'Guardar ficha' }).click();
 await p.getByText('Se guardó la ficha de Arroz Diana 500 g').waitFor();
 await p.getByRole('button', { name: 'Ficha de Arroz Diana 500 g en la página' }).click();
 assert.equal(await p.getByRole('dialog', { name: 'Ficha en la página: Arroz Diana 500 g' }).getByLabel('Marca').inputValue(), 'Diana', 'la ficha quedó guardada');
+await p.getByRole('dialog', { name: 'Ficha en la página: Arroz Diana 500 g' }).getByRole('button', { name: 'Cerrar' }).click();
+// empezar de cero: la dueña lo pide con el nombre de la tienda y su PIN (y lo puede cancelar)
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Empezar de cero', exact: true }).click();
+const campoNombre = p.getByLabel(/^Nombre de la tienda/);
+const nombreTienda = (await campoNombre.getAttribute('aria-label') ?? (await p.locator('label', { has: campoNombre }).innerText())).match(/\((.*)\)/)?.[1]
+  ?? (await p.getByText(/^Nombre de la tienda \(/).innerText()).match(/\((.*)\)/)[1];
+await campoNombre.fill(nombreTienda.toLowerCase());
+await p.getByLabel('Su PIN', { exact: true }).fill('9999');
+await p.getByRole('button', { name: 'Pedir empezar de cero' }).click();
+await p.getByText('El PIN no es el suyo').waitFor();
+await p.getByLabel('Su PIN', { exact: true }).fill('1111');
+await foto(p, '44_empezar_de_cero');
+await p.getByRole('button', { name: 'Pedir empezar de cero' }).click();
+await p.getByText('Esperando al proveedor').waitFor();
+await p.getByRole('button', { name: 'Ya no, cancelar' }).click();
+await p.getByText('Se canceló. No se borra nada.').waitFor();
 await p.close();
 
 await navegador.close();

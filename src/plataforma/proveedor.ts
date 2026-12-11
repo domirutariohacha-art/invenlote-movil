@@ -28,8 +28,17 @@ const demo = {
     ],
   },
 };
+const demoReinicios: SolicitudReinicio[] = [{ id: 'r1', tienda_id: 't1', tienda: 'Tienda La Florida', pedido: new Date().toISOString(),
+  pedido_por: 'Nelly', ventas: 128, movimientos: 455, productos: 194 }];
 function rpcDemo(nombre: string, args: Record<string, unknown>): unknown {
   if (nombre === 'es_proveedor') return true;
+  if (nombre === 'proveedor_reinicios') return structuredClone(demoReinicios);
+  if (nombre === 'proveedor_reiniciar' || nombre === 'proveedor_rechazar_reinicio') {
+    const i = demoReinicios.findIndex((x) => x.id === args.p_pedido);
+    if (i < 0) throw new Error('Esa solicitud ya no está pendiente');
+    demoReinicios.splice(i, 1);
+    return nombre === 'proveedor_reiniciar' ? { ventas: 128, movimientos: 455 } : null;
+  }
   if (nombre === 'proveedor_soporte_lista') return demoLista();
   if (nombre === 'proveedor_soporte_mensajes') return demoLeer(true, (args.p_desde as string) ?? null);
   if (nombre === 'proveedor_soporte_responder') return demoEnviar(true, 'Soporte InvenLote', String(args.p_texto ?? ''), (args.p_foto as string) ?? null, null);
@@ -97,6 +106,13 @@ export const ponerMaxTiendas = (n: number) => rpc<void>('proveedor_max_tiendas',
 export const copiarAlCatalogo = (tienda: string) => rpc<number>('proveedor_catalogo_desde_tienda', { p_tienda: tienda });
 export const totalCatalogo = () => rpc<number>('proveedor_catalogo_total');
 
+// ---------- empezar de cero (la dueña lo pide, el proveedor lo hace) ----------
+export interface SolicitudReinicio { id: string; tienda_id: string; tienda: string; pedido: string; pedido_por: string; ventas: number; movimientos: number; productos: number }
+export const reiniciosPendientes = () => rpc<SolicitudReinicio[]>('proveedor_reinicios');
+/** Borra lo de la práctica de esa tienda (queda una copia en la nube). Devuelve cuánto se borró de cada cosa. */
+export const reiniciarTienda = (pedido: string) => rpc<Record<string, number>>('proveedor_reiniciar', { p_pedido: pedido });
+export const rechazarReinicio = (pedido: string, motivo: string) => rpc<void>('proveedor_rechazar_reinicio', { p_pedido: pedido, p_motivo: motivo });
+
 // ---------- soporte (lado del proveedor) ----------
 export interface ConversacionSoporte { tienda_id: string; tienda: string; sin_leer: number; ultimo: string | null; ultimo_texto: string | null }
 export const conversacionesSoporte = () => rpc<ConversacionSoporte[]>('proveedor_soporte_lista');
@@ -128,7 +144,7 @@ export function vigilarUsoProveedor(avisar: (textos: string[], titulo?: string) 
   const reloj = window.setInterval(() => void revisar(), 6 * 3600_000);
   // los mensajes de soporte se revisan más seguido (cada 3 minutos, con la app abierta)
   const soporte = window.setInterval(() => { void (async () => {
-    try { if (vivo && (await correoProveedor()) && (await esProveedor())) await revisarSoporteProveedor(avisar); } catch { /* otro rato */ }
+    try { if (vivo && (await correoProveedor()) && (await esProveedor())) { await revisarSoporteProveedor(avisar); await revisarReiniciosProveedor(avisar); } } catch { /* otro rato */ }
   })(); }, 3 * 60_000);
   return () => { vivo = false; window.clearTimeout(primera); window.clearInterval(reloj); window.clearInterval(soporte); };
 }
@@ -139,4 +155,12 @@ async function revisarSoporteProveedor(avisar: (textos: string[], titulo?: strin
   const n = await soporteSinLeerProveedor();
   if (n > avisadosProveedor) await avisar([n === 1 ? 'Una tienda le escribió.' : `Tiene ${n} mensajes de tiendas sin leer.`], 'InvenLote: mensaje de soporte');
   avisadosProveedor = n;
+}
+
+let reiniciosAvisados = 0;
+/** Notifica al proveedor cuando una tienda pide empezar de cero. */
+async function revisarReiniciosProveedor(avisar: (textos: string[], titulo?: string) => Promise<void>) {
+  const l = await reiniciosPendientes().catch(() => [] as SolicitudReinicio[]);
+  if (l.length > reiniciosAvisados) await avisar(l.map((x) => `${x.tienda} pide empezar de cero.`), 'InvenLote: empezar de cero');
+  reiniciosAvisados = l.length;
 }

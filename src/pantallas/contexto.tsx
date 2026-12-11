@@ -30,7 +30,7 @@ export interface Ctx {
 
 /** Las partes de la app (las mismas de DomiRuta, sin domicilios). */
 export type Ruta = 'vender' | 'productos' | 'categorias' | 'kardex' | 'faltantes' | 'valor' | 'compra' | 'compras' | 'proveedores'
-  | 'clientes' | 'porPagar' | 'flujo' | 'gastos' | 'gastosFijos' | 'gastoCategorias' | 'presupuesto' | 'turno' | 'ventas' | 'reportes' | 'usuarios' | 'celulares' | 'pagina' | 'nube' | 'negocio' | 'exportar' | 'importar' | 'vencer' | 'finanzas' | 'calculadora' | 'proveedor' | 'soporte' | 'costos' | 'cierreDia' | 'conteo' | 'semana' | 'modo' | 'precios' | 'catalogo';
+  | 'clientes' | 'porPagar' | 'flujo' | 'gastos' | 'gastosFijos' | 'gastoCategorias' | 'presupuesto' | 'turno' | 'ventas' | 'reportes' | 'usuarios' | 'celulares' | 'pagina' | 'reiniciar' | 'nube' | 'negocio' | 'exportar' | 'importar' | 'vencer' | 'finanzas' | 'calculadora' | 'proveedor' | 'soporte' | 'costos' | 'cierreDia' | 'conteo' | 'semana' | 'modo' | 'precios' | 'catalogo';
 
 export const Contexto = createContext<Ctx | null>(null);
 

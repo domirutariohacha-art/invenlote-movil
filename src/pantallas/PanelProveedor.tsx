@@ -6,6 +6,7 @@ import { MB, avisosSistema, diasSinUso, nivel, porcentaje, tamano, topesRepartid
 import {
   conversacionesSoporte, copiarAlCatalogo, correoProveedor, crearCuentaProveedor, entrarProveedor, entrarProveedorConGoogle, esProveedor, mensajesSoporte, ponerMaxTiendas, ponerTope,
   responderSoporte, resumenSistema, salirProveedor, suspenderTienda, type ConversacionSoporte,
+  reiniciosPendientes, reiniciarTienda, rechazarReinicio, type SolicitudReinicio,
 } from '../plataforma/proveedor';
 import { Conversacion } from '../componentes/Conversacion';
 import { BotonGoogle } from '../componentes/BotonGoogle';
@@ -17,6 +18,7 @@ import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { fechaConHora } from '../nucleo/fechas';
 import { ahora as ahoraIso, dia } from '../nucleo/tiempo';
 import { Pagina } from './Mas';
+import { mismoNombre } from '../nucleo/reinicio';
 import { textoError, useApp } from './contexto';
 
 const COLOR = { bien: 'bg-exito', aviso: 'bg-aviso', peligro: 'bg-error' } as const;
@@ -98,6 +100,8 @@ export default function PanelProveedor() {
           </Tarjeta>
 
           <MensajesSoporte />
+
+          <SolicitudesReinicio />
 
           {avisos.length > 0 && (
             <Tarjeta className="flex flex-col gap-1.5">
@@ -307,5 +311,72 @@ function ChatConTienda({ c, alCerrar }: { c: ConversacionSoporte; alCerrar: () =
       {problema && <p className="bg-aviso-fondo px-3 py-1.5 text-[13px] font-semibold text-aviso">{problema}</p>}
       <Conversacion mensajes={lista} soyProveedor alEnviar={enviar} alElegirFoto={fotoParaSoporte} verDatos vacio="Cargando la conversación…" />
     </div>
+  );
+}
+
+/** Las tiendas que pidieron empezar de cero: el proveedor lo hace (o dice que no, con el motivo). */
+function SolicitudesReinicio() {
+  const [lista, setLista] = useState<SolicitudReinicio[]>([]);
+  const [abierta, setAbierta] = useState<{ s: SolicitudReinicio; modo: 'hacer' | 'rechazar' } | null>(null);
+  const [texto, setTexto] = useState('');
+  const [error, setError] = useState('');
+  const [hecho, setHecho] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const leer = () => reiniciosPendientes().then(setLista).catch(() => setLista([]));
+  useEffect(() => { void leer(); }, []);
+  if (!lista.length && !hecho) return null;
+  const cerrar = () => { setAbierta(null); setTexto(''); setError(''); };
+
+  async function confirmar() {
+    if (!abierta) return;
+    setError('');
+    if (abierta.modo === 'hacer' && !mismoNombre(texto, abierta.s.tienda)) return setError(`Escriba el nombre tal cual: ${abierta.s.tienda}`);
+    setOcupado(true);
+    try {
+      if (abierta.modo === 'hacer') {
+        const c = await reiniciarTienda(abierta.s.id);
+        setHecho(`${abierta.s.tienda} empezó de cero: se borraron ${c.ventas ?? 0} ventas y ${c.movimientos ?? 0} movimientos. Quedó una copia en la nube.`);
+      } else {
+        await rechazarReinicio(abierta.s.id, texto);
+        setHecho(`Le dijo que no a ${abierta.s.tienda}.`);
+      }
+      cerrar();
+      await leer();
+    } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
+  }
+
+  return (
+    <Tarjeta className="flex flex-col gap-3">
+      <TituloSeccion>Piden empezar de cero{lista.length ? ` (${lista.length})` : ''}</TituloSeccion>
+      {hecho && <Mensaje tipo="bien">{hecho}</Mensaje>}
+      {lista.map((x) => (
+        <div key={x.id} className="flex flex-col gap-2 border-t border-linea pt-3 first:border-0 first:pt-0">
+          <p className="text-[15px]"><b>{x.tienda}</b> · lo pidió {x.pedido_por || 'la administradora'} el {new Date(x.pedido).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}</p>
+          <p className="text-[14px] text-suave">Se borrarían {x.ventas} ventas y {x.movimientos} movimientos de inventario, además de caja, compras, gastos y fiados. Se quedan {x.productos} productos con existencias en 0.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => { cerrar(); setAbierta({ s: x, modo: 'hacer' }); }} className="min-h-11 rounded-m bg-error px-3 font-titulo text-[14px] font-semibold text-white">Empezar de cero</button>
+            <Boton variante="secundario" onClick={() => { cerrar(); setAbierta({ s: x, modo: 'rechazar' }); }}>No hacerlo</Boton>
+          </div>
+        </div>
+      ))}
+      {abierta && (
+        <Hoja titulo={abierta.modo === 'hacer' ? `Empezar de cero: ${abierta.s.tienda}` : `No hacerlo: ${abierta.s.tienda}`} alCerrar={cerrar}>
+          <div className="flex flex-col gap-3">
+            {abierta.modo === 'hacer' ? (
+              <>
+                <p className="text-[15px]">Se borra lo de la práctica de <b>{abierta.s.tienda}</b> en la nube y en todos sus celulares. Antes, la nube guarda una copia.</p>
+                <Campo etiqueta="Escriba el nombre de la tienda para confirmar" value={texto} onChange={(e) => { setError(''); setTexto(e.target.value); }} autoComplete="off" />
+              </>
+            ) : (
+              <Campo etiqueta="¿Por qué? (lo ve la dueña)" value={texto} onChange={(e) => setTexto(e.target.value.slice(0, 200))} placeholder="Ej. primero hablemos por WhatsApp" />
+            )}
+            {error && <Mensaje tipo="error">{error}</Mensaje>}
+            {abierta.modo === 'hacer'
+              ? <button onClick={() => void confirmar()} disabled={ocupado || !texto.trim()} className="min-h-12 rounded-m bg-error px-4 font-titulo text-[16px] font-semibold text-white disabled:opacity-40">{ocupado ? 'Borrando…' : 'Borrar lo de la práctica'}</button>
+              : <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void confirmar()}>Decirle que no</Boton>}
+          </div>
+        </Hoja>
+      )}
+    </Tarjeta>
   );
 }

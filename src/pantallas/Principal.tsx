@@ -3,6 +3,8 @@ import { CatalogoComun } from './CatalogoComun';
 import { leerModo, type ModoTienda } from '../nucleo/conteo';
 import { BorradoresFlotantes } from '../componentes/BorradoresFlotantes';
 import { useEffect, useState } from 'react';
+import { AVISO_AL_ABRIR } from '../plataforma/reinicio';
+import EmpezarDeCero from './EmpezarDeCero';
 import { Permiso, puede, type Rol } from '../nucleo/permisos';
 import type { Usuario } from '../nucleo/usuarios';
 import { IcoMenu, IconoDR } from '../componentes/iconos';
@@ -31,6 +33,7 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
   const p = (x: Permiso) => puede(u, x);
   switch (r) {
     case 'usuarios': case 'celulares': case 'pagina': return p(Permiso.ADMIN_USUARIOS) && cel;
+    case 'reiniciar': return admin;
     case 'negocio': case 'exportar': case 'presupuesto': case 'gastoCategorias': return admin;
     case 'finanzas': case 'valor': case 'costos': case 'semana': return p(Permiso.VER_COSTOS) && cel;
     case 'conteo': return p(Permiso.EDITAR_PRODUCTOS);
@@ -92,6 +95,10 @@ export default function Principal() {
   const cambiarModo = (m: ModoTienda) => { setModo(m); try { localStorage.setItem('modo_tienda', m); } catch { /* nada */ } };
   const abajo = (modo === 'CONTEO' ? ABAJO_CONTEO : ABAJO).filter((b) => b.ruta === 'menu' || permitida(b.ruta));
   const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
+  // el aviso que dejó la sincronización antes de volver a abrir la app (por ejemplo, «la tienda empezó de cero»)
+  useEffect(() => {
+    try { const t = localStorage.getItem(AVISO_AL_ABRIR); if (t) { localStorage.removeItem(AVISO_AL_ABRIR); app.avisar(t); } } catch { /* nada */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // desde cualquier otra parte, volver lleva a Vender; desde Vender, la app se va al fondo
   usarAtras(PRIORIDAD.pestana, () => setRuta('vender'), ruta !== 'vender');
 
@@ -131,6 +138,7 @@ export default function Principal() {
           {ruta === 'usuarios' && <Usuarios />}
           {ruta === 'celulares' && <Celulares />}
           {ruta === 'pagina' && <PaginaWeb />}
+          {ruta === 'reiniciar' && <EmpezarDeCero />}
           {ruta === 'nube' && <Nube />}
           {ruta === 'negocio' && <MiNegocio />}
           {ruta === 'exportar' && <ExportarExcel />}

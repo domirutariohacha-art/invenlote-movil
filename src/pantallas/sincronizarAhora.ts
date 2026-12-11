@@ -8,6 +8,7 @@ import { notificar } from '../plataforma/notificaciones';
 import { bajarCatalogo } from '../plataforma/catalogoComun';
 import { atenderPedidosFamilia, revisarSolicitudesFamilia } from '../plataforma/modoFamilia';
 import { revisarPedidosWeb } from '../plataforma/paginaWeb';
+import { revisarReinicio } from '../plataforma/reinicio';
 
 /**
  * Envía y recibe con la nube. Falla con un mensaje claro si no hay sesión o internet.
@@ -24,7 +25,10 @@ export function sincronizarAhora(db: Db, alAvanzar?: (t: string) => void, quien?
 async function sincronizarYa(db: Db, alAvanzar?: (t: string) => void, quien?: Usuario) {
   const { data } = await nube().auth.getSession();
   if (!data.session) throw new Error('Este celular perdió la sesión con la nube. Vuelva a vincularlo.');
+  // si la tienda empezó de cero, primero se borra la copia vieja (para no volver a subirla)
+  const reiniciada = await revisarReinicio(db);
   const r = await sincronizar(db, remotoSupabase, alAvanzar);
+  if (reiniciada) { setTimeout(() => location.reload(), 300); return r; } // se vuelve a abrir, sin nada viejo en pantalla
   void bajarCatalogo(db); // el catálogo común baja aparte, sin hacer esperar a nadie
   if (quien) void atenderPedidosFamilia(db, quien); // lo que registró la familia entra a la caja abierta
   if (quien) void revisarSolicitudesFamilia(quien); // alguien de la familia pide entrar

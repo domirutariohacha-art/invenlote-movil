@@ -80,6 +80,7 @@ export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ru
       { ruta: 'celulares', texto: 'Celulares', ver: true },
       { ruta: 'pagina', texto: 'Página web', ver: true },
       { ruta: 'modo', texto: 'Cómo vende la tienda', ver: true },
+      { ruta: 'reiniciar', texto: 'Empezar de cero', ver: usuario.rol === 'ADMIN' },
     ] },
     { id: 'nube', texto: 'Sincronizar', ruta: 'nube', ver: true },
     { id: 'soporte', texto: sinLeerSoporte ? `Ayuda y soporte (${sinLeerSoporte} nuevo${sinLeerSoporte === 1 ? '' : 's'})` : 'Ayuda y soporte', ruta: 'soporte', ver: true },
