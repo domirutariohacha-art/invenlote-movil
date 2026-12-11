@@ -891,6 +891,12 @@ await p.getByRole('button', { name: /Pedir para recoger/ }).click();
 await p.locator('[data-prueba=estado-pedido]').filter({ hasText: 'Recibido' }).waitFor();
 assert.match(decodeURIComponent(await p.getByRole('link', { name: 'Avisar a la tienda por WhatsApp' }).getAttribute('href')), /wa\.me\/573001234567\?text=Hola, hice el pedido No\. \d+/);
 await foto(p, '41_pagina_web_pedido');
+// «Mis pedidos»: el pedido queda guardado en el teléfono y se puede pedir lo mismo otra vez
+await p.getByRole('button', { name: 'Hacer otro pedido' }).click();
+assert.equal(await p.getByRole('region', { name: 'Cómo pedir' }).count(), 0, 'el «así se pide» ya no sale después del primer pedido');
+await p.getByRole('button', { name: 'Mis pedidos' }).click();
+await p.getByRole('dialog', { name: 'Mis pedidos' }).getByRole('button', { name: 'Pedir lo mismo otra vez' }).click();
+assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', 'repite el mismo pedido');
 await p.close();
 
 // 14. En la caja llega el pedido; la dueña configura la página

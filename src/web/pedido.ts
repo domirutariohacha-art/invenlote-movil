@@ -26,3 +26,28 @@ export function limpiar(p: Pedido, existe: (id: string) => boolean): Pedido {
 
 export const verCantidad = (n: number, unidad: string) =>
   `${String(n).replace('.', ',')}${unidad === 'UND' ? '' : ` ${unidad.toLowerCase()}`}`;
+
+// ---------- «Mis pedidos»: los últimos pedidos del cliente, guardados en su teléfono (sin cuenta) ----------
+
+export interface PedidoGuardado { id: string; numero: number; total: number; fecha: string; estado: string; lineas: Pedido }
+
+/** El pedido nuevo va de primero; se guardan los últimos 10. */
+export function guardarEnHistorial(lista: PedidoGuardado[], p: PedidoGuardado): PedidoGuardado[] {
+  return [p, ...lista.filter((x) => x.id !== p.id)].slice(0, 10);
+}
+
+/**
+ * «Pedir lo mismo otra vez»: suma al pedido de ahora lo que había en uno anterior.
+ * Lo que ya no está en la página o está agotado se deja por fuera y se cuenta, para avisarle.
+ */
+export function repetir(actual: Pedido, anterior: Pedido, sePuede: (id: string) => boolean): { pedido: Pedido; faltan: number } {
+  const pedido = { ...actual };
+  let faltan = 0;
+  for (const [id, c] of Object.entries(anterior)) {
+    if (!sePuede(id)) { faltan++; continue; }
+    pedido[id] = Math.min((pedido[id] ?? 0) + c, 999);
+  }
+  return { pedido, faltan };
+}
+
+export const terminado = (estado: string) => estado === 'ENTREGADO' || estado === 'CANCELADO';

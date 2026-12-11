@@ -2,7 +2,7 @@
 // Nunca muestra costos, ganancias ni cuánto queda de cada producto (solo «Agotado»).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pedir, slugDeLaDireccion, traerFotos, traerTienda, verPedido, type ProductoWeb, type TiendaWeb } from './api';
-import { cambiar, cuantos, limpiar, total, verCantidad, type Pedido } from './pedido';
+import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
@@ -12,7 +12,7 @@ const guardar = (k: string, v: unknown) => { try { if (v === null) localStorage.
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
   (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
 
-interface Hecho { id: string; numero: number; total: number; texto: string; estado: string }
+interface Hecho { id: string; numero: number; total: number; texto: string; estado: string; lineas?: Pedido }
 
 export default function Tienda() {
   const slug = useMemo(slugDeLaDireccion, []);
@@ -24,6 +24,10 @@ export default function Tienda() {
   const [viendo, setViendo] = useState(false);
   const [ficha, setFicha] = useState<string | null>(() => new URLSearchParams(location.search).get('p')); // …/t/tienda?p=<producto>
   const [orden, setOrden] = useState<'nombre' | 'menor' | 'mayor'>('nombre');
+  const [historial, setHistorial] = useState<PedidoGuardado[]>(() => leer(`mis-pedidos:${slug}`, []));
+  const [verHistorial, setVerHistorial] = useState(false);
+  const [avisoRepetir, setAvisoRepetir] = useState('');
+  const [comoPedir, setComoPedir] = useState(() => leer(`como-pedir:${slug}`, true));
   const [hecho, setHecho] = useState<Hecho | null>(() => leer(`hecho:${slug}`, null));
 
   useEffect(() => {
@@ -44,6 +48,11 @@ export default function Tienda() {
     history.replaceState(null, '', u.pathname + u.search + u.hash);
   }, [ficha]);
   useEffect(() => guardar(`hecho:${slug}`, hecho), [slug, hecho]);
+  useEffect(() => guardar(`mis-pedidos:${slug}`, historial), [slug, historial]);
+  // el estado del pedido que se está mirando también queda en «Mis pedidos»
+  useEffect(() => {
+    if (hecho) setHistorial((l) => l.map((x) => (x.id === hecho.id && x.estado !== hecho.estado ? { ...x, estado: hecho.estado } : x)));
+  }, [hecho]);
 
   // el cliente ve cuándo su pedido está listo (se revisa solo cada 20 segundos)
   useEffect(() => {
@@ -64,6 +73,11 @@ export default function Tienda() {
         || (orden === 'menor' ? a.precio - b.precio : orden === 'mayor' ? b.precio - a.precio : a.nombre.localeCompare(b.nombre)));
   }, [t, cat, buscar, orden]);
   const suma = total(pedido, (id) => porId.get(id)?.precio);
+  const porCategoria = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of t?.productos ?? []) if (p.categoria_id) m.set(p.categoria_id, (m.get(p.categoria_id) ?? 0) + 1);
+    return m;
+  }, [t]);
   const n = cuantos(pedido);
 
   if (t === undefined) return <Centro><Cubo tam={56} /><p className="text-suave">Cargando la tienda…</p></Centro>;
@@ -96,6 +110,7 @@ export default function Tienda() {
               Avisar a la tienda por WhatsApp</a>
           )}
           <button className="min-h-11 font-semibold text-azul" onClick={() => setHecho(null)}>Hacer otro pedido</button>
+          {historial.length > 1 && <button className="min-h-11 text-[14px] font-semibold text-azul" onClick={() => { setHecho(null); setVerHistorial(true); }}>Ver mis pedidos</button>}
         </section>
       </main>
       <Pie t={t} />
@@ -114,7 +129,13 @@ export default function Tienda() {
             {t.logo ? <img src={t.logo} alt="" className="h-10 w-10 shrink-0 rounded-m object-contain" /> : <Cubo tam={34} />}
             <span className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{t.nombre}</span>
           </a>
-          <BotonPedido n={n} suma={suma} className="ml-auto sm:order-last" alAbrir={() => setViendo(true)} />
+          <div className="ml-auto flex items-center gap-1 sm:order-last">
+            {historial.length > 0 && (
+              <button onClick={() => setVerHistorial(true)} className="flex min-h-11 items-center gap-1.5 rounded-m px-2 text-[14px] font-semibold text-azul" aria-label="Mis pedidos">
+                <IcoLista /><span className="hidden md:inline">Mis pedidos</span></button>
+            )}
+            <BotonPedido n={n} suma={suma} className="" alAbrir={() => setViendo(true)} />
+          </div>
           <label className="relative order-last w-full sm:order-none sm:mx-auto sm:max-w-xl sm:flex-1">
             <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-suave"><IcoLupa /></span>
             <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="¿Qué está buscando?" aria-label="Buscar un producto"
@@ -132,17 +153,51 @@ export default function Tienda() {
         </ul>
       </div>
 
+      {comoPedir && !buscar.trim() && (
+        <section className="mx-auto max-w-6xl px-4 pt-5" aria-label="Cómo pedir">
+          <div className="rounded-m border border-linea bg-white p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="font-titulo text-[18px] font-bold text-azul-profundo">¿Primera vez? Así se pide</h2>
+              <button onClick={() => { setComoPedir(false); guardar(`como-pedir:${slug}`, false); }} className="min-h-10 px-2 text-[14px] font-semibold text-azul">Entendido</button>
+            </div>
+            <ol className="grid gap-3 sm:grid-cols-3">
+              <Paso n={1} icono={<IcoCarrito />} titulo="Arme su pedido" nota="Toque «Agregar» en lo que necesita." />
+              <Paso n={2} icono={<IcoChat />} titulo="Pídalo" nota="Escriba su nombre y su celular. No necesita cuenta." />
+              <Paso n={3} icono={<IcoTienda />} titulo="Recójalo y pague" nota="Le avisamos cuando esté listo. Paga en la tienda." />
+            </ol>
+          </div>
+        </section>
+      )}
+
       {!buscar.trim() && t.categorias.length > 0 && (
-        <section className="mx-auto max-w-6xl px-4 pt-5" aria-label="Categorías">
+        <section className="mx-auto max-w-6xl px-4 pt-5 lg:hidden" aria-label="Categorías">
           <h2 className="font-titulo text-[20px] font-bold text-azul-profundo">Explore por <span className="text-azul">categoría</span></h2>
           <FilaConFlechas etiqueta="Categorías">
-            <Circulo nombre="Todos" foto={null} activo={!cat} onClick={() => setCat(null)} />
-            {t.categorias.map((c) => <Circulo key={c.id} nombre={c.nombre} foto={c.foto} activo={cat === c.id} onClick={() => setCat(c.id)} />)}
+            <Circulo nombre="Todos" foto={null} cuantos={t.productos.length} activo={!cat} onClick={() => setCat(null)} />
+            {t.categorias.map((c) => <Circulo key={c.id} nombre={c.nombre} foto={c.foto} cuantos={porCategoria.get(c.id) ?? 0} activo={cat === c.id} onClick={() => setCat(c.id)} />)}
           </FilaConFlechas>
         </section>
       )}
 
-      <main className="mx-auto max-w-6xl px-4 pt-3">
+      <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6 lg:px-4 lg:pt-6">
+      {t.categorias.length > 0 && (
+        <nav aria-label="Categorías (menú)" className="hidden lg:block">
+          <div className="sticky top-24 overflow-hidden rounded-m border border-linea bg-white">
+            <p className="border-b border-linea px-4 py-3 font-titulo text-[13px] font-semibold tracking-[.06em] text-suave uppercase">Categorías</p>
+            <ul className="max-h-[70vh] overflow-y-auto py-1">
+              {[{ id: null as string | null, nombre: 'Todos los productos', n: t.productos.length }, ...t.categorias.map((c) => ({ id: c.id as string | null, nombre: c.nombre, n: porCategoria.get(c.id) ?? 0 }))].map((c) => (
+                <li key={c.id ?? 'todos'}>
+                  <button onClick={() => { setCat(c.id); setBuscar(''); }} aria-current={cat === c.id ? 'true' : undefined}
+                    className={`flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-[14px] hover:bg-fondo ${cat === c.id ? 'bg-[#E8F1FA] font-semibold text-azul' : ''}`}>
+                    <span className="truncate">{c.nombre}</span><span className="text-[12.5px] text-suave">{c.n}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
+      )}
+      <main className="px-4 pt-3 lg:px-0 lg:pt-0">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <h2 className="font-titulo text-[18px] font-semibold">
             {buscar.trim() ? `Resultados para «${buscar.trim()}»` : nombreCat ?? 'Todos los productos'}
@@ -158,22 +213,34 @@ export default function Tienda() {
           </label>
         </div>
         {lista.length === 0 && <p className="py-10 text-center text-suave">No hay productos con «{buscar}».</p>}
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" aria-label="Productos">
+        <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 ${t.categorias.length ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`} aria-label="Productos">
           {lista.map((p) => (
             <Tarjeta key={p.id} p={p} foto={fotos.de(p)} cant={pedido[p.id] ?? 0} alVer={() => setFicha(p.id)}
               alCambiar={(c) => setPedido((x) => cambiar(x, p.id, p.unidad, c))} />
           ))}
         </ul>
       </main>
+      </div>
       <Pie t={t} alCategoria={(id) => { setCat(id); setBuscar(''); document.getElementById('inicio')?.scrollIntoView(); }} />
 
+      {verHistorial && (
+        <MisPedidos slug={slug} lista={historial} porId={porId} aviso={avisoRepetir}
+          alActualizar={(id, estado) => setHistorial((l) => l.map((x) => (x.id === id ? { ...x, estado } : x)))}
+          alCerrar={() => { setVerHistorial(false); setAvisoRepetir(''); }}
+          alRepetir={(g) => {
+            const r = repetir(pedido, g.lineas, (id) => !!porId.get(id)?.hay);
+            setPedido(r.pedido);
+            if (r.faltan) setAvisoRepetir(`${r.faltan} producto${r.faltan === 1 ? '' : 's'} de ese pedido ya no ${r.faltan === 1 ? 'está' : 'están'} o se agotaron. Se agregó lo demás.`);
+            else { setVerHistorial(false); setViendo(true); }
+          }} />
+      )}
       {ficha && porId.get(ficha) && (
         <Ficha t={t} p={porId.get(ficha)!} foto={fotos.de(porId.get(ficha)!)} cant={pedido[ficha] ?? 0}
           categoria={t.categorias.find((c) => c.id === porId.get(ficha)!.categoria_id)?.nombre ?? null}
           alCambiar={(c) => setPedido((x) => cambiar(x, ficha, porId.get(ficha)!.unidad, c))}
           alCerrar={() => setFicha(null)} alVerPedido={() => { setFicha(null); setViendo(true); }} />
       )}
-      {n > 0 && !viendo && !ficha && (
+      {n > 0 && !viendo && !ficha && !verHistorial && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-white px-4 py-3 shadow-[0_-2px_10px_rgba(0,0,0,.08)] sm:hidden">
           <button onClick={() => setViendo(true)}
             className="mx-auto flex min-h-13 w-full max-w-lg items-center justify-between rounded-m bg-naranja px-5 py-3 font-titulo text-[16px] font-semibold text-texto">
@@ -185,7 +252,11 @@ export default function Tienda() {
         <MiPedido t={t} pedido={pedido} porId={porId} suma={suma} slug={slug}
           alCambiar={(id, c) => setPedido((x) => cambiar(x, id, porId.get(id)!.unidad, c))}
           alCerrar={() => setViendo(false)}
-          alPedir={(h) => { setHecho(h); setPedido({}); setViendo(false); window.scrollTo(0, 0); }} />
+          alPedir={(h) => {
+            setHecho(h); setPedido({}); setViendo(false); window.scrollTo(0, 0);
+            setHistorial((l) => guardarEnHistorial(l, { id: h.id, numero: h.numero, total: h.total, fecha: new Date().toISOString(), estado: h.estado, lineas: h.lineas ?? {} }));
+            setComoPedir(false); guardar(`como-pedir:${slug}`, false);
+          }} />
       )}
     </div>
   );
@@ -247,7 +318,7 @@ function BotonPedido({ n, suma, className, alAbrir }: { n: number; suma: number;
 }
 
 /** Categoría como en las tiendas grandes: foto redonda grande y el nombre debajo. */
-function Circulo({ nombre, foto, activo, onClick }: { nombre: string; foto: string | null; activo: boolean; onClick: () => void }) {
+function Circulo({ nombre, foto, cuantos, activo, onClick }: { nombre: string; foto: string | null; cuantos: number; activo: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={activo} className="flex w-[104px] shrink-0 flex-col items-center gap-2 text-center sm:w-[124px]">
       <span className={`grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full border-[3px] bg-white sm:h-[108px] sm:w-[108px] ${activo ? 'border-azul' : 'border-linea'}`}>
@@ -255,6 +326,7 @@ function Circulo({ nombre, foto, activo, onClick }: { nombre: string; foto: stri
           : <svg width="34" height="34" viewBox="0 0 22 22" fill="#005198" aria-hidden><rect x="2" y="2" width="8" height="8" rx="1.5" /><rect x="12" y="2" width="8" height="8" rx="1.5" /><rect x="2" y="12" width="8" height="8" rx="1.5" /><rect x="12" y="12" width="8" height="8" rx="1.5" /></svg>}
       </span>
       <span className={`line-clamp-2 text-[14px] leading-tight ${activo ? 'font-semibold text-azul' : ''}`}>{nombre}</span>
+      <span className="-mt-1.5 text-[12.5px] text-suave">{cuantos} producto{cuantos === 1 ? '' : 's'}</span>
     </button>
   );
 }
@@ -294,6 +366,8 @@ const IcoCampana = () => <svg width="26" height="26" viewBox="0 0 24 24" {...lin
 const IcoCerrar = () => <svg width="22" height="22" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const IcoCompartir = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></svg>;
 const IcoChat = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 19.5 5.3 16A7.5 7.5 0 1 1 8 18.7z" /></svg>;
+const IcoLista = () => <svg width="24" height="24" viewBox="0 0 24 24" {...linea} aria-hidden><rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M9 8.5h6M9 12h6M9 15.5h3.5" /></svg>;
+const IcoRepetir = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" /></svg>;
 const IcoFlecha = ({ izq }: { izq?: boolean }) => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden>{izq ? <path d="m15 5-7 7 7 7" /> : <path d="m9 5 7 7-7 7" />}</svg>;
 
 /** El logo de la tienda en la pestaña del navegador y al guardar la página en el celular (si no tiene, el cubo). */
@@ -328,7 +402,7 @@ function MiPedido({ t, pedido, porId, suma, slug, alCambiar, alCerrar, alPedir }
         lineas: lineas.map(([producto_id, cantidad]) => ({ producto_id, cantidad })) });
       const texto = textoPedidoCliente({ numero: r.numero, cliente: cliente.nombre.trim(), nota: nota.trim(), total: r.total,
         lineas: lineas.map(([id, c]) => { const p = porId.get(id)!; return { nombre: p.nombre, unidad: p.unidad, cantidad: c, total: Math.round(c * p.precio) }; }) });
-      alPedir({ id: r.id, numero: r.numero, total: r.total, texto, estado: 'NUEVO' });
+      alPedir({ id: r.id, numero: r.numero, total: r.total, texto, estado: 'NUEVO', lineas: Object.fromEntries(lineas) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setEnviando(false); }
@@ -499,6 +573,58 @@ function Ficha({ t, p, foto, cant, categoria, alCambiar, alCerrar, alVerPedido }
           </div>
           <p className="text-[13px] text-suave">Se recoge y se paga en la tienda. El precio es el de hoy.</p>
         </div>
+      </section>
+    </div>
+  );
+}
+
+function Paso({ n, icono, titulo, nota }: { n: number; icono: ReactNode; titulo: string; nota: string }) {
+  return (
+    <li className="flex items-start gap-3">
+      <span className="grid h-11 w-11 shrink-0 place-items-center text-azul" aria-hidden>{icono}</span>
+      <span><b className="block font-titulo text-[15px] font-semibold">{n}. {titulo}</b><span className="text-[14px] text-suave">{nota}</span></span>
+    </li>
+  );
+}
+
+/** «Mis pedidos»: los últimos pedidos que hizo en este teléfono, cómo van y «Pedir lo mismo otra vez». */
+function MisPedidos({ slug, lista, porId, aviso, alActualizar, alCerrar, alRepetir }: {
+  slug: string; lista: PedidoGuardado[]; porId: Map<string, ProductoWeb>; aviso: string;
+  alActualizar: (id: string, estado: string) => void; alCerrar: () => void; alRepetir: (g: PedidoGuardado) => void;
+}) {
+  useEffect(() => { // se revisa cómo van los que no han terminado
+    for (const g of lista) if (!terminado(g.estado)) void verPedido(slug, g.id).then((r) => { if (r && r.estado !== g.estado) alActualizar(g.id, r.estado); }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const color = (e: string) => (e === 'LISTO' ? 'text-exito' : e === 'CANCELADO' ? 'text-error' : e === 'ENTREGADO' ? 'text-suave' : 'text-azul');
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" onClick={alCerrar}>
+      <section role="dialog" aria-label="Mis pedidos" onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-t-[12px] bg-fondo sm:rounded-m">
+        <div className="sticky top-0 flex items-center justify-between bg-white px-4 py-3">
+          <h2 className="font-titulo text-[18px] font-semibold">Mis pedidos</h2>
+          <button onClick={alCerrar} aria-label="Cerrar" className="grid h-10 w-10 place-items-center text-suave"><IcoCerrar /></button>
+        </div>
+        {aviso && <p role="status" className="mx-4 mt-3 text-[14px] font-semibold text-aviso">{aviso}</p>}
+        <ul className="flex flex-col gap-3 p-4">
+          {lista.map((g) => {
+            const items = Object.entries(g.lineas).map(([id, c]) => { const p = porId.get(id); return p ? `${verCantidad(c, p.unidad)} ${p.nombre}` : null; }).filter(Boolean);
+            const fecha = new Date(g.fecha);
+            return (
+              <li key={g.id} className="rounded-m border border-linea bg-white p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <b className="font-titulo text-[16px]">Pedido No. {g.numero}</b>
+                  <span className="font-titulo text-[16px] font-semibold">{plata(g.total)}</span>
+                </div>
+                <p className="text-[13px] text-suave">{fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · {fecha.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })} · <b className={color(g.estado)}>{ESTADO_PEDIDO[(g.estado in ESTADO_PEDIDO ? g.estado : 'NUEVO') as EstadoPedidoWeb]}</b></p>
+                {items.length > 0 && <p className="mt-1.5 line-clamp-2 text-[14px]">{items.join(', ')}</p>}
+                {Object.keys(g.lineas).length > 0 && (
+                  <button onClick={() => alRepetir(g)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-m border-2 border-azul font-titulo text-[14px] font-semibold text-azul">
+                    <IcoRepetir /> Pedir lo mismo otra vez</button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </section>
     </div>
   );
