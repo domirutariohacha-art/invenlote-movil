@@ -889,7 +889,7 @@ assert.equal(await p.getByRole('alert').count(), 0, 'el aviso se quita al escrib
 await p.getByLabel('Su celular (WhatsApp)').fill('300 111 2233');
 await p.getByRole('button', { name: /Pedir para recoger/ }).click();
 await p.locator('[data-prueba=estado-pedido]').filter({ hasText: 'Recibido' }).waitFor();
-assert.match(decodeURIComponent(await p.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')), /wa\.me\/573001234567\?text=Hola, hice el pedido No\. \d+/);
+assert.match(decodeURIComponent(await p.getByRole('link', { name: 'Avisar a la tienda por WhatsApp' }).getAttribute('href')), /wa\.me\/573001234567\?text=Hola, hice el pedido No\. \d+/);
 await foto(p, '41_pagina_web_pedido');
 await p.close();
 

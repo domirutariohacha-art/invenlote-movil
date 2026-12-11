@@ -30,6 +30,7 @@ export default function Tienda() {
       setT(x);
       if (x) {
         document.title = `${x.nombre} · Pedidos`;
+        ponerIcono(x.logo);
         setPedido((p) => limpiar(p, (id) => !!x.productos.find((pr) => pr.id === id && pr.hay)));
       }
     }).catch((e) => { setError(e instanceof Error ? e.message : String(e)); setT(null); });
@@ -70,7 +71,8 @@ export default function Tienda() {
   if (hecho) {
     const estado = (hecho.estado in ESTADO_PEDIDO ? hecho.estado : 'NUEVO') as EstadoPedidoWeb;
     return (
-      <main className="mx-auto flex min-h-full max-w-lg flex-col gap-4 px-4 py-8">
+      <>
+      <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-8">
         <Encabezado t={t} />
         <section className="flex flex-col items-center gap-3 rounded-m bg-white p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,.06)]" aria-live="polite">
           <p className="text-[14px] text-suave">Pedido para recoger en la tienda</p>
@@ -87,29 +89,49 @@ export default function Tienda() {
           <button className="min-h-11 font-semibold text-azul" onClick={() => setHecho(null)}>Hacer otro pedido</button>
         </section>
       </main>
+      <Pie t={t} />
+      </>
     );
   }
 
+  const nombreCat = cat ? t.categorias.find((c) => c.id === cat)?.nombre : null;
   return (
-    <div className="min-h-full pb-28">
-      <header className="bg-white">
-        <div className="mx-auto max-w-6xl px-4 py-5"><Encabezado t={t} /></div>
-      </header>
-      <div className="sticky top-0 z-10 bg-fondo/95 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4 pt-3 pb-2">
-          <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar un producto" aria-label="Buscar un producto"
-            className="h-12 w-full rounded-m border border-borde bg-white px-4 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
-          <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Categorías">
-            <Chip activo={!cat} onClick={() => setCat(null)}>Todos</Chip>
-            {t.categorias.map((c) => (
-              <Chip key={c.id} activo={cat === c.id} onClick={() => setCat(c.id)}>
-                {c.foto && <img src={c.foto} alt="" className="h-7 w-7 rounded-full object-cover" />}{c.nombre}
-              </Chip>
-            ))}
-          </div>
+    <div className="min-h-full pb-24 sm:pb-0">
+      {/* barra fija, como en las tiendas grandes: logo, buscador y el pedido con su total siempre a la vista */}
+      <header className="sticky top-0 z-20 border-b border-linea bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
+          <a href="#inicio" className="flex min-w-0 items-center gap-2.5" onClick={() => { setCat(null); setBuscar(''); }}>
+            {t.logo ? <img src={t.logo} alt="" className="h-10 w-10 shrink-0 rounded-m object-contain" /> : <Cubo tam={34} />}
+            <span className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{t.nombre}</span>
+          </a>
+          <BotonPedido n={n} suma={suma} className="ml-auto sm:order-last" alAbrir={() => setViendo(true)} />
+          <label className="relative order-last w-full sm:order-none sm:mx-auto sm:max-w-xl sm:flex-1">
+            <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-suave"><IcoLupa /></span>
+            <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="¿Qué está buscando?" aria-label="Buscar un producto"
+              type="search" className="h-11 w-full rounded-m border border-borde bg-fondo pr-3 pl-11 text-[16px] outline-none focus:bg-white focus:outline-2 focus:outline-azul" />
+          </label>
         </div>
+      </header>
+
+      <div id="inicio" className="bg-white">
+        <div className="mx-auto max-w-6xl px-4 pt-4 pb-5"><Encabezado t={t} /></div>
       </div>
-      <main className="mx-auto max-w-6xl px-4 pt-2">
+
+      {!buscar.trim() && t.categorias.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-5" aria-label="Categorías">
+          <h2 className="font-titulo text-[20px] font-bold text-azul-profundo">Explore por <span className="text-azul">categoría</span></h2>
+          <FilaConFlechas etiqueta="Categorías">
+            <Circulo nombre="Todos" foto={null} activo={!cat} onClick={() => setCat(null)} />
+            {t.categorias.map((c) => <Circulo key={c.id} nombre={c.nombre} foto={c.foto} activo={cat === c.id} onClick={() => setCat(c.id)} />)}
+          </FilaConFlechas>
+        </section>
+      )}
+
+      <main className="mx-auto max-w-6xl px-4 pt-3">
+        <h2 className="mb-3 font-titulo text-[18px] font-semibold">
+          {buscar.trim() ? `Resultados para «${buscar.trim()}»` : nombreCat ?? 'Todos los productos'}
+          <span className="ml-2 font-texto text-[14px] font-normal text-suave">{lista.length} producto{lista.length === 1 ? '' : 's'}</span>
+        </h2>
         {lista.length === 0 && <p className="py-10 text-center text-suave">No hay productos con «{buscar}».</p>}
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" aria-label="Productos">
           {lista.map((p) => (
@@ -118,9 +140,10 @@ export default function Tienda() {
           ))}
         </ul>
       </main>
+      <Pie t={t} />
 
       {n > 0 && !viendo && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-white px-4 py-3 shadow-[0_-2px_10px_rgba(0,0,0,.08)]">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-white px-4 py-3 shadow-[0_-2px_10px_rgba(0,0,0,.08)] sm:hidden">
           <button onClick={() => setViendo(true)}
             className="mx-auto flex min-h-13 w-full max-w-lg items-center justify-between rounded-m bg-naranja px-5 py-3 font-titulo text-[16px] font-semibold text-texto">
             <span>Ver mi pedido ({n})</span><span>{plata(suma)}</span>
@@ -152,30 +175,99 @@ function Encabezado({ t }: { t: TiendaWeb }) {
 }
 
 function Tarjeta({ p, foto, cant, alCambiar }: { p: ProductoWeb; foto: string | null; cant: number; alCambiar: (c: 1 | -1) => void }) {
-  const ref = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (ref.current) ref.current.dataset.id = p.id; }, [p.id]);
   return (
-    <li ref={ref} className={`flex flex-col overflow-hidden rounded-m border bg-white ${cant > 0 ? 'border-azul' : 'border-linea'} ${p.hay ? '' : 'opacity-60'}`} data-foto={p.con_foto ? p.id : undefined}>
-      <div className="grid aspect-square place-items-center bg-white p-2">
+    <li className={`flex flex-col overflow-hidden rounded-m border bg-white transition-shadow hover:shadow-[0_2px_8px_rgba(0,0,0,.08)] ${cant > 0 ? 'border-azul' : 'border-linea'}`}
+      data-foto={p.con_foto ? p.id : undefined}>
+      <div className={`grid aspect-square place-items-center bg-white p-3 ${p.hay ? '' : 'opacity-50'}`}>
         {foto ? <img src={foto} alt="" className="h-full w-full object-contain" loading="lazy" /> : <Cubo tam={44} gris />}
       </div>
-      <div className="flex flex-1 flex-col gap-1 px-3 pb-3">
-        <p className="line-clamp-2 min-h-10 text-[14px] leading-tight font-semibold">{p.nombre}</p>
-        <p className="font-titulo text-[17px] font-semibold text-azul">{plata(p.precio)}{UNI[p.unidad] && <span className="text-[13px]"> /{UNI[p.unidad]}</span>}</p>
-        {!p.hay ? <p className="flex min-h-10 items-center text-[14px] font-semibold text-error">Agotado</p>
-          : cant === 0 ? (
-            <button onClick={() => alCambiar(1)} aria-label={`Agregar ${p.nombre}`}
-              className="min-h-10 rounded-m border-2 border-azul font-titulo text-[14px] font-semibold text-azul">Agregar</button>
-          ) : (
-            <span className="flex min-h-10 items-center justify-between rounded-m bg-[#E8F1FA]">
-              <button onClick={() => alCambiar(-1)} aria-label={`Uno menos de ${p.nombre}`} className="grid h-10 w-10 place-items-center text-[22px] font-bold text-azul">−</button>
-              <b className="text-[15px]">{verCantidad(cant, p.unidad)}</b>
-              <button onClick={() => alCambiar(1)} aria-label={`Uno más de ${p.nombre}`} className="grid h-10 w-10 place-items-center text-[22px] font-bold text-azul">+</button>
-            </span>
-          )}
+      <div className="flex flex-1 flex-col px-3 pb-3">
+        <p className="line-clamp-2 min-h-10 text-[14px] leading-tight">{p.nombre}</p>
+        <p className="mt-1.5 mb-2.5 font-titulo text-[19px] font-bold">{plata(p.precio)}{UNI[p.unidad] && <span className="font-texto text-[13px] font-normal text-suave"> / {UNI[p.unidad]}</span>}</p>
+        <div className="mt-auto">
+          {!p.hay ? <p className="flex min-h-10 items-center justify-center text-[14px] font-semibold text-error">Agotado</p>
+            : cant === 0 ? (
+              <button onClick={() => alCambiar(1)} aria-label={`Agregar ${p.nombre}`}
+                className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-m border-2 border-azul font-titulo text-[14px] font-semibold text-azul hover:bg-[#E8F1FA]">
+                <IcoMas /> Agregar</button>
+            ) : (
+              <span className="flex min-h-10 items-center justify-between rounded-m bg-azul text-white">
+                <button onClick={() => alCambiar(-1)} aria-label={`Uno menos de ${p.nombre}`} className="grid h-10 w-10 place-items-center text-[22px] font-bold">−</button>
+                <b className="text-[15px]">{verCantidad(cant, p.unidad)}</b>
+                <button onClick={() => alCambiar(1)} aria-label={`Uno más de ${p.nombre}`} className="grid h-10 w-10 place-items-center text-[22px] font-bold">+</button>
+              </span>
+            )}
+        </div>
       </div>
     </li>
   );
+}
+
+/** El pedido en la barra de arriba: el carrito con cuántos productos y el total. */
+function BotonPedido({ n, suma, className, alAbrir }: { n: number; suma: number; className: string; alAbrir: () => void }) {
+  return (
+    <button onClick={alAbrir} disabled={n === 0} aria-label={n ? `Ver mi pedido: ${n} productos, ${plata(suma)}` : 'Mi pedido está vacío'}
+      className={`relative flex min-h-11 shrink-0 items-center gap-2 rounded-m px-2 font-titulo text-[15px] font-semibold text-azul disabled:text-suave ${className}`}>
+      <span className="relative"><IcoCarrito />
+        {n > 0 && <span className="absolute -top-2 -right-2.5 grid h-5 min-w-5 place-items-center rounded-full bg-naranja px-1 font-texto text-[11px] font-bold text-texto">{n}</span>}
+      </span>
+      <span>{plata(suma)}</span>
+    </button>
+  );
+}
+
+/** Categoría como en las tiendas grandes: foto redonda grande y el nombre debajo. */
+function Circulo({ nombre, foto, activo, onClick }: { nombre: string; foto: string | null; activo: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-pressed={activo} className="flex w-[104px] shrink-0 flex-col items-center gap-2 text-center sm:w-[124px]">
+      <span className={`grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full border-[3px] bg-white sm:h-[108px] sm:w-[108px] ${activo ? 'border-azul' : 'border-linea'}`}>
+        {foto ? <img src={foto} alt="" className="h-full w-full object-cover" />
+          : <svg width="34" height="34" viewBox="0 0 22 22" fill="#005198" aria-hidden><rect x="2" y="2" width="8" height="8" rx="1.5" /><rect x="12" y="2" width="8" height="8" rx="1.5" /><rect x="2" y="12" width="8" height="8" rx="1.5" /><rect x="12" y="12" width="8" height="8" rx="1.5" /></svg>}
+      </span>
+      <span className={`line-clamp-2 text-[14px] leading-tight ${activo ? 'font-semibold text-azul' : ''}`}>{nombre}</span>
+    </button>
+  );
+}
+
+/** Una fila que se corre de lado: con flechas en el computador y con el dedo en el celular. */
+function FilaConFlechas({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+  const fila = useRef<HTMLDivElement>(null);
+  const [lados, setLados] = useState({ izq: false, der: false });
+  const medir = () => { const f = fila.current; if (f) setLados({ izq: f.scrollLeft > 2, der: f.scrollLeft + f.clientWidth < f.scrollWidth - 2 }); };
+  useEffect(() => {
+    const f = fila.current;
+    if (!f) return;
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(f);
+    return () => obs.disconnect();
+  }, []);
+  const correr = (lado: 1 | -1) => fila.current?.scrollBy({ left: lado * fila.current.clientWidth * 0.8, behavior: 'smooth' });
+  const flecha = 'absolute top-[44px] z-[1] hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-linea bg-white text-azul shadow-[0_2px_8px_rgba(0,0,0,.15)] sm:top-[54px] sm:grid';
+  return (
+    <div className="relative mt-3">
+      <div ref={fila} onScroll={medir} role="group" aria-label={etiqueta}
+        className="-mx-4 flex gap-1 overflow-x-auto scroll-smooth px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{children}</div>
+      {lados.izq && <button className={`${flecha} -left-3`} onClick={() => correr(-1)} aria-label="Ver anteriores"><IcoFlecha izq /></button>}
+      {lados.der && <button className={`${flecha} -right-3`} onClick={() => correr(1)} aria-label="Ver más"><IcoFlecha /></button>}
+    </div>
+  );
+}
+
+const linea = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const IcoLupa = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
+const IcoMas = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
+const IcoCarrito = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>;
+const IcoFlecha = ({ izq }: { izq?: boolean }) => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden>{izq ? <path d="m15 5-7 7 7 7" /> : <path d="m9 5 7 7-7 7" />}</svg>;
+
+/** El logo de la tienda en la pestaña del navegador y al guardar la página en el celular (si no tiene, el cubo). */
+function ponerIcono(logo: string | null) {
+  if (!logo) return;
+  for (const rel of ['icon', 'apple-touch-icon']) {
+    let l = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+    if (!l) { l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); }
+    l.href = logo;
+  }
 }
 
 function MiPedido({ t, pedido, porId, suma, slug, alCambiar, alCerrar, alPedir }: {
@@ -255,12 +347,42 @@ function Campo({ etiqueta, value, onChange, ...p }: { etiqueta: string; value: s
   );
 }
 
-function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: ReactNode }) {
+/** Pie de página (azul profundo, como dice el manual): la tienda, cómo pedir y dónde escribir. */
+function Pie({ t }: { t: TiendaWeb }) {
   return (
-    <button onClick={onClick} aria-pressed={activo}
-      className={`flex min-h-11 shrink-0 items-center gap-2 rounded-m border-2 px-3 text-[14px] font-semibold ${activo ? 'border-azul bg-[#E8F1FA] text-azul' : 'border-linea bg-white text-texto'}`}>
-      {children}
-    </button>
+    <footer className="mt-10 bg-azul-profundo text-white">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-9 sm:grid-cols-3">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2.5">
+            {t.logo ? <img src={t.logo} alt="" className="h-11 w-11 rounded-m bg-white object-contain p-0.5" /> : <Cubo tam={36} blanco />}
+            <p className="font-titulo text-[18px] font-bold">{t.nombre}</p>
+          </div>
+          {(t.direccion || t.ciudad) && <p className="text-[14px] text-white/80">{[t.direccion, t.ciudad].filter(Boolean).join(' · ')}</p>}
+          {t.mensaje && <p className="text-[14px] text-white/80">{t.mensaje}</p>}
+        </div>
+        <div>
+          <p className="mb-2 font-titulo text-[15px] font-semibold tracking-[.04em] uppercase">Cómo pedir</p>
+          <ol className="flex flex-col gap-1.5 text-[14px] text-white/85">
+            <li>1. Agregue los productos que necesita.</li>
+            <li>2. Toque «Ver mi pedido» y escriba su nombre y su celular.</li>
+            <li>3. Le avisamos cuando esté listo. Lo recoge y paga en la tienda.</li>
+          </ol>
+        </div>
+        <div>
+          <p className="mb-2 font-titulo text-[15px] font-semibold tracking-[.04em] uppercase">¿Preguntas?</p>
+          {t.whatsapp
+            ? <a href={enlaceWhatsapp(t.whatsapp, `Hola, ${t.nombre}. Tengo una pregunta:`)} target="_blank" rel="noreferrer"
+                className="inline-flex min-h-11 items-center rounded-m border-2 border-white px-4 font-titulo text-[14px] font-semibold">Escríbanos por WhatsApp</a>
+            : <p className="text-[14px] text-white/80">Pregunte en la tienda.</p>}
+          <p className="mt-3 text-[13px] text-white/70">Los precios son los de la tienda hoy y pueden cambiar.</p>
+        </div>
+      </div>
+      <div className="border-t border-white/15">
+        <p className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 text-[12.5px] text-white/70">
+          <Cubo tam={14} blanco /> Página hecha con InvenLote
+        </p>
+      </div>
+    </footer>
   );
 }
 
@@ -268,12 +390,12 @@ function Centro({ children }: { children: ReactNode }) {
   return <main className="flex min-h-full flex-col items-center justify-center gap-3 p-6 text-center">{children}</main>;
 }
 
-function Cubo({ tam, gris }: { tam: number; gris?: boolean }) {
+function Cubo({ tam, gris, blanco }: { tam: number; gris?: boolean; blanco?: boolean }) {
   return (
     <svg width={tam} height={tam * 1.15} viewBox="0 0 259.8 300" aria-hidden className={gris ? 'opacity-25' : ''}>
-      <polygon fill="#F28C1B" points="0,75 129.9,0 259.8,75 129.9,150" />
-      <polygon fill="#005198" points="0,75 129.9,150 129.9,300 0,225" />
-      <polygon fill="#003A73" points="129.9,150 259.8,75 259.8,225 129.9,300" />
+      <polygon fill={blanco ? '#fff' : '#F28C1B'} points="0,75 129.9,0 259.8,75 129.9,150" />
+      <polygon fill={blanco ? '#fff' : '#005198'} fillOpacity={blanco ? 0.8 : 1} points="0,75 129.9,150 129.9,300 0,225" />
+      <polygon fill={blanco ? '#fff' : '#003A73'} fillOpacity={blanco ? 0.6 : 1} points="129.9,150 259.8,75 259.8,225 129.9,300" />
     </svg>
   );
 }
