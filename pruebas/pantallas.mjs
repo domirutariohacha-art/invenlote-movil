@@ -916,6 +916,11 @@ assert.equal(await p.getByLabel('Dirección de la página').inputValue(), 'tiend
 await p.getByLabel('WhatsApp de la tienda').fill('3001234567');
 await p.getByRole('button', { name: 'Crear la página' }).click();
 await p.getByRole('link', { name: 'https://domirutariohacha-art.github.io/invenlote-movil/t/tienda-la-florida' }).waitFor();
+const buscaWeb = p.getByLabel('Buscar producto en la página');
+await buscaWeb.fill('7702511000014'); // lo que escribe el lector de códigos
+assert.equal(await p.getByLabel(/^Mostrar .* en la página$/).count(), 1, 'con el código sale solo ese producto');
+await p.getByLabel('Mostrar Arroz Diana 500 g en la página').waitFor();
+await buscaWeb.fill('azucar');
 await p.getByLabel('Mostrar Azúcar en la página').uncheck();
 await p.getByText('1 oculto.').waitFor();
 await foto(p, '43_configurar_pagina_web');

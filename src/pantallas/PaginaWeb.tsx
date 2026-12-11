@@ -8,6 +8,8 @@ import { DIRECCION_WEB, direccionValida, enlacePagina, sugerirDireccion } from '
 import { guardarPagina, miPagina, ocultarEnWeb, type PaginaWeb as Config } from '../plataforma/paginaWeb';
 import { compartirTexto } from '../plataforma/compartir';
 import { FotoProducto } from './Productos';
+import { IconoDR } from '../componentes/iconos';
+import { escanear, hayEscaner } from '../plataforma/escaner';
 
 export default function PaginaWeb() {
   const { tienda, catalogo, avisar } = useApp();
@@ -50,10 +52,19 @@ export default function PaginaWeb() {
     try { await ocultarEnWeb(id, !si); } catch (e) { setGuardada(antes); setError(textoError(e)); }
   }
 
+  // se busca por nombre (sin importar tildes) o por código de barras (lector USB, cámara o escrito)
   const productos = useMemo(() => {
-    const t = buscar.trim().toLowerCase();
-    return catalogo.todos().filter((p) => p.activo && (!t || p.nombre.toLowerCase().includes(t))).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    const porCodigo = buscar.trim() ? catalogo.leerCodigo(buscar)?.producto : undefined;
+    if (porCodigo) return [porCodigo];
+    const sinTilde = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const t = sinTilde(buscar.trim());
+    return catalogo.todos().filter((p) => p.activo && (!t || sinTilde(p.nombre).includes(t) || (p.codigo ?? '').startsWith(t)))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [catalogo, buscar]);
+  const conCamara = hayEscaner() || (import.meta.env.DEV && location.search.includes('demo'));
+  async function conLaCamara() {
+    try { const c = await escanear(); if (c) setBuscar(c); } catch (e) { setError(textoError(e)); }
+  }
   const ocultos = guardada?.ocultos ?? [];
   const enlace = guardada ? enlacePagina(guardada.slug) : '';
 
@@ -100,7 +111,19 @@ export default function PaginaWeb() {
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Productos en la página</TituloSeccion>
           <p className="text-[14px] text-suave">Se muestran todos los productos activos. Quite la marca a los que no quiera mostrar. {ocultos.length > 0 && <b>{ocultos.length} oculto{ocultos.length === 1 ? '' : 's'}.</b>}</p>
-          <Campo etiqueta="Buscar" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <span className="pointer-events-none absolute top-3 left-3 text-suave"><IconoDR nombre="lupa" tam={22} /></span>
+              <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o escanear el código"
+                aria-label="Buscar producto en la página" onFocus={(e) => e.target.select()}
+                className="h-12 w-full rounded-m border border-borde bg-white pr-3 pl-11 text-[16px] outline-none focus:outline-2 focus:outline-azul" />
+            </div>
+            {conCamara && (
+              <button onClick={() => void conLaCamara()} aria-label="Escanear con la cámara"
+                className="grid h-12 w-12 place-items-center rounded-m bg-azul text-white"><IconoDR nombre="codigo" tam={24} /></button>
+            )}
+          </div>
+          {buscar.trim() && productos.length === 0 && <p className="text-[14px] text-suave">Ningún producto con «{buscar.trim()}».</p>}
           <ul className="flex flex-col divide-y divide-linea">
             {productos.slice(0, 200).map((p) => {
               const si = !ocultos.includes(p.id);
