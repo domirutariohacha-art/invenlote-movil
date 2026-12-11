@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pedir, slugDeLaDireccion, traerFotos, traerTienda, verPedido, type ProductoWeb, type TiendaWeb } from './api';
 import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
-import { IcoBolsaLista as IcoLista, IcoCampanaNueva as IcoCampana, IcoCarritoNuevo as IcoCarrito, IcoMensaje as IcoChat, IcoTiendaNueva as IcoTienda, IcoWhatsapp } from '../componentes/iconosNuevos';
+import { IcoBolsaLista as IcoLista, IcoCampanaNueva as IcoCampana, IcoCarritoNuevo as IcoCarrito, IcoMensaje as IcoChat, IcoTiendaNueva as IcoTienda, IcoBillete as IcoPlata, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
@@ -360,7 +360,6 @@ function FilaConFlechas({ etiqueta, children }: { etiqueta: string; children: Re
 const linea = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const IcoLupa = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
 const IcoMas = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
-const IcoPlata = () => <svg width="26" height="26" viewBox="0 0 24 24" {...linea} aria-hidden><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" /></svg>;
 const IcoCerrar = () => <svg width="22" height="22" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const IcoCompartir = () => <svg width="20" height="20" viewBox="0 0 24 24" {...linea} aria-hidden><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></svg>;
 const IcoRepetir = () => <svg width="18" height="18" viewBox="0 0 24 24" {...linea} aria-hidden><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" /></svg>;
