@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clienteActual, entrarConGoogle, traerFicha, misPedidosDeCuenta, pedir, salirCliente, slugDeLaDireccion, terminarVueltaGoogle, traerFotos, traerTienda, verPedido, type ClienteWeb, type ProductoWeb, type TiendaWeb } from './api';
 import { cambiar, cuantos, guardarEnHistorial, limpiar, repetir, terminado, total, verCantidad, type Pedido, type PedidoGuardado } from './pedido';
 import { IcoBolsaLista as IcoLista, IcoCarritoNuevo as IcoCarrito, IcoTiendaNueva as IcoTienda, IcoWhatsapp } from '../componentes/iconosNuevos';
+import vendedor from './imagenes/vendedor.webp';
 import { ESTADO_PEDIDO, enlaceWhatsapp, textoPedidoCliente, type EstadoPedidoWeb, type FichaWeb } from '../nucleo/paginaWeb';
 
 const plata = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;
@@ -398,21 +399,45 @@ function BotonSesion({ cliente, alEntrar, alMisPedidos, alSalir }: { cliente: Cl
 /** Entrar con Google: opcional, para tener los pedidos en cualquier teléfono y no escribir el nombre cada vez. */
 function Sesion({ t, cliente, error, alCerrar, alEntrar }: { t: TiendaWeb; cliente: ClienteWeb | null; error: string; alCerrar: () => void; alEntrar: () => Promise<void> }) {
   const [yendo, setYendo] = useState(false);
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') alCerrar(); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [alCerrar]);
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" onClick={alCerrar}>
-      <section role="dialog" aria-label="Inicia sesión" onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-t-[12px] bg-white p-6 sm:rounded-m">
-        <div className="mb-1 flex items-center justify-between">
-          <h2 className="font-titulo text-[20px] font-bold">Inicia sesión</h2>
-          <button onClick={alCerrar} aria-label="Cerrar" className="grid h-10 w-10 place-items-center text-suave"><IcoCerrar /></button>
+    <div className="fixed inset-0 z-40 grid bg-[rgba(15,23,42,.55)] sm:place-items-center sm:p-5" onClick={alCerrar}>
+      <section role="dialog" aria-modal="true" aria-label="Inicia sesión" onClick={(e) => e.stopPropagation()}
+        className="relative flex min-h-full w-full flex-col overflow-y-auto bg-white sm:min-h-[540px] sm:max-w-[860px] sm:flex-row sm:overflow-hidden sm:rounded-m sm:shadow-[0_24px_60px_rgba(0,0,0,.35)]">
+        <button onClick={alCerrar} aria-label="Cerrar"
+          className="absolute top-3 right-3 z-[2] grid h-10 w-10 place-items-center rounded-m text-white hover:bg-white/15 sm:text-suave sm:hover:bg-fondo sm:hover:text-texto"><IcoCerrar /></button>
+
+        {/* la marca de la tienda */}
+        <aside className="relative flex shrink-0 flex-col overflow-hidden bg-azul px-6 pt-6 text-white sm:w-[340px] sm:px-8 sm:pt-8">
+          <span aria-hidden className="pointer-events-none absolute top-8 right-7 h-[60px] w-[110px] bg-[radial-gradient(rgba(255,255,255,.18)_1.5px,transparent_1.5px)] bg-[length:16px_16px]" />
+          <p className="flex min-h-[30px] items-center gap-2.5 font-titulo text-[18px] font-bold">
+            {t.logo ? <img src={t.logo} alt="" className="h-[30px] max-w-[150px] rounded-[5px] bg-white object-contain px-1 py-0.5" />
+              : <span aria-hidden className="grid h-[30px] w-[30px] place-items-center rounded-[5px] bg-white text-[16px] font-extrabold text-azul">{t.nombre.trim()[0]?.toUpperCase()}</span>}
+            {t.nombre}
+          </p>
+          <h2 className="mt-4 mb-1.5 max-w-[280px] font-titulo text-[18px] leading-snug font-bold sm:mt-6 sm:mb-2 sm:text-[20px]">Pida sin filas y recójalo en la tienda.</h2>
+          <p className="max-w-[280px] text-[14px] leading-relaxed text-[#DCE6F2]">Sus pedidos quedan guardados, así que la próxima vez solo tiene que elegir y confirmar.</p>
+          <img src={vendedor} alt="" className="mt-auto block h-[170px] w-auto self-center pt-3 sm:-mr-2 sm:h-[330px] sm:self-end" />
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col justify-start px-6 pt-6 pb-8 sm:justify-center sm:px-9 sm:pt-10 sm:pb-5">
+          <h3 className="font-titulo text-[24px] leading-tight font-bold">{cliente ? `Hola, ${cliente.nombre.split(' ')[0]}` : 'Inicie sesión'}</h3>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-suave">En {t.nombre} sus pedidos quedan guardados en su cuenta, en cualquier teléfono, y no tiene que escribir su nombre cada vez. Sin cuenta también puede pedir.</p>
+          {!cliente && (
+            <button onClick={() => { setYendo(true); void alEntrar().finally(() => setYendo(false)); }} disabled={yendo}
+              className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-m border border-borde bg-white font-titulo text-[15px] font-semibold text-texto hover:border-[#9AA7B6] hover:bg-fondo disabled:opacity-60">
+              <LogoGoogle /> {yendo ? 'Abriendo Google…' : 'Continuar con Google'}</button>
+          )}
+          {error && <p role="alert" className="mt-3 text-[14px] font-semibold text-error">{error}</p>}
+          <p className="my-4 flex items-center gap-3 text-[12.5px] text-suave before:h-px before:flex-1 before:bg-borde after:h-px after:flex-1 after:bg-borde">o</p>
+          <button onClick={alCerrar} className="min-h-10 w-full rounded-m font-titulo text-[14.5px] font-semibold text-azul hover:underline">
+            {cliente ? 'Seguir comprando' : 'Seguir sin cuenta'}</button>
+          <p className="mt-2 text-center text-[12.5px] leading-relaxed text-suave">Solo usamos su nombre y su correo para sus pedidos en esta tienda.</p>
         </div>
-        <p className="text-[14px] text-suave">En {t.nombre} sus pedidos quedan guardados en su cuenta, en cualquier teléfono, y no tiene que escribir su nombre cada vez. Sin cuenta también puede pedir.</p>
-        {!cliente && (
-          <button onClick={() => { setYendo(true); void alEntrar().finally(() => setYendo(false)); }} disabled={yendo}
-            className="mt-4 flex min-h-12 w-full items-center justify-center gap-3 rounded-m border border-borde bg-white font-titulo text-[15px] font-semibold text-texto hover:bg-fondo disabled:opacity-60">
-            <LogoGoogle /> {yendo ? 'Abriendo Google…' : 'Continuar con Google'}</button>
-        )}
-        {error && <p role="alert" className="mt-3 text-[14px] font-semibold text-error">{error}</p>}
-        <p className="mt-4 text-[12.5px] text-suave">Solo usamos su nombre y su correo para sus pedidos en esta tienda.</p>
       </section>
     </div>
   );
