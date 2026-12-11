@@ -41,6 +41,13 @@ jobs:
           cp -r docs/. sitio/
           rm -rf sitio/superpowers sitio/_config.yml
           cp -r dist sitio/app
+          # la página de cada tienda: …/t/<nombre>. GitHub Pages no tiene una carpeta por tienda,
+          # así que la misma página sale como 404.html y ella lee el nombre de la dirección.
+          mkdir -p sitio/t
+          sed -e 's#"\./assets/#"/invenlote-movil/app/assets/#g' -e 's#"\./cubo.svg"#"/invenlote-movil/app/cubo.svg"#' \
+              -e '/rel="manifest"/d' dist/tienda.html > sitio/t/index.html
+          cp sitio/t/index.html sitio/404.html
+          grep -q '/invenlote-movil/app/assets/' sitio/404.html
           touch sitio/.nojekyll
 
       - uses: actions/configure-pages@v5

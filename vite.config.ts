@@ -35,4 +35,6 @@ export default defineConfig({
     }),
   ],
   base: './',
+  // dos páginas: la caja (index.html) y la página pública de cada tienda (tienda.html → /t/<nombre>)
+  build: { rollupOptions: { input: { main: 'index.html', tienda: 'tienda.html' } } },
 });

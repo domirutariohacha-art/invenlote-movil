@@ -7,6 +7,7 @@ import { nube, remotoSupabase } from '../plataforma/nube';
 import { notificar } from '../plataforma/notificaciones';
 import { bajarCatalogo } from '../plataforma/catalogoComun';
 import { atenderPedidosFamilia, revisarSolicitudesFamilia } from '../plataforma/modoFamilia';
+import { revisarPedidosWeb } from '../plataforma/paginaWeb';
 
 /**
  * Envía y recibe con la nube. Falla con un mensaje claro si no hay sesión o internet.
@@ -27,6 +28,7 @@ async function sincronizarYa(db: Db, alAvanzar?: (t: string) => void, quien?: Us
   void bajarCatalogo(db); // el catálogo común baja aparte, sin hacer esperar a nadie
   if (quien) void atenderPedidosFamilia(db, quien); // lo que registró la familia entra a la caja abierta
   if (quien) void revisarSolicitudesFamilia(quien); // alguien de la familia pide entrar
+  void revisarPedidosWeb(); // pedidos de la página web
   if (quien && !(await esCelularDeTendera(db))) {
     try { await notificar((await alertasNuevas(db, quien)).map((a) => a.texto)); } catch { /* el aviso no frena la sincronización */ }
   }

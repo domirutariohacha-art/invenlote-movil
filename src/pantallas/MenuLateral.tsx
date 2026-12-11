@@ -78,6 +78,7 @@ export default function MenuLateral({ ruta, alCerrar, fijo = false }: { ruta: Ru
       { ruta: 'negocio', texto: 'Mi negocio', ver: true },
       { ruta: 'usuarios', texto: 'Usuarios', ver: true },
       { ruta: 'celulares', texto: 'Celulares', ver: true },
+      { ruta: 'pagina', texto: 'Página web', ver: true },
       { ruta: 'modo', texto: 'Cómo vende la tienda', ver: true },
     ] },
     { id: 'nube', texto: 'Sincronizar', ruta: 'nube', ver: true },

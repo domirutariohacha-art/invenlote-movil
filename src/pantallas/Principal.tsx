@@ -21,6 +21,7 @@ import Gastos, { CategoriasGasto, GastosFijos, Presupuesto } from './Gastos';
 import { Flujo, PorPagar } from './Cuentas';
 import { ExportarExcel, ImportarProductos, MiNegocio } from './Documentos';
 import { Celulares, Nube, Reportes, Usuarios, HistorialVentas } from './Mas';
+import PaginaWeb from './PaginaWeb';
 import PanelProveedor from './PanelProveedor';
 import Soporte from './Soporte';
 
@@ -29,7 +30,7 @@ function rutaPermitida(r: Ruta, u: Usuario, rolCelular: Rol): boolean {
   const cel = rolCelular === 'ADMIN', admin = u.rol === 'ADMIN' && cel;
   const p = (x: Permiso) => puede(u, x);
   switch (r) {
-    case 'usuarios': case 'celulares': return p(Permiso.ADMIN_USUARIOS) && cel;
+    case 'usuarios': case 'celulares': case 'pagina': return p(Permiso.ADMIN_USUARIOS) && cel;
     case 'negocio': case 'exportar': case 'presupuesto': case 'gastoCategorias': return admin;
     case 'finanzas': case 'valor': case 'costos': case 'semana': return p(Permiso.VER_COSTOS) && cel;
     case 'conteo': return p(Permiso.EDITAR_PRODUCTOS);
@@ -129,6 +130,7 @@ export default function Principal() {
           {ruta === 'reportes' && <Reportes />}
           {ruta === 'usuarios' && <Usuarios />}
           {ruta === 'celulares' && <Celulares />}
+          {ruta === 'pagina' && <PaginaWeb />}
           {ruta === 'nube' && <Nube />}
           {ruta === 'negocio' && <MiNegocio />}
           {ruta === 'exportar' && <ExportarExcel />}

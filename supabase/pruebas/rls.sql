@@ -685,5 +685,68 @@ select public.agregar_acceso_correo('agustina@gmail.com', 'CAJERO');
 select pg_temp.como('00000000-0000-0000-0000-000000000c01');
 select pg_temp.igual(public.mi_tienda() ->> 'rol', 'CAJERO', 'si se la vuelve a agregar, entra otra vez');
 
+-- 34. La página web: la dueña la enciende; cualquiera ve productos y precios (nunca costos ni cuánto queda) y pide
+reset role;
+insert into public.productos (id, tienda_id, creado, cambiado, nombre, unidad, precio_venta, costo, foto) values
+  ('34000000-0000-0000-0000-000000000001', :'tienda_a', 't', 't', 'Gaseosa', 'UND', 3000, 2000, 'data:image/jpeg;base64,AAA'),
+  ('34000000-0000-0000-0000-000000000002', :'tienda_a', 't', 't', 'Azúcar', 'LB', 2500, 1800, null),
+  ('34000000-0000-0000-0000-000000000003', :'tienda_a', 't', 't', 'Secreto', 'UND', 9999, 1, null);
+insert into public.movimientos (id, tienda_id, creado, cambiado, tipo, producto_id, cantidad, fecha) values
+  (gen_random_uuid(), :'tienda_a', 't', 't', 'ENTRADA', '34000000-0000-0000-0000-000000000001', 12, 't');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.debe_fallar($$select public.web_guardar(true, 'la-florida', '3001234567', '')$$, 'Solo la administradora');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.debe_fallar($$select public.web_guardar(true, 'La Florida!', '3001234567', '')$$, 'de 3 a 40 letras');
+select pg_temp.debe_fallar($$select public.web_guardar(true, 'app', '3001234567', '')$$, 'no se puede usar');
+select pg_temp.debe_fallar($$select public.web_guardar(true, 'la-florida', '', '')$$, 'WhatsApp');
+select public.web_guardar(false, 'la-florida', '300 123 4567', 'Abierto de 6 a. m. a 9 p. m.');
+select pg_temp.igual(public.web_mi_pagina() ->> 'whatsapp', '573001234567', 'el WhatsApp queda con el 57');
+select public.web_ocultar('34000000-0000-0000-0000-000000000003', true);
+set role anon;
+select pg_temp.como('');
+select pg_temp.igual(public.web_tienda('la-florida'), null::jsonb, 'apagada no se ve');
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select public.web_guardar(true, 'la-florida', '3001234567', 'Abierto de 6 a. m. a 9 p. m.');
+set role anon;
+select pg_temp.como('');
+select public.web_tienda('La-Florida') as pagina \gset
+select pg_temp.igual(:'pagina'::jsonb ->> 'mensaje', 'Abierto de 6 a. m. a 9 p. m.', 'se ve la página');
+select pg_temp.igual(position('costo' in :'pagina'), 0, 'la página no tiene costos');
+select pg_temp.igual(position('Secreto' in :'pagina'), 0, 'lo oculto no sale');
+select pg_temp.igual((select x ->> 'hay' from jsonb_array_elements(:'pagina'::jsonb -> 'productos') x where x ->> 'nombre' = 'Gaseosa'), 'true', 'hay gaseosa');
+select pg_temp.igual((select x ->> 'hay' from jsonb_array_elements(:'pagina'::jsonb -> 'productos') x where x ->> 'nombre' = 'Azúcar'), 'false', 'el azúcar sale agotado');
+select pg_temp.igual(position('12' in (select (x - 'precio' - 'id')::text from jsonb_array_elements(:'pagina'::jsonb -> 'productos') x where x ->> 'nombre' = 'Gaseosa')), 0, 'no dice cuántas quedan');
+select pg_temp.igual(public.web_fotos('la-florida', array['34000000-0000-0000-0000-000000000001'::uuid, '34000000-0000-0000-0000-000000000003'::uuid]),
+  '{"34000000-0000-0000-0000-000000000001": "data:image/jpeg;base64,AAA"}'::jsonb, 'las fotos de lo visible');
+select pg_temp.debe_fallar($$select * from public.paginas_web$$, 'permission denied');
+select pg_temp.debe_fallar($$select * from public.productos$$, 'permission denied');
+select pg_temp.debe_fallar($$select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '3009998877', '', '[{"producto_id":"34000000-0000-0000-0000-000000000003","cantidad":1}]')$$, 'ya no está en la página');
+select pg_temp.debe_fallar($$select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '3009998877', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":1.5}]')$$, 'Cantidad no válida');
+select pg_temp.debe_fallar($$select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '12', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":1}]')$$, 'celular');
+select pg_temp.igual(public.web_pedir('la-florida', '34100000-0000-0000-0000-000000000001', 'Ana', '300 999 8877', 'sin hielo',
+  '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":2,"precio":1},{"producto_id":"34000000-0000-0000-0000-000000000002","cantidad":1.5}]') ->> 'total',
+  '9750', 'el precio lo pone la tienda (2 × 3.000 + 1,5 lb × 2.500)');
+select pg_temp.igual(public.web_pedir('la-florida', '34100000-0000-0000-0000-000000000001', 'Ana', '3009998877', '', '[]') ->> 'numero', '1', 'reintentar no duplica');
+select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '3009998877', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":1}]');
+select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '3009998877', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":1}]');
+select pg_temp.debe_fallar($$select public.web_pedir('la-florida', gen_random_uuid(), 'Ana', '3009998877', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":1}]')$$, 'Ya tiene pedidos esperando');
+select pg_temp.igual(public.web_ver_pedido('la-florida', '34100000-0000-0000-0000-000000000001') ->> 'estado', 'NUEVO', 'el cliente ve su pedido');
+select pg_temp.debe_fallar($$select public.web_pedidos()$$, 'permission denied');
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.igual(jsonb_array_length(public.web_pedidos()), 3, 'la tendera ve los pedidos');
+select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'LISTO');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.debe_fallar($$select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'CANCELADO')$$, 'Ese pedido');
+set role anon;
+select pg_temp.como('');
+select pg_temp.igual(public.web_ver_pedido('la-florida', '34100000-0000-0000-0000-000000000001') ->> 'estado', 'LISTO', 'y ve que está listo');
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'ENTREGADO');
+select pg_temp.debe_fallar($$select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'CANCELADO')$$, 'ya se entregó');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

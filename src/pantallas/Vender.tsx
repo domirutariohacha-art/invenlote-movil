@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AvisoSolicitudesFamilia, PagosFamilia } from '../componentes/PagosFamilia';
 import { AvisoSinEnviar } from '../componentes/AvisoSinEnviar';
+import { AvisoPedidosWeb } from '../componentes/PedidosWeb';
+import type { PedidoWeb } from '../nucleo/paginaWeb';
 import { usarEscritorio } from '../plataforma/pantalla';
 import { Cabecera } from '../componentes/Cabecera';
 import { Boton, Campo, Hoja, Mensaje, Tarjeta } from '../componentes/ui';
@@ -152,6 +154,14 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
     if (/^\d{6,}$/.test(texto.trim())) setError(`No hay ningún producto con el código ${texto.trim()}`);
   }
 
+  /** Un pedido de la página web pasa a la venta (con el precio de hoy); si algo no alcanza, no se pasa nada. */
+  function pasarPedidoWeb(ped: PedidoWeb): string | null {
+    const prod = (l: PedidoWeb['lineas'][number]) => catalogo.deId(l.producto_id) ?? catalogo.todos().find((x) => x.nombre === l.nombre);
+    const faltan = ped.lineas.filter((l) => !prod(l));
+    if (faltan.length) return `Este celular no tiene ${faltan.map((l) => l.nombre).join(', ')}. Sincronice y vuelva a intentar.`;
+    return aplicar((c) => { for (const l of ped.lineas) c.agregar(prod(l)!, l.cantidad); });
+  }
+
   async function dejarEnEspera() {
     const nombre = window.prompt('¿A nombre de quién? (opcional)') ?? '';
     try {
@@ -203,7 +213,7 @@ export default function Vender({ irA }: { irA: (r: Ruta) => void }) {
       <div className="contents lg:col-span-2 lg:block"><Cabecera titulo="Vender" /></div>
       {/* en el computador: a la izquierda buscar y los productos; a la derecha la venta */}
       <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:pb-6">
-      <div className="flex flex-col gap-2 px-3 pt-3 empty:hidden lg:px-6"><AvisoSinEnviar /><PagosFamilia /><AvisoSolicitudesFamilia /></div>
+      <div className="flex flex-col gap-2 px-3 pt-3 empty:hidden lg:px-6"><AvisoSinEnviar /><AvisoPedidosWeb alPasar={pasarPedidoWeb} /><PagosFamilia /><AvisoSolicitudesFamilia /></div>
       {deOtra && (
         <p className="mx-3 mt-3 flex items-center gap-2 rounded-m bg-[#E8F1FA] px-3 py-2 text-[14px]" data-prueba="caja-de-otra">
           <span className="flex-1">La plata entra a la <b>caja de {deOtra.nombre}</b>. La venta queda a su nombre.</span>

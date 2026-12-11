@@ -870,5 +870,56 @@ await p.getByRole('dialog', { name: 'Cobrar' }).waitFor();
 await foto(p, '39_escritorio_cobrar');
 await p.close();
 
+// 13. La página web de la tienda (la que ven los clientes): pedir para recoger, sin ver cuánto queda
+p = await nueva();
+await p.goto(URL + 'tienda.html?demo');
+await p.getByRole('heading', { name: 'Tienda La Florida' }).waitFor();
+assert.equal(await p.getByRole('button', { name: 'Agregar Fríjol cargamanto' }).count(), 0, 'lo agotado no se puede pedir');
+assert.equal(await p.getByText(/\d+ und|quedan/).count(), 0, 'no dice cuánto queda');
+await p.getByRole('button', { name: 'Agregar Arroz Diana 500 g' }).click();
+await p.getByRole('button', { name: 'Uno más de Arroz Diana 500 g' }).click();
+await p.getByRole('button', { name: 'Agregar Azúcar' }).click();
+await foto(p, '40_pagina_web');
+await p.getByRole('button', { name: /Ver mi pedido \(2\)/ }).click();
+assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', '2 arroz y media libra de azúcar');
+await p.getByRole('button', { name: /Pedir para recoger/ }).click();
+await p.getByRole('alert').filter({ hasText: 'Escriba su nombre' }).waitFor();
+await p.getByLabel('Su nombre').fill('Rosa Epiayú');
+assert.equal(await p.getByRole('alert').count(), 0, 'el aviso se quita al escribir');
+await p.getByLabel('Su celular (WhatsApp)').fill('300 111 2233');
+await p.getByRole('button', { name: /Pedir para recoger/ }).click();
+await p.locator('[data-prueba=estado-pedido]').filter({ hasText: 'Recibido' }).waitFor();
+assert.match(decodeURIComponent(await p.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')), /wa\.me\/573001234567\?text=Hola, hice el pedido No\. \d+/);
+await foto(p, '41_pagina_web_pedido');
+await p.close();
+
+// 14. En la caja llega el pedido; la dueña configura la página
+p = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
+p.on('pageerror', (e) => console.error('ERROR EN LA PÁGINA:', e.message));
+await p.goto(URL + '?demo');
+await p.getByRole('button', { name: /Temistocle/ }).click();
+await pin(p, '1111');
+await p.keyboard.press('F1');
+const irAbrir = p.getByRole('button', { name: 'Ir a abrir el turno' });
+await irAbrir.or(p.locator('[data-prueba=pedidos-web]')).first().waitFor();
+if (await irAbrir.isVisible()) { await irAbrir.click(); await p.getByLabel('Base').fill('20000'); await p.getByRole('button', { name: 'Abrir turno' }).click(); await p.keyboard.press('F1'); }
+const avisoWeb = p.locator('[data-prueba=pedidos-web]');
+await avisoWeb.getByText('1 pedido nuevo de la página web').waitFor();
+await avisoWeb.getByRole('button', { name: /No\. 3/ }).click();
+await foto(p, '42_pedido_web_en_caja');
+await p.getByRole('button', { name: 'Pasar a la venta (para cobrarlo)' }).click();
+assert.equal(await p.locator('[data-prueba=total]').innerText(), '$ 17.500', 'pasa con el precio de hoy');
+await avisoWeb.getByText('Pedidos de la página web por entregar').waitFor();
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Configuración', exact: true }).click();
+await p.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: 'Página web', exact: true }).click();
+assert.equal(await p.getByLabel('Dirección de la página').inputValue(), 'tienda-la-florida', 'sugiere la dirección con el nombre');
+await p.getByLabel('WhatsApp de la tienda').fill('3001234567');
+await p.getByRole('button', { name: 'Crear la página' }).click();
+await p.getByRole('link', { name: 'https://domirutariohacha-art.github.io/invenlote-movil/t/tienda-la-florida' }).waitFor();
+await p.getByLabel('Mostrar Azúcar en la página').uncheck();
+await p.getByText('1 oculto.').waitFor();
+await foto(p, '43_configurar_pagina_web');
+await p.close();
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');
