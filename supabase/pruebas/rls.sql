@@ -748,5 +748,20 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000c');
 select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'ENTREGADO');
 select pg_temp.debe_fallar($$select public.web_pedido_estado('34100000-0000-0000-0000-000000000001', 'CANCELADO')$$, 'ya se entregó');
 
+-- 35. El cliente de la página entra con Google: sus pedidos quedan en su cuenta; otro no los ve
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values ('00000000-0000-0000-0000-000000000e01', 'cliente@gmail.com', now()),
+  ('00000000-0000-0000-0000-000000000e02', 'otro.cliente@gmail.com', now());
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-000000000e01');
+select public.web_pedir('la-florida', '35000000-0000-0000-0000-000000000001', 'Luz', '3005556677', '', '[{"producto_id":"34000000-0000-0000-0000-000000000001","cantidad":3}]');
+select pg_temp.igual(jsonb_array_length(public.web_mis_pedidos('la-florida')), 1, 've su pedido');
+select pg_temp.igual((public.web_mis_pedidos('la-florida') -> 0 -> 'lineas' -> 0 ->> 'cantidad')::numeric, 3::numeric, 'con lo que pidió');
+select pg_temp.como('00000000-0000-0000-0000-000000000e02');
+select pg_temp.igual(jsonb_array_length(public.web_mis_pedidos('la-florida')), 0, 'otro cliente no lo ve');
+set role anon;
+select pg_temp.como('');
+select pg_temp.debe_fallar($$select public.web_mis_pedidos('la-florida')$$, 'permission denied');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS PASARON'

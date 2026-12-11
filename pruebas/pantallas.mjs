@@ -895,9 +895,25 @@ assert.match(decodeURIComponent(await p.getByRole('link', { name: 'Avisar a la t
 await foto(p, '41_pagina_web_pedido');
 // «Mis pedidos»: el pedido queda guardado en el teléfono y se puede pedir lo mismo otra vez
 await p.getByRole('button', { name: 'Hacer otro pedido' }).click();
-await p.getByRole('button', { name: 'Mis pedidos' }).click();
+await p.getByRole('button', { name: 'Volver a comprar' }).click();
 await p.getByRole('dialog', { name: 'Mis pedidos' }).getByRole('button', { name: 'Pedir lo mismo otra vez' }).click();
 assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', 'repite el mismo pedido');
+await p.getByRole('dialog', { name: 'Mi pedido' }).getByRole('button', { name: 'Seguir comprando' }).click();
+// el cliente puede entrar con Google (opcional) y sale su nombre arriba
+await p.getByRole('button', { name: 'Inicia sesión' }).click();
+await p.getByRole('dialog', { name: 'Inicia sesión' }).getByRole('button', { name: 'Continuar con Google' }).click();
+await p.getByRole('button', { name: 'Mi cuenta: Rosa Epiayú' }).waitFor();
+// portada con carruseles por categoría y la página del producto con «Cómpralos juntos»
+await p.getByRole('region', { name: 'Granos' }).getByRole('button', { name: 'Ver Arroz Diana 500 g' }).click();
+const fichaArroz = p.getByRole('main', { name: 'Arroz Diana 500 g' });
+await fichaArroz.getByRole('region', { name: 'Cómpralos juntos' }).waitFor();
+assert.ok(/[?&]p=/.test(p.url()), 'el producto queda en la dirección');
+await foto(p, '41b_pagina_web_producto');
+await fichaArroz.getByRole('complementary', { name: 'Comprar' }).getByRole('button', { name: 'Uno más de Arroz Diana 500 g' }).click();
+// «atrás» del navegador vuelve a la portada
+await p.goBack();
+await p.getByRole('region', { name: 'Granos' }).waitFor();
+assert.equal(await p.getByRole('main', { name: 'Arroz Diana 500 g' }).count(), 0, 'atrás cierra el producto');
 await p.close();
 
 // 14. En la caja llega el pedido; la dueña configura la página
