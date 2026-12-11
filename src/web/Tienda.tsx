@@ -128,7 +128,7 @@ export default function Tienda() {
       <>
       <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-8">
         <div className="flex items-center gap-2.5">
-          {t.logo ? <img src={t.logo} alt="" className="h-11 w-11 rounded-m object-contain" /> : <Cubo tam={36} />}
+          {t.logo ? <img src={t.logo} alt="" className="h-11 w-auto max-w-[180px] rounded-m object-contain" /> : <Cubo tam={36} />}
           <h1 className="font-titulo text-[20px] font-bold text-azul-profundo">{t.nombre}</h1>
         </div>
         <section className="flex flex-col items-center gap-3 rounded-m bg-white p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,.06)]" aria-live="polite">
@@ -169,7 +169,7 @@ export default function Tienda() {
       <header className="sticky top-0 z-20 bg-white shadow-[0_1px_0_#E3E7EC]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
           <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:flex-none" onClick={() => irCategoria(null)}>
-            {t.logo ? <img src={t.logo} alt="" className="h-10 w-10 shrink-0 rounded-m object-contain" /> : <Cubo tam={34} />}
+            {t.logo ? <img src={t.logo} alt="" className="h-10 w-auto max-w-[120px] shrink-0 rounded-m object-contain sm:h-11 sm:max-w-[180px]" /> : <Cubo tam={34} />}
             <h1 className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{t.nombre}</h1>
           </button>
           <div className="flex shrink-0 items-center gap-0.5 sm:order-last sm:ml-auto sm:gap-3">
@@ -639,7 +639,7 @@ function Pie({ t, alCategoria }: { t: TiendaWeb; alCategoria?: (id: string) => v
       <div className={`mx-auto grid max-w-6xl gap-8 px-4 py-9 sm:grid-cols-2 ${alCategoria && t.categorias.length ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2.5">
-            {t.logo ? <img src={t.logo} alt="" className="h-11 w-11 rounded-m bg-white object-contain p-0.5" /> : <Cubo tam={36} blanco />}
+            {t.logo ? <img src={t.logo} alt="" className="h-11 w-auto max-w-[180px] rounded-m bg-white object-contain p-0.5" /> : <Cubo tam={36} blanco />}
             <p className="font-titulo text-[18px] font-bold">{t.nombre}</p>
           </div>
           {(t.direccion || t.ciudad) && <p className="text-[14px] text-white/80">{[t.direccion, t.ciudad].filter(Boolean).join(' · ')}</p>}

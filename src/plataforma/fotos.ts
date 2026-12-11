@@ -81,14 +81,14 @@ export async function achicarLogo(archivo: File): Promise<string> {
     const g = c.getContext('2d')!;
     g.drawImage(img, 0, 0, c.width, c.height);
     // un logo sencillo queda liviano en PNG; si es una foto, en JPEG sobre blanco para que viaje rápido a la nube
-    let url = c.toDataURL('image/png');
-    if (url.length > 120_000) {
+    let datos = c.toDataURL('image/png');
+    if (datos.length > 120_000) {
       g.globalCompositeOperation = 'destination-over';
       g.fillStyle = '#fff';
       g.fillRect(0, 0, c.width, c.height);
-      url = c.toDataURL('image/jpeg', 0.85);
+      datos = c.toDataURL('image/jpeg', 0.85);
     }
-    return url;
+    return datos;
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -955,6 +955,16 @@ await buscaWeb.fill('azucar');
 await p.getByLabel('Mostrar Azúcar en la página').uncheck();
 await p.getByText('1 oculto.').waitFor();
 await foto(p, '43_configurar_pagina_web');
+// el logo y el nombre de la página (los mismos de los recibos)
+await p.getByLabel('Escoger el logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png',
+  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAPAAAABQCAYAAAAnSfh8AAABKElEQVR4Xu3VsQ3CQBQFwTMidkNU4YIc0YQbckM0YCQqcLrHTHzBu2D1l7Ed1wCSHsnVwI+AIUzAECZgCBMwhAkYwgQMYQKGMAFD2PPu9s/rfffpNNZzn+YvzMkFhjABQ5iAIUzAECZgCBMwhAkYwgQMYQKGMAFDmIAhTMAQJmAIEzCECRjCBAxhAoYwAUOYgCFMwBAmYAgTMIQJGMIEDGEChjABQ5iAIUzAECZgCBMwhAkYwgQMYQKGMAFDmIAhTMAQJmAIEzCECRjCBAxhAoYwAUOYgCFMwBAmYAgTMIQJGMIEDGEChjABQ5iAIUzAECZgCBMwhAkYwgQMYQKGMAFDmIAhTMAQtoztuML74a+5wBAmYAgTMIQJGMIEDGEChjABQ5iAIewLsL8HcZHLFzMAAAAASUVORK5CYII=', 'base64') });
+await p.getByRole('img', { name: 'Logo de la tienda' }).waitFor();
+await p.getByLabel('Nombre del negocio').fill('Tienda La Florida de Nelly');
+await p.getByLabel('Así se ve arriba en la página').getByText('Tienda La Florida de Nelly').waitFor();
+await foto(p, '43a_logo_pagina_web');
+await p.getByRole('button', { name: 'Guardar logo y nombre' }).click();
+await p.getByText(/La página ya muestra su logo|Se guardó\. La página lo muestra/).waitFor();
+assert.equal(await p.getByRole('button', { name: 'Guardar logo y nombre' }).count(), 0, 'guardado: ya no hay cambios');
 // la ficha del producto en la página: marca, descripción, características
 await buscaWeb.fill('7702511000014');
 await p.getByRole('button', { name: 'Ficha de Arroz Diana 500 g en la página' }).click();

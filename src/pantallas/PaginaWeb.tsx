@@ -1,5 +1,5 @@
 // Configuración › Página web: la dueña enciende la página de su tienda, escoge la dirección y oculta productos.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Boton, Campo, Mensaje, Tarjeta, TituloSeccion } from '../componentes/ui';
 import { Pagina } from './Mas';
@@ -12,9 +12,12 @@ import { IcoAgregarNegocio, IcoWhatsapp } from '../componentes/iconosNuevos';
 import { IconoDR } from '../componentes/iconos';
 import { escanear, hayEscaner } from '../plataforma/escaner';
 import FichaProductoWeb from './FichaWeb';
+import { guardarNegocio, leerNegocio, type Negocio } from '../nucleo/negocio';
+import { achicarLogo } from '../plataforma/fotos';
+import { sincronizarAhora } from './sincronizarAhora';
 
 export default function PaginaWeb() {
-  const { tienda, catalogo, avisar } = useApp();
+  const { tienda, catalogo, avisar, db, usuario } = useApp();
   const [guardada, setGuardada] = useState<Config | null | undefined>(undefined);
   const [activa, setActiva] = useState(true);
   const [slug, setSlug] = useState(() => sugerirDireccion(tienda.tienda));
@@ -110,6 +113,8 @@ export default function PaginaWeb() {
         </Tarjeta>
       )}
 
+      {guardada && <MarcaEnLaPagina db={db} usuario={usuario} tiendaNombre={tienda.tienda} avisar={avisar} />}
+
       {guardada && (
         <Tarjeta className="flex flex-col gap-3">
           <TituloSeccion>Productos en la página</TituloSeccion>
@@ -152,5 +157,59 @@ export default function PaginaWeb() {
         return p ? <FichaProductoWeb producto={p} alCerrar={() => setEditando(null)} alGuardar={(t) => { setEditando(null); avisar(t); }} /> : null;
       })()}
     </Pagina>
+  );
+}
+
+/** El logo y el nombre que salen arriba en la página (los mismos de los recibos: Configuración › Mi negocio). */
+function MarcaEnLaPagina({ db, usuario, tiendaNombre, avisar }: {
+  db: Parameters<typeof leerNegocio>[0]; usuario: Parameters<typeof guardarNegocio>[1]; tiendaNombre: string; avisar: (t: string) => void;
+}) {
+  const [n, setN] = useState<Negocio | null>(null);
+  const [antes, setAntes] = useState<Negocio | null>(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const archivo = useRef<HTMLInputElement>(null);
+  useEffect(() => { void leerNegocio(db, tiendaNombre).then((x) => { setN(x); setAntes(x); }); }, [db, tiendaNombre]);
+  if (!n) return null;
+  const cambio = !!antes && (antes.nombre !== n.nombre || antes.logo !== n.logo);
+
+  async function logo(f: File | undefined) {
+    if (!f || !n) return;
+    setError('');
+    try { setN({ ...n, logo: await achicarLogo(f) }); } catch (e) { setError(textoError(e)); }
+  }
+  async function guardar() {
+    if (!n) return;
+    setError(''); setOcupado(true);
+    try {
+      await guardarNegocio(db, usuario, n);
+      setAntes(n);
+      try { await sincronizarAhora(db, undefined, usuario); avisar('Listo. La página ya muestra su logo y su nombre.'); }
+      catch { avisar('Se guardó. La página lo muestra cuando el celular tenga internet y sincronice.'); }
+    } catch (e) { setError(textoError(e)); } finally { setOcupado(false); }
+  }
+
+  return (
+    <Tarjeta className="flex flex-col gap-3">
+      <TituloSeccion>Su logo y su nombre</TituloSeccion>
+      <p className="text-[14px] text-suave">Salen arriba en la página, en la pestaña del navegador y al guardar la página en el celular. Son los mismos de los recibos.</p>
+      {/* así se ve arriba en la página */}
+      <div className="overflow-hidden rounded-m border border-linea" aria-label="Así se ve arriba en la página">
+        <div className="flex items-center gap-2.5 bg-white px-3 py-2.5">
+          {n.logo ? <img src={n.logo} alt="Logo de la tienda" className="h-10 w-auto max-w-[160px] shrink-0 rounded-m object-contain" />
+            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-m bg-fondo text-[11px] text-suave">Sin logo</span>}
+          <span className="truncate font-titulo text-[17px] font-bold text-azul-profundo">{n.nombre || 'Nombre del negocio'}</span>
+        </div>
+        <div className="h-3 bg-azul-profundo" />
+      </div>
+      <div className="flex gap-2">
+        <Boton variante="secundario" onClick={() => archivo.current?.click()}>{n.logo ? 'Cambiar logo' : 'Subir logo'}</Boton>
+        {n.logo && <Boton variante="peligro" onClick={() => setN({ ...n, logo: null })}>Quitar logo</Boton>}
+      </div>
+      <input ref={archivo} type="file" accept="image/*" hidden aria-label="Escoger el logo" onChange={(e) => { void logo(e.target.files?.[0]); e.target.value = ''; }} />
+      <Campo etiqueta="Nombre del negocio" value={n.nombre} onChange={(e) => { setError(''); setN({ ...n, nombre: e.target.value.slice(0, 60) }); }} />
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+      {cambio && <Boton variante="secundario" ancho disabled={ocupado} onClick={() => void guardar()}>{ocupado ? 'Guardando…' : 'Guardar logo y nombre'}</Boton>}
+    </Tarjeta>
   );
 }
