@@ -881,9 +881,13 @@ await p.getByRole('button', { name: 'Uno más de Arroz Diana 500 g' }).click();
 await p.getByRole('button', { name: 'Agregar Azúcar' }).click();
 assert.equal(await p.getByRole('heading', { name: 'Tienda La Florida' }).count(), 1, 'el nombre de la tienda sale una sola vez');
 await p.getByRole('region', { name: 'Así se pide' }).getByText('Pídalo con su WhatsApp').waitFor();
+// a los 3 segundos el − n + vuelve a ser el círculo con el número
+await p.getByRole('button', { name: 'Cambiar cuánto de Arroz Diana 500 g: lleva 2' }).waitFor({ timeout: 6000 });
 await foto(p, '40_pagina_web');
 await p.getByRole('button', { name: /Ver mi pedido \(2\)/ }).click();
 assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', '2 arroz y media libra de azúcar');
+await p.getByRole('complementary', { name: 'Resumen del pedido' }).waitFor();
+await foto(p, '40b_mi_pedido');
 await p.getByRole('button', { name: /Pedir para recoger/ }).click();
 await p.getByRole('alert').filter({ hasText: 'Escriba su nombre' }).waitFor();
 await p.getByLabel('Su nombre').fill('Rosa Epiayú');
@@ -898,7 +902,7 @@ await p.getByRole('button', { name: 'Hacer otro pedido' }).click();
 await p.getByRole('button', { name: 'Volver a comprar' }).click();
 await p.getByRole('dialog', { name: 'Mis pedidos' }).getByRole('button', { name: 'Pedir lo mismo otra vez' }).click();
 assert.equal(await p.locator('[data-prueba=total-web]').innerText(), '$ 6.500', 'repite el mismo pedido');
-await p.getByRole('dialog', { name: 'Mi pedido' }).getByRole('button', { name: 'Seguir comprando' }).click();
+await p.getByRole('main', { name: 'Mi pedido' }).getByRole('button', { name: 'Seguir comprando' }).click();
 // el cliente puede entrar con Google (opcional) y sale su nombre arriba
 await p.getByRole('button', { name: 'Inicia sesión' }).click();
 await p.getByRole('dialog', { name: 'Inicia sesión' }).getByRole('button', { name: 'Continuar con Google' }).click();
