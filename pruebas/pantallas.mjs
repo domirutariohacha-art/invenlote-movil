@@ -502,10 +502,18 @@ await p.getByText('Hay un gasto fijo por pagar').waitFor();
 await foto(p, '30_aviso_fijos');
 // tanda 3b: mi negocio, exportar e importar
 // cambio de finanzas y de lotes
+await p.evaluate(() => { window.__alturas = []; const t0 = performance.now(); const mirar = () => {
+  const hs = [...document.querySelectorAll('.bars .point path')].map((e) => e.getBoundingClientRect().height);
+  window.__alturas.push(Math.round(Math.max(0, ...hs))); if (performance.now() - t0 < 4000) requestAnimationFrame(mirar); }; requestAnimationFrame(mirar); });
 await ir(p, 'Caja', 'Finanzas');
 await p.locator('[data-prueba=neto-mes]').waitFor();
 const graficaMeses = p.getByRole('group', { name: 'Ventas y ganancia de los últimos 12 meses' });
 await graficaMeses.locator('.main-svg').first().waitFor(); // react-plotly.js
+// animada: las barras nacen abajo y suben hasta su valor
+const altoBarras = async (g) => Math.max(0, ...(await Promise.all((await g.locator('.bars .point path').all()).map(async (b) => (await b.boundingBox())?.height ?? 0))));
+await p.waitForTimeout(1500);
+const alturas = await p.evaluate(() => window.__alturas.filter((h) => h > 0));
+assert.ok(new Set(alturas).size > 3 && alturas[0] < alturas[alturas.length - 1], 'las barras suben poco a poco');
 // tocar una barra muestra el valor debajo
 await graficaMeses.scrollIntoViewIfNeeded();
 const cajas = (await Promise.all((await graficaMeses.locator('.bars .point path').all()).map((b) => b.boundingBox()))).filter(Boolean);
