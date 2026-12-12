@@ -504,7 +504,16 @@ await foto(p, '30_aviso_fijos');
 // cambio de finanzas y de lotes
 await ir(p, 'Caja', 'Finanzas');
 await p.locator('[data-prueba=neto-mes]').waitFor();
-await p.getByRole('img', { name: 'Ventas y ganancia de los últimos 12 meses' }).waitFor();
+const graficaMeses = p.getByRole('group', { name: 'Ventas y ganancia de los últimos 12 meses' });
+await graficaMeses.locator('.main-svg').first().waitFor(); // react-plotly.js
+// tocar una barra muestra el valor debajo
+await graficaMeses.scrollIntoViewIfNeeded();
+const cajas = (await Promise.all((await graficaMeses.locator('.bars .point path').all()).map((b) => b.boundingBox()))).filter(Boolean);
+const barraMes = cajas.sort((m, n) => n.height - m.height)[0]; // la barra más alta
+await p.mouse.move(barraMes.x + barraMes.width / 2, barraMes.y + barraMes.height / 2);
+await p.waitForTimeout(300); // Plotly marca la barra al pasar por encima y la toma al tocar
+await p.mouse.down(); await p.mouse.up();
+await graficaMeses.getByText(/Ventas \$ .* · Ganancia/).waitFor();
 await foto(p, '36_finanzas');
 await p.getByText('La familia', { exact: true }).waitFor();
 await p.mouse.wheel(0, 900);
