@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tiendaPrueba, type TiendaPrueba } from './pruebas/tienda';
 import {
   anularGasto, fijosPorVencer, guardarCategoriaGasto, guardarFijo, listarCategoriasGasto, listarFijos, listarGastos,
@@ -93,11 +93,14 @@ describe('gastos fijos', () => {
 
 
   it('dice cuándo toca pagar y avisa los que están por vencer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); // el gasto fijo se crea «hoy»: la prueba no depende del día en que se corre
+    vi.setSystemTime(new Date(`${HOY}T12:00:00-05:00`));
     await guardarFijo(t.db, t.dueno, { nombre: 'Arriendo', categoriaId: servicios.id, valor: 800000, dia: 12, medio: 'NEQUI' });
     await guardarFijo(t.db, t.dueno, { nombre: 'Internet', categoriaId: servicios.id, valor: 60000, dia: 28, medio: 'NEQUI' });
     const l = await listarFijos(t.db, HOY);
     expect(l.map((f) => [f.nombre, f.proximo, f.diasPara, f.pagadoEsteMes])).toEqual([['Arriendo', '2026-12-12', 2, false], ['Internet', '2026-12-28', 18, false]]);
     expect((await fijosPorVencer(t.db, HOY, 5)).map((f) => f.nombre)).toEqual(['Arriendo']);
+    vi.useRealTimers();
   });
 
   it('pagar un fijo crea el gasto y pasa al mes siguiente', async () => {

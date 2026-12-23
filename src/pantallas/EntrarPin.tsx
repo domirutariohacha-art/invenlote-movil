@@ -6,10 +6,13 @@ import { textoError } from './contexto';
 import { PRIORIDAD, usarAtras } from '../plataforma/atras';
 import { cambiarHuella, huellaPermitida, usaHuella, yaSePreguntoHuella } from '../nucleo/sesion';
 import { hayHuella, pedirHuella } from '../plataforma/huella';
+import OlvidePin from './OlvidePin';
+import { PANTALLA_OLVIDE, anotarUsuarioOlvide, usuarioOlvide } from '../plataforma/verificarAdmin';
+import { tomarVueltaGoogle, vueltaPendiente } from '../plataforma/google';
 
 /** Cada persona escoge su nombre y escribe su PIN (sirve sin internet). */
-export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrarYa, alActualizar }:
-  { db: Db; tienda: string; esCelularAdmin: boolean; alEntrar: (u: Usuario) => void; alActualizar: () => Promise<void> }) {
+export default function EntrarPin({ db, tienda, tiendaId, esCelularAdmin, alEntrar: entrarYa, alActualizar }:
+  { db: Db; tienda: string; tiendaId: string; esCelularAdmin: boolean; alEntrar: (u: Usuario) => void; alActualizar: () => Promise<void> }) {
   const [celularConHuella, setCelularConHuella] = useState(false);
   const [conHuella, setConHuella] = useState<Set<string>>(new Set());
   const [preguntar, setPreguntar] = useState<Usuario | null>(null);
@@ -36,6 +39,8 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  // «¿Olvidó su PIN?»: abierto para esta persona; `volvio` = la página regresó de Google (computador)
+  const [olvide, setOlvide] = useState<{ volvio: boolean } | null>(null);
   usarAtras(PRIORIDAD.pantalla, () => { setQuien(null); setPin(''); setError(''); }, !!quien);
 
   const leer = () => listarUsuarios(db).then(async (l) => {
@@ -58,6 +63,15 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
   }
   // un celular recién unido llega sin usuarios: se traen solos, así nadie crea otro usuario por error
   useEffect(() => { void leer().then(async () => { if (!(await listarUsuarios(db)).some((u) => u.activo)) void traerUsuarios(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const id = usuarioOlvide();
+    if (vueltaPendiente() !== PANTALLA_OLVIDE || !id) return;
+    void listarUsuarios(db).then((l) => {
+      const u = l.find((x) => x.id === id && x.activo);
+      const volvio = tomarVueltaGoogle(PANTALLA_OLVIDE);
+      if (u) { setQuien(u); setOlvide({ volvio }); } else anotarUsuarioOlvide(null);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function tocar(t: string) {
     setError('');
@@ -86,6 +100,17 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
     } finally {
       setCargando(false);
     }
+  }
+
+  if (quien && olvide) {
+    return (
+      <main className="flex min-h-full flex-col gap-4 bg-fondo p-4 pt-6 pb-seguro">
+        <div className="flex flex-col items-center gap-1"><Logo tam={36} /><p className="text-[14px] text-suave">{tienda}</p></div>
+        <OlvidePin db={db} tiendaId={tiendaId} usuario={quien} esCelularAdmin={esCelularAdmin} volvio={olvide.volvio}
+          alCancelar={() => { anotarUsuarioOlvide(null); setOlvide(null); setPin(''); setError(''); }}
+          alListo={async (u) => { anotarUsuarioOlvide(null); setOlvide(null); try { await alActualizar(); } catch { /* se envía en la próxima sincronización */ } void alEntrar(u); }} />
+      </main>
+    );
   }
 
   if (preguntar) {
@@ -161,7 +186,10 @@ export default function EntrarPin({ db, tienda, esCelularAdmin, alEntrar: entrar
           {celularConHuella && conHuella.has(quien.id) && (
             <Boton variante="secundario" ancho onClick={() => void conLaHuella(quien)}>Entrar con huella</Boton>
           )}
-          <Boton variante="texto" onClick={() => { setQuien(null); setError(''); }}>No soy yo</Boton>
+          <div className="flex justify-center gap-2">
+            <Boton variante="texto" onClick={() => { setQuien(null); setError(''); }}>No soy yo</Boton>
+            <Boton variante="texto" onClick={() => { setError(''); setOlvide({ volvio: false }); }}>¿Olvidó su PIN?</Boton>
+          </div>
         </>
       )}
     </main>

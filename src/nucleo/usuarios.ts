@@ -130,3 +130,19 @@ export async function entrar(db: Db, usuario: string, pin: string): Promise<Usua
   if (!f || !(await revisarPin(pin, f.pin_hash))) throw new Error('Usuario o PIN incorrecto');
   return deFila(f);
 }
+
+/**
+ * «¿Olvidó su PIN?»: pone un PIN nuevo sin saber el viejo. Solo se llama después de comprobar en la nube que quien lo
+ * pide entró con la cuenta (Google o correo) de un administrador de esta tienda.
+ * En el celular de la tendera solo se puede con un cajero: la nube no acepta allí cambios a un administrador.
+ */
+export async function restablecerPin(db: Db, id: string, pin: string, repetido: string): Promise<Usuario> {
+  revisarFormatoPin(pin);
+  if (pin !== repetido) throw new Error('Los dos PIN no son iguales');
+  const u = await buscarUsuario(db, id).catch(() => null);
+  if (!u || !u.activo) throw new Error('Ese usuario no está activo');
+  if (u.rol !== 'CAJERO' && (await esCelularDeTendera(db))) {
+    throw new Error('El PIN de un administrador se cambia en el celular de la administradora');
+  }
+  return cambiar(db, id, { pin_hash: await hashPin(pin) });
+}

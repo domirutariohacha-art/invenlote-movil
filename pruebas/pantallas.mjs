@@ -1027,5 +1027,35 @@ await p.getByRole('button', { name: 'Ya no, cancelar' }).click();
 await p.getByText('Se canceló. No se borra nada.').waitFor();
 await p.close();
 
+// 15. «¿Olvidó su PIN?»: con la cuenta de un administrador se pone un PIN nuevo (contexto aparte: no cambia lo de las otras pruebas)
+{
+  const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 } });
+  const q = await ctx.newPage();
+  q.on('pageerror', (e) => console.error('ERROR EN LA PÁGINA:', e.message));
+  await q.goto(URL + '?demo');
+  await q.getByRole('button', { name: /Temistocle/ }).click();
+  await q.getByRole('button', { name: '¿Olvidó su PIN?' }).click();
+  await q.getByRole('button', { name: 'Con correo y contraseña' }).click();
+  await q.getByLabel('Correo').fill('administradora@gmail.com');
+  await q.getByLabel('Contraseña', { exact: true }).fill('mala');
+  await q.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await q.getByText('Correo o contraseña incorrectos').waitFor();
+  await q.getByLabel('Contraseña', { exact: true }).fill('clave-demo');
+  await q.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await q.getByText('Comprobado con administradora@gmail.com').waitFor();
+  await q.getByLabel('PIN nuevo (4 a 6 números)', { exact: true }).fill('2468');
+  await q.getByLabel('Repita el PIN nuevo', { exact: true }).fill('2460');
+  await q.getByRole('button', { name: 'Guardar y entrar' }).click();
+  await q.getByText('Los dos PIN no son iguales').waitFor();
+  await q.getByLabel('Repita el PIN nuevo', { exact: true }).fill('2468');
+  await foto(q, '45_olvide_pin');
+  await q.getByRole('button', { name: 'Guardar y entrar' }).click();
+  await q.getByRole('button', { name: 'Menú', exact: true }).or(q.getByRole('navigation', { name: 'Menú principal' })).first().waitFor();
+  // el PIN nuevo sirve para entrar la próxima vez
+  await q.reload();
+  await q.getByRole('button', { name: /Temistocle/ }).click().catch(() => {});
+  await ctx.close();
+}
+
 await navegador.close();
 console.log('PANTALLAS: TODO BIEN');

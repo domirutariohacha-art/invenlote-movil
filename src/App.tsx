@@ -35,6 +35,7 @@ import CuentaCerrada from './pantallas/CuentaCerrada';
 import { cosasSinEnviar, entroConCuenta, esPrestado, prestadoVencido } from './nucleo/equipo';
 import { borrarEquipo, esComputador, vigilarCuentaCerrada } from './plataforma/equipo';
 import { terminarVueltaGoogle, tomarVueltaGoogle, vueltaPendiente } from './plataforma/google';
+import { PANTALLA_OLVIDE, nubeVerificar } from './plataforma/verificarAdmin';
 import { nube } from './plataforma/nube';
 
 type Fase = { cual: 'cargando' } | { cual: 'error'; texto: string } | { cual: 'nuevo'; camino?: Camino } | { cual: 'familia' }
@@ -95,7 +96,8 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   useEffect(() => {
     (async () => {
       try {
-        await terminarVueltaGoogle(nube()).catch(() => {});
+        // al volver de Google: el permiso es de la sesión que lo pidió (la de la tienda, o la de «¿Olvidó su PIN?»)
+        await terminarVueltaGoogle(vueltaPendiente() === PANTALLA_OLVIDE ? nubeVerificar() : nube()).catch(() => {});
         const base = await abrirDb();
         await migrar(base);
         setDb(base);
@@ -158,7 +160,7 @@ export default function App({ abrirDb = abrirDbCapacitor }: { abrirDb?: () => Pr
   const recargarCatalogo = async (u: Usuario) => setCatalogo(new Catalogo(await listarProductos(db, u, true)));
 
   if (fase.cual === 'pin') {
-    return angosta(<EntrarPin db={db} tienda={fase.tienda.tienda} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
+    return angosta(<EntrarPin db={db} tienda={fase.tienda.tienda} tiendaId={fase.tienda.tiendaId} esCelularAdmin={fase.tienda.rol === 'ADMIN'}
       alActualizar={async () => { await sincronizarAhora(db); }}
       alEntrar={async (u) => { await recordarSesion(db, u.id); await recargarCatalogo(u); setFase({ cual: 'dentro', tienda: fase.tienda, usuario: u }); }} />);
   }
